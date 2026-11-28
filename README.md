@@ -21,6 +21,7 @@ Thank you to all three for taking the time to try it and write about it.
 
 ## Tracks composed with GRM Guitar
 
+- [Behind The Curtains](https://anthony-charretier.fr/post.php?slug=behind-the-curtains)
 - [A New Path To Trace](https://anthony-charretier.fr/post.php?slug=a-new-path-to-trace)
 - [Trembling Hands](https://anthony-charretier.fr/post.php?slug=trembling-hands)
 - [His Own Story](https://anthony-charretier.fr/post.php?slug=his-own-story)
