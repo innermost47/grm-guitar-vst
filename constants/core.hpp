@@ -417,9 +417,9 @@ namespace grmg
     constexpr double CONE_ASYMMETRY = 0.35;
     constexpr int CONE_MAX_DIAMETERS = 6, CONE_MAX_RINGS = 8;
     constexpr double CONE_TOP_MODE_HZ = 9000.0;      // modes above this are left out
-    // the dust cap rides on the coil until its dome gives way, where the on-axis response of guitar speakers dives
-    // (Zollner 11.3: from 5 kHz)
-    constexpr double DUST_CAP_HZ = 4500.0, DUST_CAP_Q = 0.7;
+    // the dust cap rides on the coil, its paper dome ringing at its own resonance: it lifts the top of guitar speakers
+    // just before they dive (Zollner 11.3: flat to 5 kHz, then down; fitted to a close-miked 4x12 IR, Super Brutal 2)
+    constexpr double DUST_CAP_HZ = 5000.0, DUST_CAP_Q = 2.5;
     // the voice coil's impedance: Re, then an inductance with the eddy currents of the magnet's iron in parallel
     // (Zollner Figs. 11.6, 11.7, a Celestion: about 9 ohms at 1 kHz, 35 at 10 kHz, 45 at 20 kHz)
     constexpr double COIL_RE = 6.5, COIL_L = 0.9e-3, COIL_EDDY_R = 40.0;
@@ -429,13 +429,13 @@ namespace grmg
     // feedback (Zollner 11.3, the feedback brings it down to about 20: here the loop does it)
     constexpr double SPEAKER_QMS = 5.0, SPEAKER_NOMINAL_OHMS = 8.0, POWER_PLATE_OHMS = 200.0;
     // the box's standing waves: half wavelengths along its inner sizes (Zollner 11.3: 72 cm inside, 240 Hz; 21 cm,
-    // 800 Hz). Each lowers the cone's output just below it and lifts it just above (an S curve, Fig. 11.87), about
-    // 4 dB in a closed box (Fig. 11.18), in broader arches with an open back (Fig. 11.21)
-    constexpr double CAB_CAVITY_SPLIT = 0.04, CAB_CAVITY_Q_CLOSED = 10.0, CAB_CAVITY_Q_OPEN = 4.0;
+    // 800 Hz). Each lowers the cone's output just below it and lifts it just above (an S curve, Fig. 11.87), a few dB
+    // in a closed box (Fig. 11.18; a big braced 4x12's close-miked IR is smoother), broader with an open back
+    constexpr double CAB_CAVITY_SPLIT = 0.02, CAB_CAVITY_Q_CLOSED = 10.0, CAB_CAVITY_Q_OPEN = 4.0;
     constexpr int CAB_CAVITY_HARMONICS = 2;
-    // the close microphone: a dynamic cardioid an inch from the grille, moved from the dust cap (0) to near the
+    // the close microphone: a dynamic cardioid against the grille (1 cm), moved from the dust cap (0) to near the
     // cone's edge (1); its own presence rise and top (an approximate reading of Shure's SM57 response chart)
-    constexpr double CAB_MIC_DISTANCE = 0.025, CAB_MIC_REACH = 0.9;
+    constexpr double CAB_MIC_DISTANCE = 0.01, CAB_MIC_REACH = 0.9;
     constexpr double MIC_PRESENCE_HZ = 5500.0, MIC_PRESENCE_DB = 4.0, MIC_PRESENCE_Q = 1.2, MIC_TOP_HZ = 14000.0;
     // the grid the microphone's field is summed over, and the impulse response's length
     constexpr int CONE_GRID_RINGS = 32, CONE_GRID_ANGLES = 48;

@@ -91,16 +91,23 @@ namespace grmg
             const double step = bins > 1 ? hz[1] - hz[0] : 0.0;
             const int harmonics = CONE_MAX_DIAMETERS + 1;
             // the field of each ring, split by angular harmonic: sum over the ring of cos(m theta) e^{-jkR} / R dA
+            // the microphone is a cardioid: half the pressure, half the air's velocity along its axis (rho c u). Near
+            // a source the velocity carries an extra 1 / (jkR) (the proximity effect: the lows of a close microphone)
+            std::vector<cplx> near(bins, 0.0);
+            for (size_t b = 1; b < bins; ++b)
+                near[b] = 1.0 / cplx(0.0, 2.0 * PI * hz[b] / C_AIR_DEFAULT);
             std::vector<std::vector<cplx>> field((size_t)(rings_.size() * harmonics), std::vector<cplx>(bins));
             for (size_t i = 0; i < rings_.size(); ++i)
                 for (const auto &p : rings_[i].points)
                 {
                     const cplx turn = std::polar(1.0, -2.0 * PI * step * p.distance / C_AIR_DEFAULT);
+                    const double pressure = 0.5 + 0.5 * p.axis, velocity = 0.5 * p.axis / p.distance;
                     cplx e = p.area / p.distance;
                     for (size_t b = 0; b < bins; ++b)
                     {
+                        const cplx heard = (pressure + velocity * near[b]) * e;
                         for (int m = 0; m < harmonics; ++m)
-                            field[i * harmonics + (size_t)m][b] += p.cos_m[(size_t)m] * e;
+                            field[i * harmonics + (size_t)m][b] += p.cos_m[(size_t)m] * heard;
                         e *= turn;
                     }
                 }
@@ -148,6 +155,7 @@ namespace grmg
         struct Point
         {
             double distance = 1.0, area = 0.0;
+            double axis = 1.0; // the cosine of the angle it is heard at, off the microphone's axis
             std::vector<double> cos_m;
         };
         struct Ring
@@ -197,6 +205,7 @@ namespace grmg
                     const double dz = CAB_MIC_DISTANCE - z;
                     Point p;
                     p.distance = std::sqrt((x - mic_x_) * (x - mic_x_) + y * y + dz * dz);
+                    p.axis = dz / p.distance;
                     p.area = r * dr * dtheta; // projected on the baffle: the cone moves along its axis
                     for (int m = 0; m <= CONE_MAX_DIAMETERS; ++m)
                         p.cos_m.push_back(std::cos(m * theta));
