@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.4.1 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.4.2 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -13,6 +13,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 option(GRMG_BUILD_PLUGIN "Build the JUCE plugin (downloads JUCE)" ON)
 option(GRMG_BUILD_TESTS "Build the tests and the offline renderer" OFF)
 option(GRMG_PORTABLE_CPU "Disable x86-64-v3 / AVX2 requirements for older CPUs" OFF)
+# Link-time optimisation makes every link generate the code of the whole plugin and JUCE again: worth it for a
+# release, too slow for a development build that links a dozen tests against the plugin.
+if(GRMG_BUILD_TESTS)
+    set(GRMG_LTO_DEFAULT OFF)
+else()
+    set(GRMG_LTO_DEFAULT ON)
+endif()
+option(GRMG_LTO "Link-time optimisation of the plugin (release builds)" ${GRMG_LTO_DEFAULT})
 
 include(FetchContent)
 FetchContent_Declare(cppgrm
@@ -217,8 +225,10 @@ if(GRMG_BUILD_PLUGIN)
             juce::juce_audio_formats
         PUBLIC
             juce::juce_recommended_config_flags
-            juce::juce_recommended_lto_flags
             juce::juce_recommended_warning_flags)
+    if(GRMG_LTO)
+        target_link_libraries(GRMGuitar PUBLIC juce::juce_recommended_lto_flags)
+    endif()
 
     if(GRMG_BUILD_TESTS)
         # a test built against the plugin's code (editor, processor, look and feel, binary data)

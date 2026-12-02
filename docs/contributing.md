@@ -10,13 +10,15 @@ cmake --build build-tests --config Release
 ctest --test-dir build-tests -C Release
 ```
 
-`GRMG_BUILD_TESTS=ON` builds the tests and the tools next to the plugin. `ctest` runs the checks; the tools are
-run by hand:
+`GRMG_BUILD_TESTS=ON` builds the tests and the tools next to the plugin (its VST3 and standalone too, in
+`build-tests/GRMGuitar_artefacts/Release`), without link-time optimisation so that the dozen tests linked against
+the plugin link quickly (`GRMG_LTO`, on for releases). Build only what a change needs: `--target test_play`,
+`--target GRMGuitar_VST3`. `ctest` runs the checks; the tools are run by hand:
 
 | Tool | What for |
 | --- | --- |
 | `plugin_host_test` | the plugin called as a host would (MIDI, patterns, sensors, several guitars, sessions) |
-| `plugin_cpu_test [guitars]` | the share of each audio block the plugin takes |
+| `plugin_cpu_test [guitars] [noroom \| id=value ...]` | the share of each audio block the plugin takes (mean, 99th percentile, worst), with any setting given to every guitar to measure its cost (`sensor=1 amp_on=1`) |
 | `render_offline [out.wav] [song.txt] [acoustic \| clean \| crunch \| lead \| metal]` | the whole sound path without a host |
 | `timbre_probe <folder> [take.wav]` | the sound's yardstick: WAV files and `metrics.csv` (decay and Q of each partial, tuning, brightness, spread of a strum, a held chord's motion), and the tonal balance against a real recording |
 | `editor_snapshot out.png` | the editor drawn to a picture, with test content (layout checks) |
@@ -73,7 +75,7 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | --- | --- | --- |
 | `grm_core_matches_python` | `test_core.cpp` | the C++ GRM against the Python one (1e-9) |
 | `guitar_physics_matches_python` | `test_physics.cpp` | the networks against the Python ones and the literature |
-| `guitar_playing` | `test_play.cpp` | hands, sweep, pinch, palm, ringing, endings, chords, scales |
+| `guitar_playing` | `test_play.cpp` | hands, sweep, pinch, palm, ringing, endings (and across a pattern change), chords, scales |
 | `guitar_amplifier` | `test_amp.cpp` | operating points, tone stacks, cabinet, aliasing, gate, larsen |
 | `guitar_magnetic_pickup` | `test_pickup.cpp` | the pickups' window, coils, flux against distance |
 | `guitar_string_sets` | `test_strings.cpp` | string sets, tensions against the maker's chart, losses, materials |
@@ -84,7 +86,9 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | `host_play_stop_play` | `test_host_resume.cpp` | play, stop, a setting changed, play again (patterns from the keys) |
 | `interface_icons` | `test_icons.cpp` | icons, tooltips, sizes, the mixer following the guitars |
 | `interface_dialogs` | `test_modal.cpp` | dialogs and the update check |
-| `interface_presets` | `test_presets.cpp` | factory and user presets, the session |
+| `interface_presets` | `test_presets.cpp` | factory and Custom presets, the save dialog without a key typed, the session |
+| `interface_feel_editing` | `test_feel_editing.cpp` | editing the Feel lanes with a simulated mouse (`tests/support/mouse.hpp`): lasso, moving a selection, undo, copy and paste |
+| `guitar_tracks` | `test_guitars.cpp` | duplicating and deleting a guitar from its mixer strip |
 | `timbre_probe_runs` | `timbre_probe.cpp` | every rendered sound is finite and audible |
 
 ## Code conventions

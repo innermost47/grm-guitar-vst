@@ -1,0 +1,122 @@
+# A push on main whose version (CMakeLists.txt) has no release yet builds the plugin for Windows, Linux and macOS,
+# runs the tests, then publishes the release `v<version>` with RELEASE_NOTE.md (first line: `# <title>`).
+# A push that keeps the version (a README fix) publishes nothing.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.read.outputs.tag }}
+      exists: ${{ steps.read.outputs.exists }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -nE 's/^project\(GRMGuitar VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
+          test -n "$version" || { echo "::error::no version in CMakeLists.txt"; exit 1; }
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released: nothing to publish."
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            head -n 1 RELEASE_NOTE.md | grep -q '^# ' || { echo "::error::RELEASE_NOTE.md must start with '# <title>'"; exit 1; }
+          fi
+
+  build:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - platform: windows
+            os: windows-latest
+            configure: -A x64
+            targets: GRMGuitar_VST3 GRMGuitar_Standalone
+          - platform: linux
+            os: ubuntu-latest
+            # built on Ubuntu 22.04: its glibc is old enough for the binaries to load on older distributions
+            container: ubuntu:22.04
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release
+            targets: GRMGuitar_VST3 GRMGuitar_Standalone
+          - platform: macos
+            os: macos-latest
+            configure: -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+            targets: GRMGuitar_VST3 GRMGuitar_AU GRMGuitar_Standalone
+    runs-on: ${{ matrix.os }}
+    container: ${{ matrix.container }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Linux packages
+        if: matrix.platform == 'linux'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update
+          apt-get install -y git cmake ninja-build g++ zip pkg-config libasound2-dev libx11-dev libxext-dev \
+            libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype6-dev libfontconfig1-dev \
+            libgl1-mesa-dev
+      - uses: actions/checkout@v4
+      - name: macOS tools
+        if: matrix.platform == 'macos'
+        run: brew install ninja
+      - name: Configure
+        run: cmake -S . -B build ${{ matrix.configure }} -DGRMG_LTO=ON
+      - name: Build
+        run: cmake --build build --config Release --parallel --target ${{ matrix.targets }}
+      - name: Package
+        run: bash tools/package_release.sh ${{ matrix.platform }} build/GRMGuitar_artefacts/Release dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.platform }}
+          path: dist/*
+          if-no-files-found: error
+
+  tests:
+    needs: version
+    if: needs.version.outputs.exists == 'false'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build-tests -A x64 -DGRMG_BUILD_TESTS=ON
+      - name: Build
+        run: cmake --build build-tests --config Release --parallel
+      - name: Test
+        run: ctest --test-dir build-tests -C Release --output-on-failure
+
+  release:
+    needs: [version, build, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
+        run: |
+          title=$(head -n 1 RELEASE_NOTE.md | sed 's/^# *//')
+          tail -n +2 RELEASE_NOTE.md > notes.md
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "$title" --notes-file notes.md

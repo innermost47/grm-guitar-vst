@@ -109,7 +109,8 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
 A preset is a guitar's whole sound: every setting but its patterns and its mixer strip. The menu above the
 settings has the factory's (acoustic: dreadnought, fingerstyle cedar, hard strum, DADGAD in a church, old strings,
 piezo; electric: clean single coil, overdrive blues, British crunch, neck lead, punk, drop-D metal, djent) and yours:
-the disk button saves the selected guitar's sound under a name, the bin deletes one of your own. Yours are files in
+the disk button saves the selected guitar's sound under a name (a free name such as "Custom 2" is ready, or the
+selected preset's own to replace it), the bin deletes one of your own. Yours are listed under **Custom** and are files in
 the plugin's folder (`%APPDATA%\GRM Guitar\Presets`, `~/Library/Application Support/GRM Guitar/Presets`,
 `~/.config/GRM Guitar/Presets`): every project, in every host, sees them, and they can be shared. A setting a
 preset does not name goes to its default.
@@ -173,8 +174,11 @@ One lane per string (string 1 on top, as in a tablature) and a lane of strums.
 Under the roll, three lanes give each pattern its feel, one step per sixteenth: **Force** (which strokes hit
 harder), **Timing** (which ones lean ahead or behind) and **Palm** (a light palm on some strokes; the Palm mute of a
 note stays the full one).
-- Steps are drawn in notches (Shift: freely); the player plays a smooth curve through them. Select, copy, cut,
-  paste (where the marker shows, past the pattern's end too, as notes), duplicate and undo as on the roll.
+- Steps are drawn in notches (Shift: freely); the player plays a smooth curve through them.
+- Edited as the roll's notes: Ctrl+drag draws a lasso (Ctrl+Shift adds), Ctrl+click adds or removes a step, Ctrl+drag
+  a selected step moves the selection (by steps and notches); copy, cut, paste (where the marker shows, past the
+  pattern's end too), duplicate, undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y).
+- Notes copied, pasted or duplicated on the roll take the Feel steps under them along.
 - **Feel presets** drawn from the pattern's signature: Natural, Backbeat, Offbeat, Gallop, Waltz, Flat. Odd
   signatures are grouped (7/4 as 2+2+3, 3+2+2...), set in the transport bar.
 - **Clone** a bar over the next ones, ask for a **variation**, or roll the dice for a **new groove**.
@@ -193,7 +197,8 @@ does:
 
 ## Several guitars
 
-Up to 8 guitars in one plugin, each with its own settings, patterns, player and mixer strip.
+Up to 8 guitars in one plugin, each with its own settings, patterns, player and mixer strip. Right-click a guitar's
+mixer strip to **duplicate** it (the copy comes right after it) or delete it.
 - **Mixer**: gain (dB), level with graduated faders, pan, mute, solo, a level meter, and the output: the main one
   or the guitar's own (enable "Guitar 1" to "Guitar 8" in the host to put each guitar on its own channel with its
   own effects). A **master** strip for the main output stays in place while the guitars' strips scroll.
@@ -220,12 +225,13 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first fifteen:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first seventeen:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
-- `test_play`: 74 checks of the playing (hands, sweep, pinch, muscle, picking, palm, loop flags, ringing, endings,
-  hand stops, chords on every tuning, scales, fills, dead notes, endings across a pattern change, legato on one
+- `test_play`: 77 checks of the playing (hands, sweep, pinch, muscle, picking, palm, loop flags, ringing, endings,
+  hand stops, chords on every tuning, scales, fills, dead notes, endings across a pattern change (only the ringing
+  note's ending is carried, a string played again forgets it), legato on one
   string, the string's two planes, the hard attack: frets, pick push and scrape, pitch glide).
 - `test_amp`: 40 checks of the amplifier (operating points, tone stacks against their H(s), cabinet, clean and high
   gain, compression, aliasing, hiss and gate, presence, the overdrive's tight lows) and of the most violent larsen
@@ -240,15 +246,20 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first fifteen:
   leaning early and late, the measured strum spread, Imperfection, chords on the roll strummed as strums).
 - `test_hand_contact`: 4 checks of a hand on a ringing string (the palm landing and lifting, what it keeps and
   takes).
-- `test_feel_lanes`: 29 checks of the Feel lanes (the meter and its groupings, the curve through the steps, the
-  presets, a new preset keeping the Timing and Palm lanes, lanes written past the pattern's end, clone, variation, the dice, palm against the accents,
-  saved and loaded).
+- `test_feel_lanes`: 34 checks of the Feel lanes (the meter and its groupings, the curve through the steps, the
+  presets, a new preset keeping the Timing and Palm lanes, lanes written past the pattern's end, clone, variation,
+  the dice, palm against the accents, notes copied with the Feel under them, saved and loaded).
+- `test_feel_editing`: 18 checks of editing the lanes with a simulated mouse and keyboard (lasso, Ctrl+click,
+  moving a selection, undo and redo, copy and paste with gaps, the steps pasted past the pattern's end shown).
+- `test_guitars`: 10 checks of duplicating and deleting a guitar (settings, patterns and mixer strip copied, the
+  guitars after it moved up, the selection).
 - `test_host_resume`: 4 checks of a host that plays patterns from the keys, stops, lets a setting change, then
   plays again (the engine never keeps a pattern the solver has freed).
 - `test_modal`: 21 checks of the dialogs and the update check (versions compared as numbers, GitHub's answer, the
   equations and the grm-core link on the left of a dialog, closing it).
-- `test_presets`: 22 checks of the presets (the factory's name real settings within their ranges, one's own written,
-  found again, replaced, deleted, a sound into a preset and back with the mixer strip kept, the session, the menu).
+- `test_presets`: 24 checks of the presets (the factory's name real settings within their ranges, one's own written,
+  found again, replaced, deleted, a sound into a preset and back with the mixer strip kept, the session, the menu,
+  the save dialog going through without a key typed).
 - `test_icons`: every icon is embedded and drawn, every icon button of the interface has its tooltip and its
   design-system size at the editor's smallest size, the mixer follows the guitars.
 - `timbre_probe <folder> [take.wav]`: the sound's yardstick: renders and measures the decay and Q of each partial,
@@ -256,7 +267,8 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first fifteen:
   (ctest checks that every sound it renders is finite and audible).
 - `plugin_host_test`: the plugin called as a host would (MIDI, patterns, sensors, several guitars, own outputs,
   sessions of 0.2.0, state, the listener moved while the guitar rings without a click).
-- `plugin_cpu_test [guitars]`: the share of each audio block the plugin takes with several guitars.
+- `plugin_cpu_test [guitars] [noroom | id=value ...]`: the share of each audio block the plugin takes with several
+  guitars (mean, 99th percentile, worst), with any setting given to every guitar (`sensor=1 amp_on=1`).
 - `render_offline [out.wav] [song.txt] [acoustic | clean | crunch | lead | metal]`: the whole path without a host,
   acoustic or through the amplifier.
 - `editor_snapshot out.png`: the editor drawn to a picture.
@@ -294,6 +306,13 @@ cmake -B build -DCMAKE_BUILD_TYPE=Release -DGRMG_PORTABLE_CPU=ON
 cmake --build build
 
 ```
+
+Release builds use link-time optimisation (`GRMG_LTO`, on by default); a build with `-DGRMG_BUILD_TESTS=ON` turns it
+off, so that the tests link quickly. To rebuild only what you need: `--target GRMGuitar_VST3`, `--target test_play`...
+
+**Releases** are built by GitHub Actions (`.github/workflows/release.yml`): a push on `main` whose version in
+`CMakeLists.txt` has no release yet builds Windows, Linux and macOS, runs the tests and publishes the release with
+`RELEASE_NOTE.md` (its first line, `# <title>`, is the release's title).
 
 **Validation:** [pluginval](https://github.com/Tracktion/pluginval), `pluginval --strictness-level 5 --validate "GRM Guitar.vst3"`.
 

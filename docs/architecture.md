@@ -104,7 +104,8 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
 - `plugin/PluginEditor.*`: the layout. On the left the settings of the selected guitar (`SideTabs`, `ParamPanel`)
   and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
   `MasterStrip`) and the neck (`NeckView`); below, the roll (`RollView`) with its Feel lanes (`StepLane`).
-- `plugin/widgets/`: one widget per file (`IconButton`, `VuMeter`, `StepLane`, `Modal`...).
+- `plugin/widgets/`: one widget per file (`IconButton`, `VuMeter`, `StepLane` with its `StepSelection`, `TimeGrid`
+  shared by the roll and its lanes, `Modal`...).
 - `plugin/style/CustomLookAndFeel.*`: how every control is drawn, from the design system of `constants/`.
 - Views refresh with a `juce::VBlankAttachment` (never a `Timer`): they read atomics or a snapshot of the model
   (`GuitarTrack::shownModel`).
