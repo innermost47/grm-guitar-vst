@@ -7,6 +7,7 @@
 // Usage: djent_probe out.wav [gain] [drive_on] [cab] [mic] [voicing]
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include "core/offline_renderer.hpp"
 #include "tests/support/rigs.hpp"
 #include "tests/support/wav.hpp"
@@ -30,11 +31,31 @@ int main(int argc, char **argv)
     s.swing_cm = 15.9;
     s.imperfection = 0.75;
     s.palm_coupling = 0.27;
-    if (argc > 2) s.amp.lead.gain = std::atof(argv[2]);
-    if (argc > 3) s.amp.drive.on = std::atoi(argv[3]) != 0;
-    if (argc > 4) s.amp.cabinet.kind = std::atoi(argv[4]);
-    if (argc > 5) s.amp.cabinet.mic = std::atof(argv[5]);
-    if (argc > 6) s.amp.lead.voicing = std::atoi(argv[6]);
+    // key=value: gain bass middle treble presence resonance master voicing drive_on od_drive od_tone od_level cab mic
+    for (int a = 2; a < argc; ++a)
+    {
+        const std::string arg = argv[a];
+        const auto eq = arg.find('=');
+        if (eq == std::string::npos)
+            continue;
+        const std::string k = arg.substr(0, eq);
+        const double v = std::atof(arg.c_str() + eq + 1);
+        auto &l = s.amp.lead;
+        if (k == "gain") l.gain = v;
+        else if (k == "bass") l.bass = v;
+        else if (k == "middle") l.middle = v;
+        else if (k == "treble") l.treble = v;
+        else if (k == "presence") l.presence = v;
+        else if (k == "resonance") l.resonance = v;
+        else if (k == "master") l.master = v;
+        else if (k == "voicing") l.voicing = (int)v;
+        else if (k == "drive_on") s.amp.drive.on = v != 0.0;
+        else if (k == "od_drive") s.amp.drive.drive = v;
+        else if (k == "od_tone") s.amp.drive.tone = v;
+        else if (k == "od_level") s.amp.drive.level = v;
+        else if (k == "cab") s.amp.cabinet.kind = (int)v;
+        else if (k == "mic") s.amp.cabinet.mic = v;
+    }
     models::Voicing v;
     v.angle_down = 40; v.angle_up = 15; v.h_coupling = 0.15; v.h_radiation = 0.30; v.split_cents = 0.0;
     v.action_mm = 1.8; v.fret_bounce = 0.6; v.fret_click = 0.15; v.push_ms = 0.3; v.slip_stick = 0.4; v.scrape = 0.4;
@@ -59,6 +80,10 @@ int main(int argc, char **argv)
     for (double x : take.pickup) peak = std::max(peak, std::abs(x));
     std::vector<double> out(take.pickup.size());
     for (size_t t = 0; t < out.size(); ++t) out[t] = take.pickup[t] / std::max(peak, 1e-9) * 0.9;
-    wav::write_mono(argc > 1 ? argv[1] : "djent_probe.wav", out, (int)sr);
+    const std::string path = argc > 1 ? argv[1] : "djent_probe.wav";
+    wav::write_mono(path, out, (int)sr);
+    // the cabinet's response it played through, to take it out of the render (what the amplifier gave it)
+    const auto &fir = r.model().amp.cabinet.fir;
+    wav::write_mono(path.substr(0, path.size() - 4) + "_cab.wav", std::vector<double>(fir.begin(), fir.end()), (int)sr);
     return 0;
 }

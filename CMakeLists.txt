@@ -113,6 +113,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/presets/electric-british-crunch.grmpreset
             assets/presets/electric-clean-single-coil.grmpreset
             assets/presets/electric-djent.grmpreset
+            assets/presets/electric-djent-gsharp.grmpreset
             assets/presets/electric-lead-neck.grmpreset
             assets/presets/electric-metal-drop-d.grmpreset
             assets/presets/electric-overdrive-blues.grmpreset
