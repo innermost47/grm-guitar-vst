@@ -92,23 +92,24 @@ void PresetBar::openSave()
     auto dialog = std::make_unique<Modal>("Save the preset");
     dialog->setMessage("This guitar's sound: every setting but its patterns and its mixer strip. It is kept on this "
                        "computer and found again in every project. A preset of your own with the same name is replaced.");
+    // a name ready to save, selected so that typing replaces it: one of the user's own presets keeps its name (it is
+    // replaced), else a free one. Saving never waits for the keyboard (a host may keep it: Bitwig, 02/12/2026)
+    const auto *mine = selected();
+    const juce::String ready = mine != nullptr && !mine->factory ? juce::String(mine->name)
+                                                                 : juce::String(library->freeName(ui::PRESET_NEW_NAME));
     auto &field = dialog->addTextField("Preset name", ui::PRESET_NAME_MAX);
-    if (const auto *mine = selected(); mine != nullptr && !mine->factory)
-        field.setText(juce::String(mine->name), false);
+    field.setText(ready, false);
+    field.setSelectAllWhenFocused(true);
+    field.selectAll();
     dialog->addButton("Cancel");
-    auto &ok = dialog->addButton("Save", [this, &field]
+    auto &ok = dialog->addButton("Save", [this, &field, ready]
                                  {
-        const auto name = field.getText().trim();
+        const auto typed = field.getText().trim();
+        const auto name = typed.isNotEmpty() ? typed : ready;
         if (!save(name))
             openFailure("The preset \"" + name + "\" could not be written in " + library->getFolder().getFullPathName() + "."); });
-    ok.setEnabled(field.getText().trim().isNotEmpty());
-    field.onTextChange = [&field, &ok]
-    { ok.setEnabled(field.getText().trim().isNotEmpty()); };
     field.onReturnKey = [&ok]
-    {
-        if (ok.isEnabled())
-            ok.onClick();
-    };
+    { ok.onClick(); };
     showDialog(std::move(dialog));
 }
 

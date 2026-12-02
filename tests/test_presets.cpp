@@ -82,7 +82,7 @@ int main()
     check(library.save(mine), "a preset of one's own is written");
     PresetLibrary other(folder); // another instance, another project
     const auto found = other.find("Mine", false);
-    check(found && std::abs(found->values.at("force") - 4.0f) < 1e-4f && found->category == ui::PRESET_USER_CATEGORY,
+    check(found && std::abs(found->values.at("force") - 4.0f) < 1e-4f && found->category == ui::PRESET_CUSTOM_CATEGORY,
           "another library finds it, as it was");
     check(!other.list().empty() && other.list().back().name == "Mine", "the user's come after the factory's");
 
@@ -142,6 +142,34 @@ int main()
         bar.choose(crunch);
         check(applied == "British crunch" && bar.getMenu().getText() == "British crunch" && (int)plain(processor, "amp_lead_model") == 1,
               "choosing one in the menu gives it to the guitar");
+
+        // saved from the dialog without a key typed (Bitwig, 02/12/2026: the host kept the keyboard, the name stayed
+        // empty and nothing was saved): a free name is ready, Save writes it, the menu shows it under Custom, chosen
+        std::unique_ptr<Modal> dialog;
+        bar.showDialog = [&](std::unique_ptr<Modal> d) { dialog = std::move(d); };
+        bar.capture = [&](const std::string &name) { return processor.capturePreset(0, name); };
+        const auto expected = bar.getLibrary().freeName(ui::PRESET_NEW_NAME);
+        juce::Button *saveButton = nullptr;
+        for (auto *c : bar.getChildren())
+            if (auto *b = dynamic_cast<juce::Button *>(c); b != nullptr && saveButton == nullptr)
+                saveButton = b; // the first button of the bar: save
+        if (saveButton != nullptr)
+            saveButton->onClick();
+        juce::TextButton *ok = nullptr;
+        if (dialog != nullptr)
+            for (auto *c : dialog->getChildren())
+                if (auto *b = dynamic_cast<juce::TextButton *>(c); b != nullptr && b->getButtonText() == "Save")
+                    ok = b;
+        check(ok != nullptr && ok->isEnabled(), "the save dialog: Save ready before anything is typed");
+        if (ok != nullptr && ok->isEnabled()) // a click on a greyed button does nothing
+            ok->onClick();
+        const grmg::models::Preset *saved = nullptr;
+        for (const auto &p : bar.getShown())
+            if (p.name == expected && !p.factory)
+                saved = &p;
+        check(saved != nullptr && saved->category == "Custom" && bar.getMenu().getText() == juce::String(expected),
+              "saved with its ready name, in the menu under Custom, chosen");
+        bar.getLibrary().remove(expected);
     }
 
     folder.deleteRecursively();

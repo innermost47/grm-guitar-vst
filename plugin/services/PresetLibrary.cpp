@@ -52,7 +52,7 @@ std::optional<Preset> PresetLibrary::fromXml(const juce::XmlElement &xml)
         return std::nullopt;
     Preset preset;
     preset.name = xml.getStringAttribute("name").trim().toStdString();
-    preset.category = xml.getStringAttribute("category", ui::PRESET_USER_CATEGORY).toStdString();
+    preset.category = xml.getStringAttribute("category", ui::PRESET_CUSTOM_CATEGORY).toStdString();
     for (const auto *param : xml.getChildWithTagNameIterator("PARAM"))
         if (param->hasAttribute("id") && param->hasAttribute("value"))
             preset.values[param->getStringAttribute("id").toStdString()] = (float)param->getDoubleAttribute("value");
@@ -71,7 +71,7 @@ std::vector<std::pair<juce::File, Preset>> PresetLibrary::userFiles() const
         if (const auto xml = juce::parseXML(file))
             if (auto preset = fromXml(*xml))
             {
-                preset->category = ui::PRESET_USER_CATEGORY;
+                preset->category = ui::PRESET_CUSTOM_CATEGORY;
                 found.emplace_back(file, std::move(*preset));
             }
     return found;
@@ -116,9 +116,24 @@ bool PresetLibrary::userHas(const std::string &name) const
     return find(name, false).has_value();
 }
 
+std::string PresetLibrary::freeName(const std::string &base) const
+{
+    const auto mine = user();
+    auto taken = [&](const std::string &name)
+    {
+        return std::any_of(mine.begin(), mine.end(), [&](const Preset &p)
+                           { return p.name == name; });
+    };
+    if (!taken(base))
+        return base;
+    for (int n = 2;; ++n)
+        if (const auto name = base + " " + std::to_string(n); !taken(name))
+            return name;
+}
+
 bool PresetLibrary::save(Preset preset)
 {
-    preset.category = ui::PRESET_USER_CATEGORY;
+    preset.category = ui::PRESET_CUSTOM_CATEGORY;
     preset.factory = false;
     if (preset.name.empty() || !folder.createDirectory().wasOk())
         return false;

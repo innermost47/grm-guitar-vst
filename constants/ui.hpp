@@ -59,9 +59,10 @@ namespace ui
     inline constexpr const char *PRESET_EXTENSION = ".grmpreset";
     inline constexpr const char *PRESET_FOLDER = "Presets";
     inline constexpr const char *PRESET_TAG = "GRMGuitarPreset";
-    inline constexpr const char *PRESET_USER_CATEGORY = "User";
-    inline constexpr const char *PRESET_CATEGORIES[] = {"Acoustic", "Electric", PRESET_USER_CATEGORY}; // the menu's order
+    inline constexpr const char *PRESET_CUSTOM_CATEGORY = "Custom"; // the user's own presets
+    inline constexpr const char *PRESET_CATEGORIES[] = {"Acoustic", "Electric", PRESET_CUSTOM_CATEGORY}; // the menu's order
     inline constexpr int PRESET_NAME_MAX = 48;
+    inline constexpr const char *PRESET_NEW_NAME = "Custom"; // a new preset's name, until the user types another
 
     // ---- the dialogs: the equations a GRM network brought up, discreet on their left
     inline constexpr const char *EQUATIONS_FILE = "grm-equations.svg";

@@ -271,7 +271,7 @@ grmg::models::Preset GRMGuitarProcessor::capturePreset(int g, const std::string 
 {
 	grmg::models::Preset preset;
 	preset.name = name;
-	preset.category = ui::PRESET_USER_CATEGORY;
+	preset.category = ui::PRESET_CUSTOM_CATEGORY;
 	for_each_guitar_param([&](const std::string &id)
 						  {
 		if (is_mixer_param(id))

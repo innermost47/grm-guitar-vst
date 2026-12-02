@@ -25,6 +25,8 @@ public:
     std::vector<grmg::models::Preset> list() const;
     std::optional<grmg::models::Preset> find(const std::string &name, bool factory) const;
     bool userHas(const std::string &name) const;
+    // a name no preset of the user's has yet: `base` itself, or `base 2`, `base 3`...
+    std::string freeName(const std::string &base) const;
 
     // a user preset (it replaces the one of the same name); false when it could not be written
     bool save(grmg::models::Preset preset);
