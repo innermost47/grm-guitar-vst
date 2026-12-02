@@ -108,6 +108,11 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
   modes measured on a 12" Celestion); the microphone, an inch from the grille between the dust cap and the cone's
   edge, hears every point of the cone through the Rayleigh integral, so moving it moves the peaks and dips.
   Four times oversampled.
+- **Punch** (Room & output tab, off by default): a guitar on stage sounds full because it is loud there, and the
+  ear hears the lows better the louder a sound plays. Punch lends the guitar, heard at a mix's level, the balance
+  the ear gives it on stage (the difference between two equal-loudness contours of ISO 226:2003), and a compressor
+  whose release breathes with the song's tempo: the peaks stay where they were, the body between them rises. No
+  extra plugin needed on each output.
 - **Acoustic Feedback (Larsen).** Real-time closed-loop acoustic coupling between the virtual speaker and the strings. Sound travels through virtual air ($d/c$), exciting the string modes to create natural, self-sustaining singing feedback that responds dynamically to distance, palm mutes, and selectable harmonic targets.
 
 ## Presets
@@ -231,7 +236,7 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first seventeen:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first eighteen:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
@@ -244,6 +249,8 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first seventeen:
   clean and high
   gain, compression, aliasing, hiss and gate, presence, the overdrive's tight lows) and of the most violent larsen
   held for 25 s, with and without the amplifier.
+- `test_punch`: 10 checks of Punch (the ISO 226 contours, the stage's balance, untouched at 0, the peaks kept and
+  the body raised, the release following the tempo).
 - `test_pickup`: 38 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against
   the string's distance, what a string's material gives them).
 - `test_strings`: 18 checks of the string sets (tensions against the maker's chart, scale lengths, Automatic, the
@@ -373,6 +380,7 @@ a new look (light and dark); modulators; one network holding all the others (the
 - H. Hennig et al., "The nature and perception of fluctuations in human musical rhythms", PLoS ONE (2011):
   long-range correlated timing, and what listeners prefer.
 - J. Wolfe, UNSW, "How does a guitar work?": the lowest air and top resonances.
+- ISO 226:2003, "Normal equal-loudness-level contours": Punch's balance.
 
 ## Credits
 

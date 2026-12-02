@@ -351,7 +351,7 @@ namespace grmg
         m.sr = sr;
 
         // the response on an evenly spaced grid, up to where nothing is left to hear
-        const size_t taps = (size_t)std::clamp((int)(sr * CAB_IR_SECONDS + 7) & ~7, 64, CAB_IR_MAX);
+        const size_t taps = (size_t)std::clamp((int)(sr * CAB_IR_SECONDS + 7) & ~7, 64, FIR_MAX_TAPS);
         const size_t n = next_pow2(4 * taps), half = n / 2;
         const double step = sr / (double)n;
         const size_t heard = std::min(half, (size_t)(std::min(0.45 * sr, 18000.0) / step));

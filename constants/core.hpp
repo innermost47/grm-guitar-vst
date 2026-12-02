@@ -440,9 +440,33 @@ namespace grmg
     // the grid the microphone's field is summed over, and the impulse response's length
     constexpr int CONE_GRID_RINGS = 32, CONE_GRID_ANGLES = 48;
     constexpr double CAB_IR_SECONDS = 0.025;
-    constexpr int CAB_IR_MAX = 4096;
+    constexpr int FIR_MAX_TAPS = 4096; // the longest minimum-phase response the audio thread convolves
     constexpr double CAB_LEVEL_LO_HZ = 500.0, CAB_LEVEL_HI_HZ = 2000.0; // normalised to 0 dB over these mids
     constexpr double CAB_FADE_S = 0.02; // a new response (the microphone moved) crossfades over this
+
+    // ---- Punch: a guitar as loud as on stage, heard at a mix's level (core/loudness.hpp, OutputPunch)
+    // the equal-loudness contours of ISO 226:2003 (Table 1): frequency, alpha_f, L_U, T_f
+    inline constexpr models::Iso226Row ISO226[] = {
+        {20, 0.532, -31.6, 78.5}, {25, 0.506, -27.2, 68.7}, {31.5, 0.480, -23.0, 59.5}, {40, 0.455, -19.1, 51.1},
+        {50, 0.432, -15.9, 44.0}, {63, 0.409, -13.0, 37.5}, {80, 0.387, -10.3, 31.5}, {100, 0.367, -8.1, 26.5},
+        {125, 0.349, -6.2, 22.1}, {160, 0.330, -4.5, 17.9}, {200, 0.315, -3.1, 14.4}, {250, 0.301, -2.0, 11.4},
+        {315, 0.288, -1.1, 8.6}, {400, 0.276, -0.4, 6.2}, {500, 0.267, 0.0, 4.4}, {630, 0.259, 0.3, 3.0},
+        {800, 0.253, 0.5, 2.2}, {1000, 0.250, 0.0, 2.4}, {1250, 0.246, -2.7, 3.5}, {1600, 0.244, -4.1, 1.7},
+        {2000, 0.243, -1.0, -1.3}, {2500, 0.243, 1.7, -4.2}, {3150, 0.243, 2.5, -6.0}, {4000, 0.242, 1.2, -5.4},
+        {5000, 0.242, -2.1, -1.5}, {6300, 0.245, -7.1, 6.0}, {8000, 0.254, -11.2, 12.6}, {10000, 0.271, -10.7, 13.9},
+        {12500, 0.301, -3.1, 12.3}};
+    // a mix is heard at about 83 dB SPL (the film and studio reference level, SMPTE RP 200); a guitar amplifier on
+    // stage plays about 20 dB louder (100 dB at 1 m for 1 W, Zollner 11.5). Punch at full lends the guitar the
+    // stage's balance, as the ear hears it there
+    constexpr double PUNCH_LISTEN_PHON = 83.0, PUNCH_STAGE_PHON = 103.0;
+    // its compressor, set as mixing engineers set one on a rhythm guitar (practice, not a measurement): a peak
+    // detector quick enough to catch each stroke's first swing, a release that lets go before the next stroke (a
+    // time constant of a 32nd note: back within an eighth), the peaks over the running level brought down up to
+    // this ratio, the peaks' level kept: the body between them rises
+    constexpr double PUNCH_ATTACK_S = 0.0005, PUNCH_RELEASE_BEATS = 0.125, PUNCH_RATIO_MAX = 3.0;
+    constexpr double PUNCH_ABOVE_DB = 3.0, PUNCH_LEVEL_S = 2.0, PUNCH_KNEE_DB = 6.0;
+    constexpr double PUNCH_IR_SECONDS = 0.04; // its equaliser's minimum-phase response
+    constexpr double PUNCH_FADE_S = 0.05;     // turning it on or off, or moving it, glides over this
     constexpr double PICKUP_VOLTS = 0.02;          // a magnetic pickup's volts per unit of the engine's pickup signal
     constexpr double AMP_OUTPUT_UNITS = 30.0;      // the speaker at full power, in units of the engine's pickup signal
     constexpr double AUDIO_TAPER_DECADES = 2.0;    // an audio pot: (10^(2 p) - 1) / 99 of its track at position p
@@ -521,7 +545,7 @@ namespace grmg
         "pickup_bridge_type", "pickup_middle_type", "pickup_neck_type",
         "amp_on", "amp_clean_model", "amp_lead_model", "amp_od_on", "amp_cab",
         "feedback_amount", "feedback_distance", "feedback_target",
-        "sympathy", "room_on", "room_size", "room_material", "room_distance",
+        "sympathy", "room_on", "room_size", "room_material", "room_distance", "punch",
         "human", "human_amount", "swing_cm", "finger_noises", "finger_force",
         "mix_gain", "mix_level", "mix_pan", "mix_mute", "mix_solo", "mix_out"};
 

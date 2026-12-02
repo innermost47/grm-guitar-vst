@@ -19,6 +19,7 @@
 
 #include "../core/engine.hpp"
 #include "../core/listener_path.hpp"
+#include "../core/output_punch.hpp"
 #include "services/GuitarTuning.h"
 
 using namespace grmg;
@@ -183,6 +184,8 @@ private:
 	juce::dsp::Convolution roomConv{juce::dsp::Convolution::NonUniform{512}};
 	bool roomLoaded = false, ownRoomBefore = false, listening = false;
 	grmg::ListenerPath listener;
+	grmg::OutputPunch punch; // Punch on the guitar's output, before the room
+	double audioRate = 48000.0, beatsPerSample = 0.0; // the song's tempo, as the last block's clock gave it
 	juce::AudioBuffer<float> dry, pickupBuf;
 	juce::SmoothedValue<float> bodyMix;
 	int heldKey = -1, heldChannel = 0, heldPattern = -1, shownPattern = -1;

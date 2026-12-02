@@ -116,6 +116,7 @@ models::Settings GuitarTrack::readSettings() const
 	s.room_size = juce::jlimit(0, 3, c("room_size"));
 	s.room_material = juce::jlimit(0, 5, c("room_material"));
 	s.room_distance = v("room_distance"); // heard as it moves (the listener glides), solved for nothing
+	s.punch = v("punch");
 	s.human = b("human");
 	s.human_amount = std::round(v("human_amount") * 20.0) / 20.0;
 	s.swing_cm = v("swing_cm");
@@ -262,7 +263,7 @@ void GuitarTrack::solveStep(double sr, unsigned seed, double tempo, bool loop, s
 	auto sameSettings = [](const models::Settings &a, const models::Settings &b)
 	{
 		return a.amp == b.amp && M::same_strings(a, b) && M::same_attack(a, b) && M::same_palm(a, b) && M::same_body(a, b) &&
-			   M::same_room(a, b) && M::same_feedback(a, b);
+			   M::same_room(a, b) && M::same_feedback(a, b) && a.punch == b.punch;
 	};
 	auto samePlayer = [](const models::Settings &a, const models::Settings &b)
 	{
@@ -388,6 +389,8 @@ void GuitarTrack::prepare(double sr, int block)
 	send.setSize(2, block);
 	bodyMix.reset(sr, 0.05);
 	listener.prepare(sr);
+	punch.prepare(sr);
+	audioRate = sr;
 	listening = ownRoomBefore = false;
 }
 
@@ -403,6 +406,7 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 	{
 		holder = h;
 		engine.set_model(h->model.get());
+		punch.set_model(h->model->punch);
 		// impulse responses built by the solver: loading them is wait-free (juce::dsp::Convolution)
 		if (h->model->body_id != loadedBody && h->body.getNumSamples() > 0)
 		{
@@ -531,6 +535,7 @@ void GuitarTrack::renderTo(int at, const SongClock &clock)
 {
 	if (at <= pos)
 		return;
+	beatsPerSample = clock.beats_per_sample;
 	const int sensor = engine.model() ? engine.model()->s.sensor : 0;
 	float *heard = (sensor == 1 || sensor == 3) ? pickupBuf.getWritePointer(0) : nullptr;
 	models::Transport tr;
@@ -626,6 +631,11 @@ void GuitarTrack::finish(int n, bool ownRoom)
 			guitar[t] = OUTPUT_SCALE * ((1.0f - a) * d[t] + a * guitar[t]);
 		}
 	}
+
+	// Punch on the guitar itself, before the room (its release breathes with the song's tempo)
+	if (beatsPerSample > 0.0)
+		punch.set_tempo(beatsPerSample * audioRate * 60.0);
+	punch.process(guitar, n);
 
 	// no room: the guitar as it is, on both sides
 	if (roomKey() < 0)

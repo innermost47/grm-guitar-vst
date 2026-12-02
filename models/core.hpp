@@ -662,6 +662,7 @@ namespace grmg::models
         bool room_on = true;
         int room_size = 1, room_material = 2;
         double room_distance = 1.0;
+        double punch = 0.0; // Punch on the guitar's output: 0 (none) to 1 (the stage's balance, squeezed)
 
         bool human = true;
         double human_amount = 1.0;
@@ -723,5 +724,22 @@ namespace grmg::models
         Event e;
         double beats;
         unsigned voice_start = 0;
+    };
+
+    // a row of the equal-loudness contours of ISO 226:2003 (its Table 1)
+    struct Iso226Row
+    {
+        double hz, alpha, lu, tf;
+    };
+
+    // Punch, as solved: the stage's balance heard at a mix's level (a minimum-phase equaliser) and its compressor's
+    // depth; amount 0 leaves the guitar untouched
+    struct PunchModel
+    {
+        double amount = 0.0;
+        double stage_phon = 0.0;  // how loud the guitar is heard as being played
+        double ratio = 1.0;       // its compressor's ratio over the peaks
+        std::vector<float> fir;   // the equaliser at the host's rate
+        double sr = 0.0;
     };
 }

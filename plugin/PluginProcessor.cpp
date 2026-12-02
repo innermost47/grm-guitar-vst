@@ -154,6 +154,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 		choice("room_size", "Room size", ui::namesOf(ROOMS), 1);
 		choice("room_material", "Walls", ui::namesOf(MATERIALS), 4);
 		real("room_distance", "Listener (m)", 0.3f, 6.0f, 1.0f, 1.5f);
+		// the guitar's output: Punch (off by default: the guitar as it sounds)
+		real("punch", "Punch", 0.0f, 1.0f, 0.0f);
 		// player
 		flag("human", "Human feel", true);
 		real("human_amount", "Looseness (1: default)", 0.0f, 3.0f, 1.0f, 1.0f);

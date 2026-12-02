@@ -21,6 +21,7 @@ namespace grmg
         void jump(double value) { value_ = target_ = value; }
         double next() { return value_ += (target_ - value_) * coef_; }
         double value() const { return value_; }
+        double target() const { return target_; }
 
     private:
         double value_ = 0.0, target_ = 0.0, coef_ = 1.0;

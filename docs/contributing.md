@@ -89,6 +89,7 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | `interface_presets` | `test_presets.cpp` | factory and Custom presets, the save dialog without a key typed, the session |
 | `interface_feel_editing` | `test_feel_editing.cpp` | editing the Feel lanes with a simulated mouse (`tests/support/mouse.hpp`): lasso, moving a selection, undo, copy and paste |
 | `guitar_tracks` | `test_guitars.cpp` | duplicating and deleting a guitar from its mixer strip |
+| `output_punch` | `test_punch.cpp` | Punch: the ISO 226 contours, the stage's balance, the compressor and its tempo |
 | `timbre_probe_runs` | `timbre_probe.cpp` | every rendered sound is finite and audible |
 
 ## Code conventions

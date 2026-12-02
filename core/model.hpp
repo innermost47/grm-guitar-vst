@@ -18,6 +18,7 @@
 #include "../constants/core.hpp"
 #include "feedback.hpp"
 #include "amp/amp_networks.hpp"
+#include "loudness.hpp"
 #include "physics.hpp"
 #include "guitar_strings.hpp"
 
@@ -46,6 +47,7 @@ namespace grmg
 
 		models::AmpModel amp;
 		bool amp_active = false;
+		models::PunchModel punch; // Punch on the guitar's output (loudness.hpp)
 
 		models::FeedbackModel feedback;
 
@@ -214,6 +216,12 @@ namespace grmg
 			amp_active = s.amp_active();
 			if (amp_active)
 				amp = amp_model(s.amp, previous && previous->amp_active ? &previous->amp : nullptr, sr);
+
+			// Punch: kept while its amount and the rate stay
+			if (previous && previous->punch.amount == std::clamp(s.punch, 0.0, 1.0) && previous->punch.sr == sr)
+				punch = previous->punch;
+			else
+				punch = punch_network(s.punch, sr);
 
 			if (s.feedback_amount > 1e-4 && s.is_magnetic_pickup())
 			{

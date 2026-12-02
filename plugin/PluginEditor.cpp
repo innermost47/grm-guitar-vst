@@ -432,7 +432,7 @@ void GRMGuitarEditor::rebuildGuitars()
 			   for (const auto &id : amp)
 				   panel.showOnlyWhen(processor.paramId(id), processor.paramId("sensor"), {1, 3});
 		   });
-	addTab("Room", {"room_on", "room_size", "room_material", "room_distance"});
+	addTab("Room & output", {"room_on", "room_size", "room_material", "room_distance", "punch"});
 	addTab("Player", withTunables({"human", "human_amount", "swing_cm", "feel_depth", "imperfection", "palm_coupling", "finger_noises", "finger_force"}, HAND_TUNABLES));
 	addTab("Playback", {"follow_host", "loop", "tempo", "midi_strings", "midi_route", "audition"}, false);
 	tabs.setCurrentTabIndex(juce::jmin(shownTab, tabs.getNumTabs() - 1));
