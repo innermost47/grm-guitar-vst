@@ -213,7 +213,7 @@ namespace grmg
 			// the amplifier: its preamps' curves are kept while their circuit stays
 			amp_active = s.amp_active();
 			if (amp_active)
-				amp = amp_model(s.amp, previous && previous->amp_active ? &previous->amp : nullptr);
+				amp = amp_model(s.amp, previous && previous->amp_active ? &previous->amp : nullptr, sr);
 
 			if (s.feedback_amount > 1e-4 && s.is_magnetic_pickup())
 			{

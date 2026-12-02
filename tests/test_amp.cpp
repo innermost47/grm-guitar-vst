@@ -3,6 +3,7 @@
 //
 // The amplifier: its networks (operating points, tone stack, cabinet) and the rig as it plays (clean stays clean,
 // high gain compresses, little folds back, the gate closes, presence lifts the highs, the pedal tightens the lows).
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <complex>
@@ -145,7 +146,7 @@ int main()
 
     // ---- the cabinet: the closed box resonates above the speaker alone, the top falls steeply
     {
-        const auto cab = cabinet_network(CABINETS[2], 0.3);
+        const auto cab = cabinet_network(CABINETS[2], 0.3, SR);
         std::printf("     4x12: box resonance %.0f Hz, Q %.2f\n", cab.fc, cab.Qtc);
         ok("cabinet: the closed box raises the resonance", cab.fc > CABINETS[2].fs && cab.Qtc > CABINETS[2].Qts);
         Cabinet c;
@@ -167,6 +168,67 @@ int main()
         ok("cabinet: the speaker takes the fizz off (steep fall above 5 kHz)", fall > 24.0);
     }
 
+    // ---- the cone and the microphone: the cone breaks up into modes the microphone hears by where it stands
+    {
+        // the response of an impulse response at f (its DFT), in dB
+        const auto response = [](const std::vector<float> &h, double f)
+        {
+            std::complex<double> sum = 0.0;
+            for (size_t t = 0; t < h.size(); ++t)
+                sum += (double)h[t] * std::polar(1.0, -2.0 * PI * f * (double)t / SR);
+            return db(std::abs(sum));
+        };
+        // the mean level (dB) over a band, on a fine log grid
+        const auto band = [&](const std::vector<float> &h, double lo, double hi)
+        {
+            double sum = 0.0;
+            const int steps = 60;
+            for (int k = 0; k < steps; ++k)
+                sum += std::pow(10.0, response(h, lo * std::pow(hi / lo, (k + 0.5) / steps)) / 10.0);
+            return 10.0 * std::log10(sum / steps);
+        };
+        const auto cap = cabinet_network(CABINETS[2], 0.0, SR), edge = cabinet_network(CABINETS[2], 1.0, SR);
+        std::printf("     cone: ring frequency %.0f Hz, %zu modes, the lowest at %.0f Hz\n", cap.ring_hz, cap.modes.size(),
+                    cap.modes.empty() ? 0.0 : std::min_element(cap.modes.begin(), cap.modes.end(), [](auto &a, auto &b)
+                                                                { return a.hz < b.hz; })->hz);
+        ok("cone: its ring frequency gathers its breathing modes in the breakup range (1.5-3 kHz)", cap.ring_hz > 1500.0 && cap.ring_hz < 3000.0);
+        // a guitar speaker is not flat: its breakup leaves peaks and dips of several dB in 1-5 kHz (Zollner Fig. 11.24)
+        const auto spread = [&](const std::vector<float> &h)
+        {
+            double hi = -1e9, lo = 1e9;
+            for (double f = 1000.0; f <= 5000.0; f *= 1.01)
+            {
+                hi = std::max(hi, response(h, f));
+                lo = std::min(lo, response(h, f));
+            }
+            return hi - lo;
+        };
+        const auto usual = cabinet_network(CABINETS[2], models::CabinetSettings{}.mic, SR);
+        std::printf("     breakup: 1-5 kHz from its deepest dip to its highest peak: %.1f dB\n", spread(usual.fir));
+        ok("cone: its breakup leaves peaks and dips in 1-5 kHz", spread(usual.fir) > 8.0);
+        // towards the edge the microphone hears less of the upper mids (Sweetwater's placement guide)
+        const double cap_upper = band(cap.fir, 1200.0, 2400.0) - band(cap.fir, 300.0, 1000.0);
+        const double edge_upper = band(edge.fir, 1200.0, 2400.0) - band(edge.fir, 300.0, 1000.0);
+        std::printf("     1.2-2.4 kHz against 0.3-1 kHz: cap %+.1f dB, edge %+.1f dB\n", cap_upper, edge_upper);
+        ok("microphone: towards the edge, less upper mids", edge_upper < cap_upper - 2.0);
+        // and it hears other modes: the peaks and dips of 1-5 kHz move with it
+        double moved = 0.0;
+        int count = 0;
+        for (double f = 1000.0; f <= 5000.0; f *= 1.02, ++count)
+        {
+            const double d = (response(edge.fir, f) - band(edge.fir, 1000.0, 5000.0)) - (response(cap.fir, f) - band(cap.fir, 1000.0, 5000.0));
+            moved += d * d;
+        }
+        moved = std::sqrt(moved / count);
+        std::printf("     1-5 kHz shape between the cap and the edge: %.1f dB rms apart\n", moved);
+        ok("microphone: the peaks and dips of the breakup move with it", moved > 2.0);
+        // the box's first standing wave (72 cm inside: 238 Hz): a dip just below, a lift just above (Zollner Fig. 11.87)
+        const double wave = C_AIR_DEFAULT / (2.0 * CABINETS[2].inside[0]);
+        const double s_curve = response(cap.fir, wave * 1.01) - response(cap.fir, wave * (1.0 - CAB_CAVITY_SPLIT));
+        std::printf("     4x12 standing wave at %.0f Hz: %.1f dB from its dip to its lift\n", wave, s_curve);
+        ok("cabinet: the box's standing waves (an S curve)", s_curve > 2.0);
+    }
+
     // ---- the rig as it plays
     models::AmpSettings clean;
     clean.on = true;
@@ -175,7 +237,7 @@ int main()
     models::AmpSettings lead = clean;
     lead.mix = 1.0;
     lead.lead.gain = 7.0;
-    const auto clean_model = amp_model(clean, nullptr), lead_model = amp_model(lead, nullptr);
+    const auto clean_model = amp_model(clean, nullptr, SR), lead_model = amp_model(lead, nullptr, SR);
     {
         const double thd_clean = distortion(play(clean_model, 220.0, 0.1, 1.0), 220.0);
         const double thd_lead = distortion(play(lead_model, 220.0, 0.1, 1.0), 220.0);
@@ -214,9 +276,9 @@ int main()
         // the gate: the amplifier hisses at high gain; the gate keyed by the guitar silences it between the notes
         models::AmpSettings hiss = lead;
         hiss.lead.gain = 10.0;
-        const auto open = play(amp_model(hiss, nullptr), 110.0, 0.2, 0.5, 0.5);
+        const auto open = play(amp_model(hiss, nullptr, SR), 110.0, 0.2, 0.5, 0.5);
         hiss.gate_db = -50.0;
-        const auto gated = play(amp_model(hiss, nullptr), 110.0, 0.2, 0.5, 0.5);
+        const auto gated = play(amp_model(hiss, nullptr, SR), 110.0, 0.2, 0.5, 0.5);
         const size_t a = (size_t)(0.8 * SR), b = (size_t)(1.0 * SR);
         std::printf("     gate: hiss after the note %.1f dB open, %.1f dB gated (note %.1f dB)\n", db(rms(open, a, b)),
                     db(rms(gated, a, b)), db(rms(open, (size_t)(0.2 * SR), (size_t)(0.4 * SR))));
@@ -230,7 +292,7 @@ int main()
         {
             models::AmpSettings s = clean;
             s.clean.presence = presence;
-            const auto m = amp_model(s, nullptr);
+            const auto m = amp_model(s, nullptr, SR);
             return tone_at(play(m, 4000.0, 0.02, 1.0), 4000.0, (size_t)(0.5 * SR)) /
                    tone_at(play(m, 200.0, 0.02, 1.0), 200.0, (size_t)(0.5 * SR));
         };

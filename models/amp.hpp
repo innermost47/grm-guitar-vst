@@ -64,21 +64,26 @@ namespace grmg::models
         PowerCircuit power;
     };
 
-    // a speaker in its cabinet (Thiele-Small), and what a close microphone hears of it
+    // a speaker in its cabinet (Thiele-Small) and the box around it; what its cone does and what a close microphone
+    // hears of it are solved from these (amp_networks.hpp, ConeField)
     struct CabinetSpec
     {
         const char *name;
         int drivers;
-        double fs;         // the speaker's free-air resonance (Hz)
-        double Qts;        // its total Q
-        double Vas;        // its equivalent compliance volume (m^3), per driver
-        double Vb;         // the box volume (m^3), 0: open back
-        double depth;      // front to back path of an open back (m)
-        double breakup_hz; // the cone's first breakup peak
-        double breakup_db;
-        double notch_hz; // the dip under the breakup
-        double notch_db;
-        double top_hz; // where the cone stops radiating on axis
+        double fs;     // the speaker's free-air resonance (Hz)
+        double Qts;    // its total Q
+        double Vas;    // its equivalent compliance volume (m^3), per driver
+        double Vb;     // the box volume (m^3), 0: open back
+        double depth;  // front to back path of an open back (m)
+        double inside[3]; // the box's inner width, height and depth (m): its standing waves
+    };
+
+    // a bending mode of the cone: m nodal diameters, n along the cone from the voice coil
+    struct ConeMode
+    {
+        int m = 0, n = 1;
+        double hz = 0.0;
+        double share = 0.0; // how much of the coil's motion it takes (its participation)
     };
 
     // ------------------------------------------------------------------------------------------------ the knobs
@@ -186,22 +191,15 @@ namespace grmg::models
         double level = 1.0;
     };
 
-    // a filter of the cabinet: the kinds a Biquad knows
-    struct CabinetFilter
-    {
-        enum class Kind
-        {
-            highpass,
-            lowpass,
-            peak
-        } kind;
-        double hz, q, db;
-    };
-
+    // the speaker in its box as the close microphone hears it: a minimum-phase impulse response at the host's rate
     struct CabinetModel
     {
-        std::vector<CabinetFilter> filters;
-        double fc = 0.0, Qtc = 0.0; // the box resonance, as the network solved it
+        std::vector<float> fir;
+        double fc = 0.0, Qtc = 0.0;    // the box resonance, as the network solved it
+        double ring_hz = 0.0;          // the cone's ring frequency (its breathing modes gather above it)
+        std::vector<ConeMode> modes;   // the cone's modes, as solved
+        int kind = -1;                 // what it was solved for: the cabinet, the microphone's place, the rate
+        double mic = -1.0, sr = 0.0;
     };
 
     struct AmpChannelModel

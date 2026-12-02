@@ -76,7 +76,7 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | `grm_core_matches_python` | `test_core.cpp` | the C++ GRM against the Python one (1e-9) |
 | `guitar_physics_matches_python` | `test_physics.cpp` | the networks against the Python ones and the literature |
 | `guitar_playing` | `test_play.cpp` | hands, sweep, pinch, palm, ringing, endings (and across a pattern change), chords, scales |
-| `guitar_amplifier` | `test_amp.cpp` | operating points, tone stacks, cabinet, aliasing, gate, larsen |
+| `guitar_amplifier` | `test_amp.cpp` | operating points, tone stacks, cabinet (the cone's breakup, the microphone's place, standing waves), aliasing, gate, larsen |
 | `guitar_magnetic_pickup` | `test_pickup.cpp` | the pickups' window, coils, flux against distance |
 | `guitar_string_sets` | `test_strings.cpp` | string sets, tensions against the maker's chart, losses, materials |
 | `guitar_live_playing` | `test_live_playing.cpp` | the groove, the strums' timing, Imperfection |

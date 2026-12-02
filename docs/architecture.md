@@ -36,7 +36,9 @@ measured without a host.
   - `core/physics.hpp`: body and bridge, palm, room, fingers on wound strings and frets, the pickups' circuit and
     sensing, the player (`player_network`), the pick crossing the strings;
   - `core/amp/amp_networks.hpp`: the amplifier's circuits (triodes sharing a supply, tone stack, power stage,
-    pedal, cabinet);
+    pedal, cabinet). The cabinet's close microphone is computed by `ConeField` (`cone_field.hpp`: the cone's modes
+    and the Rayleigh integral to the microphone) and played as a minimum-phase response (`min_phase.hpp`,
+    `cabinet.hpp`);
   - `core/feedback.hpp`: the larsen's loop.
 - `core/model.hpp`: **`Model`**, everything the networks give for one set of settings: each string at each of its
   frets, losses, attack, palm, pickups, body and room impulse responses, amplifier, larsen.

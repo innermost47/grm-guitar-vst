@@ -392,9 +392,52 @@ namespace grmg
     constexpr double HALFBAND_KAISER_BETA = 9.0;   // about -90 dB of stopband
     constexpr double TRIODE_LAST_LOAD = 1.0e6;     // what loads the last preamp stage (tone stack, phase inverter)
     constexpr double FULL_POWER_VOLTS = 20.0;      // the speaker's peak volts at full power
-    // the cabinet heard by a close microphone, moved from the cone's centre to its edge: the top falls, the peak too
-    constexpr double CAB_MIC_TOP_DROP = 0.45, CAB_MIC_PEAK_DROP = 0.6;
-    constexpr double CAB_NOTCH_Q = 1.4, CAB_BREAKUP_Q = 1.8, CAB_TOP_Q = 0.9, CAB_TOP2_RATIO = 1.3, CAB_TOP2_Q = 0.6;
+    // ---- the speaker and its cabinet, as a close microphone hears them (amp_networks.hpp, ConeField)
+    // a 12" guitar speaker: the cone's effective radius (Zollner, Physics of the Electric Guitar 11.4: 27 cm
+    // effective diameter), the voice coil and dust cap (a 1.75" coil, a cap glued just outside it), the cone's depth
+    constexpr double CONE_RADIUS = 0.135, COIL_RADIUS = 0.022, DUST_CAP_RADIUS = 0.05, CONE_DEPTH = 0.08;
+    constexpr double DUST_CAP_DOME = 0.015; // the cap's dome stands this far out of the cone (Zollner Fig. 11.12)
+    // the cone's paper: density and Poisson's ratio as measured on a loudspeaker cone (Kim et al., "Vibroacoustic
+    // analysis of a loudspeaker cone", Proc. IOA: 473 kg/m^3, 0.3, and 2.26 GPa for that hi-fi cone); its ring
+    // frequency c / (2 pi R) (Ni, "Waves in loudspeaker cones", Southampton) gathers the breathing modes. A guitar
+    // cone's softer paper: the Young's modulus that puts this model's breakup peak where Zollner measured it on
+    // Celestion 12" speakers (2.5 to 3 kHz, with the dip near 1.5 kHz, Fig. 11.24)
+    constexpr double CONE_PAPER_E = 1.1e9, CONE_PAPER_RHO = 473.0, CONE_PAPER_NU = 0.3;
+    // the lowest bending mode of a 12" Celestion cone, two nodal diameters (Zollner Fig. 11.16: 350 and 374 Hz)
+    constexpr double CONE_LOWEST_MODE_HZ = 350.0;
+    // the modes' Q, the paper's losses with what each mode radiates (fitted to the peaks of the cone's measured
+    // velocity, about 5 to 10 dB over their surroundings, Zollner Figs. 11.13 and 11.14)
+    constexpr double CONE_MODE_Q = 6.0;
+    // the moving mass of a 12" guitar speaker (25 to 35 g with a 1.75" coil) shared between the paper cone, the air
+    // it carries (about 7 g, Zollner 11.2) and the coil with its former and dust cap: when the cone breaks up, the
+    // coil carries less of it and moves more, as the air's mass falls away above ka = 1
+    constexpr double CONE_MASS_SHARE = 0.5, AIR_MASS_SHARE = 0.2;
+    // the coil drives the cone evenly around it: the modes with nodal diameters are only excited by the cone's small
+    // asymmetries (Zollner 11.3, after Fleischer), this share of the breathing modes' excitation
+    constexpr double CONE_ASYMMETRY = 0.35;
+    constexpr int CONE_MAX_DIAMETERS = 6, CONE_MAX_RINGS = 8;
+    constexpr double CONE_TOP_MODE_HZ = 9000.0;      // modes above this are left out
+    // the dust cap rides on the coil until its dome gives way, where the on-axis response of guitar speakers dives
+    // (Zollner 11.3: from 5 kHz)
+    constexpr double DUST_CAP_HZ = 4500.0, DUST_CAP_Q = 0.7;
+    // the voice coil's impedance: Re, then an inductance with the eddy currents of the magnet's iron in parallel
+    // (Zollner Figs. 11.6, 11.7, a Celestion: about 9 ohms at 1 kHz, 35 at 10 kHz, 45 at 20 kHz)
+    constexpr double COIL_RE = 6.5, COIL_L = 0.9e-3, COIL_EDDY_R = 40.0;
+    // the box's standing waves: half wavelengths along its inner sizes (Zollner 11.3: 72 cm inside, 240 Hz; 21 cm,
+    // 800 Hz). Each lowers the cone's output just below it and lifts it just above (an S curve, Fig. 11.87), about
+    // 4 dB in a closed box (Fig. 11.18), in broader arches with an open back (Fig. 11.21)
+    constexpr double CAB_CAVITY_SPLIT = 0.04, CAB_CAVITY_Q_CLOSED = 10.0, CAB_CAVITY_Q_OPEN = 4.0;
+    constexpr int CAB_CAVITY_HARMONICS = 2;
+    // the close microphone: a dynamic cardioid an inch from the grille, moved from the dust cap (0) to near the
+    // cone's edge (1); its own presence rise and top (an approximate reading of Shure's SM57 response chart)
+    constexpr double CAB_MIC_DISTANCE = 0.025, CAB_MIC_REACH = 0.9;
+    constexpr double MIC_PRESENCE_HZ = 5500.0, MIC_PRESENCE_DB = 4.0, MIC_PRESENCE_Q = 1.2, MIC_TOP_HZ = 14000.0;
+    // the grid the microphone's field is summed over, and the impulse response's length
+    constexpr int CONE_GRID_RINGS = 32, CONE_GRID_ANGLES = 48;
+    constexpr double CAB_IR_SECONDS = 0.025;
+    constexpr int CAB_IR_MAX = 4096;
+    constexpr double CAB_LEVEL_LO_HZ = 500.0, CAB_LEVEL_HI_HZ = 2000.0; // normalised to 0 dB over these mids
+    constexpr double CAB_FADE_S = 0.02; // a new response (the microphone moved) crossfades over this
     constexpr double PICKUP_VOLTS = 0.02;          // a magnetic pickup's volts per unit of the engine's pickup signal
     constexpr double AMP_OUTPUT_UNITS = 30.0;      // the speaker at full power, in units of the engine's pickup signal
     constexpr double AUDIO_TAPER_DECADES = 2.0;    // an audio pot: (10^(2 p) - 1) / 99 of its track at position p
@@ -449,10 +492,11 @@ namespace grmg
          {470.0, 50.0, 0.15, 25.0, 4.0, 100.0, 100e-6, 0.4, 0.15, 3500.0, 90.0, 30.0, 10000.0}},
     };
 
+    // inner sizes: a combo, a 2x12 and a slant 4x12 less their 18 mm walls
     inline constexpr models::CabinetSpec CABINETS[] = {
-        {"1x12 open back", 1, 75.0, 0.6, 0.05, 0.0, 0.25, 2500.0, 4.0, 1300.0, -3.0, 5500.0},
-        {"2x12 closed", 2, 75.0, 0.5, 0.05, 0.07, 0.0, 2700.0, 5.0, 1400.0, -4.0, 5200.0},
-        {"4x12 closed", 4, 75.0, 0.45, 0.05, 0.14, 0.0, 2600.0, 6.0, 1500.0, -5.0, 5000.0},
+        {"1x12 open back", 1, 75.0, 0.6, 0.05, 0.0, 0.25, {0.49, 0.42, 0.23}},
+        {"2x12 closed", 2, 75.0, 0.5, 0.05, 0.07, 0.0, {0.70, 0.45, 0.25}},
+        {"4x12 closed", 4, 75.0, 0.45, 0.05, 0.14, 0.0, {0.72, 0.71, 0.33}},
     };
 
     inline constexpr const char *NOTE_NAMES[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};

@@ -100,7 +100,11 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
   Clean, British Crunch, British Lead, Modern High Gain) of cascaded 12AX7 stages that share their supply (operating
   points, curves on their load lines, grid conduction and blocking, cathode and coupling corners, thermal noise),
   the exact tone stack of its circuit, a push-pull power stage (sag, negative feedback with presence and resonance),
-  a cabinet from its speaker's Thiele-Small parameters and a close microphone, and a noise gate keyed by the guitar.
+  a cabinet and a close microphone, and a noise gate keyed by the guitar. The cabinet is solved, not sampled: the
+  box from its speaker's Thiele-Small parameters and its inner sizes (its standing waves), the voice coil's
+  impedance, and the paper cone breaking up into its bending modes (its ring frequency from the paper, the lowest
+  modes measured on a 12" Celestion); the microphone, an inch from the grille between the dust cap and the cone's
+  edge, hears every point of the cone through the Rayleigh integral, so moving it moves the peaks and dips.
   Four times oversampled.
 - **Acoustic Feedback (Larsen).** Real-time closed-loop acoustic coupling between the virtual speaker and the strings. Sound travels through virtual air ($d/c$), exciting the string modes to create natural, self-sustaining singing feedback that responds dynamically to distance, palm mutes, and selectable harmonic targets.
 
@@ -233,7 +237,8 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first seventeen:
   hand stops, chords on every tuning, scales, fills, dead notes, endings across a pattern change (only the ringing
   note's ending is carried, a string played again forgets it), legato on one
   string, the string's two planes, the hard attack: frets, pick push and scrape, pitch glide).
-- `test_amp`: 40 checks of the amplifier (operating points, tone stacks against their H(s), cabinet, clean and high
+- `test_amp`: 45 checks of the amplifier (operating points, tone stacks against their H(s), cabinet, the cone's
+  breakup and the microphone's place, the box's standing waves, clean and high
   gain, compression, aliasing, hiss and gate, presence, the overdrive's tight lows) and of the most violent larsen
   held for 25 s, with and without the amplifier.
 - `test_pickup`: 38 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against
@@ -347,7 +352,10 @@ a new look (light and dark); modulators; one network holding all the others (the
   bridge, mode Q, why a light, mobile bridge sounds like a banjo.
 - US Forest Products Laboratory, Wood Handbook, tables 5-3b and 5-5b: wood density and stiffness.
 - H. Lemme's pickup measurements (via ozvalveamps.org): pickup inductance, resistance, capacitance.
-- M. Zollner, Physics of the Electric Guitar, ch. 7.7: string decay on electric guitars.
+- M. Zollner, Physics of the Electric Guitar, ch. 7.7: string decay on electric guitars; ch. 11: loudspeakers (the
+  cone's modes, the voice coil's impedance, the cabinet's standing waves, Celestion responses).
+- J.-H. Kim et al., "Vibroacoustic analysis of a loudspeaker cone" (Proc. IOA): cone paper's density and Poisson's
+  ratio; X. Ni, "Waves in loudspeaker cones" (Southampton): the cone's ring frequency.
 - A. Paté, J.-L. Le Carrou, B. Fabre, "Predicting the decay time of solid body electric guitar tones", JASA 135
   (2014): the Q of a string between rigid ends and on a solid body, the neck's dead spots; after C. Valette's air
   losses of a string.

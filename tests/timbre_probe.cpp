@@ -211,7 +211,7 @@ namespace
     // the high-gain amplifier after a pickup's take (the engine runs the same rig on the same signal)
     std::vector<double> through_amp(const models::Settings &metal, const std::vector<double> &pickup)
     {
-        const auto model = amp_model(metal.amp, nullptr);
+        const auto model = amp_model(metal.amp, nullptr, SR);
         AmpRig rig;
         rig.prepare(SR);
         rig.set_model(model);
@@ -337,7 +337,7 @@ namespace
         for (int k = 0; k < count; ++k)
         {
             Cabinet cabinet;
-            cabinet.set_model(cabinet_network(CABINETS[k], models::CabinetSettings{}.mic), SR);
+            cabinet.set_model(cabinet_network(CABINETS[k], models::CabinetSettings{}.mic, SR), SR);
             std::vector<double> impulse(16384, 0.0);
             for (size_t t = 0; t < impulse.size(); ++t)
                 impulse[t] = cabinet.process(t == 0 ? 1.0 : 0.0);

@@ -12,17 +12,21 @@
 //   - the power stage: its sag (supply resistance and capacitor against the current at full power), its drive and
 //     its feedback loop, normalised;
 //   - the overdrive pedal: its gain, its corners;
-//   - the cabinet: the closed box's resonance and Q from the speaker's Thiele-Small parameters, its filters.
+//   - the cabinet: the closed box's resonance and Q from the speaker's Thiele-Small parameters, the cone's ring
+//     frequency from its paper, then what the close microphone hears (ConeField) as a minimum-phase response.
 #pragma once
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 #include <string>
 #include <vector>
 
 #include "../../constants/core.hpp"
 #include "../../models/amp.hpp"
+#include "cone_field.hpp"
 #include "grm.hpp"
+#include "min_phase.hpp"
 
 namespace grmg
 {
@@ -293,8 +297,11 @@ namespace grmg
         return m;
     }
 
-    inline models::CabinetModel cabinet_network(const models::CabinetSpec &spec, double mic)
+    // the speaker in its box as a close microphone hears it (mic: 0 on the dust cap, 1 near the cone's edge), as a
+    // minimum-phase impulse response at the rate sr
+    inline models::CabinetModel cabinet_network(const models::CabinetSpec &spec, double mic, double sr)
     {
+        using cplx = std::complex<double>;
         grm::Network net;
         const bool closed = spec.Vb > 0.0;
         net.add_node("fs", spec.fs, false, true);
@@ -303,8 +310,13 @@ namespace grmg
         net.add_node("Vb", closed ? spec.Vb : 1.0, false, true);
         net.add_node("fc", spec.fs);
         net.add_node("Qtc", spec.Qts);
+        net.add_node("paper_E", CONE_PAPER_E, false, true);
+        net.add_node("paper_rho", CONE_PAPER_RHO, false, true);
+        net.add_node("paper_speed", ConeField::paper_speed());
+        net.add_node("ring_hz", ConeField::ring_hz(ConeField::paper_speed()));
         const int iFs = net.index("fs"), iQts = net.index("Qts"), iVas = net.index("Vas"), iVb = net.index("Vb");
         const int iFc = net.index("fc"), iQtc = net.index("Qtc");
+        const int iE = net.index("paper_E"), iRho = net.index("paper_rho"), iC = net.index("paper_speed"), iRing = net.index("ring_hz");
         // the air in a closed box stiffens the cone: both the resonance and the Q rise by sqrt(1 + Vas / Vb)
         const auto stiffening = [=](const grm::Values &v)
         { return closed ? std::sqrt(1.0 + v[iVas] / v[iVb]) : 1.0; };
@@ -312,20 +324,77 @@ namespace grmg
                    { return v[iFc] / (v[iFs] * stiffening(v)) - 1.0; }, 1e-9);
         net.add_fn("box Q", {"Qtc", "Qts", "Vas", "Vb"}, [=](const grm::Values &v)
                    { return v[iQtc] / (v[iQts] * stiffening(v)) - 1.0; }, 1e-9);
+        // waves in the paper (a plate's longitudinal speed), and the cone's ring frequency from them
+        net.add_fn("paper wave speed", {"paper_speed", "paper_E", "paper_rho"}, [=](const grm::Values &v)
+                   { return v[iC] * v[iC] * v[iRho] * (1.0 - CONE_PAPER_NU * CONE_PAPER_NU) / v[iE] - 1.0; }, 1e-9);
+        net.add_fn("ring frequency", {"ring_hz", "paper_speed"}, [=](const grm::Values &v)
+                   { return v[iRing] / ConeField::ring_hz(v[iC]) - 1.0; }, 1e-9);
         const auto r = net.solve({}, 20, 1e-3, 1e-14, false);
         models::CabinetModel m;
         m.fc = r["fc"];
         m.Qtc = r["Qtc"];
-        using K = models::CabinetFilter::Kind;
-        mic = std::clamp(mic, 0.0, 1.0);
-        const double top = spec.top_hz * (1.0 - CAB_MIC_TOP_DROP * mic);
-        m.filters.push_back({K::highpass, m.fc, m.Qtc, 0.0});
-        if (!closed) // an open back: the rear wave cancels the front below the path around the cabinet
-            m.filters.push_back({K::highpass, C_AIR_DEFAULT / (4 * PI * spec.depth), 0.5, 0.0});
-        m.filters.push_back({K::peak, spec.notch_hz, CAB_NOTCH_Q, spec.notch_db});
-        m.filters.push_back({K::peak, spec.breakup_hz, CAB_BREAKUP_Q, spec.breakup_db * (1.0 - CAB_MIC_PEAK_DROP * mic)});
-        m.filters.push_back({K::lowpass, top, CAB_TOP_Q, 0.0});
-        m.filters.push_back({K::lowpass, top * CAB_TOP2_RATIO, CAB_TOP2_Q, 0.0});
+        m.ring_hz = r["ring_hz"];
+        m.mic = mic;
+        m.sr = sr;
+
+        // the response on an evenly spaced grid, up to where nothing is left to hear
+        const size_t taps = (size_t)std::clamp((int)(sr * CAB_IR_SECONDS + 7) & ~7, 64, CAB_IR_MAX);
+        const size_t n = next_pow2(4 * taps), half = n / 2;
+        const double step = sr / (double)n;
+        const size_t heard = std::min(half, (size_t)(std::min(0.45 * sr, 18000.0) / step));
+        std::vector<double> hz(heard + 1);
+        for (size_t b = 0; b <= heard; ++b)
+            hz[b] = b * step;
+        const ConeField field(mic, ConeField::modes(m.ring_hz));
+        m.modes = field.solved_modes();
+        const auto cone = field.pressure(hz);
+
+        const double wc = 2.0 * PI * m.fc, open_hz = closed ? 0.0 : C_AIR_DEFAULT / (4.0 * PI * spec.depth);
+        const double cavity_q = closed ? CAB_CAVITY_Q_CLOSED : CAB_CAVITY_Q_OPEN;
+        const double wp = 2.0 * PI * MIC_PRESENCE_HZ, wt = 2.0 * PI * MIC_TOP_HZ, presence = std::pow(10.0, MIC_PRESENCE_DB / 40.0);
+        std::vector<double> magnitude(half + 1, 0.0);
+        for (size_t b = 1; b <= heard; ++b)
+        {
+            const double w = 2.0 * PI * hz[b];
+            const cplx s(0.0, w);
+            // the coil pushes the cone as its current flows: voltage over the coil's impedance (Re, then its
+            // inductance with the iron's eddy currents across it)
+            const cplx coil = COIL_RE / (COIL_RE + (s * COIL_L * COIL_EDDY_R) / (COIL_EDDY_R + s * COIL_L));
+            // the cone on its suspension and the box's air: flat acceleration above the box resonance
+            cplx h = coil * s * s / (s * s + s * wc / m.Qtc + wc * wc);
+            if (!closed) // an open back: the rear wave cancels the front below the path around the cabinet
+            {
+                const double wo = 2.0 * PI * open_hz;
+                h *= s * s / (s * s + s * wo / 0.5 + wo * wo);
+            }
+            // the box's standing waves load the back of the cone: a dip just below each, a lift just above
+            for (double size : spec.inside)
+                for (int k = 1; k <= CAB_CAVITY_HARMONICS; ++k)
+                {
+                    const double wi = 2.0 * PI * k * C_AIR_DEFAULT / (2.0 * size), wa = wi * (1.0 - CAB_CAVITY_SPLIT);
+                    h *= (wa * wa - w * w + s * wa / cavity_q) / (wi * wi - w * w + s * wi / cavity_q);
+                }
+            // the microphone's own presence rise and top
+            h *= (s * s + s * wp / MIC_PRESENCE_Q * presence + wp * wp) / (s * s + s * wp / MIC_PRESENCE_Q / presence + wp * wp);
+            h *= wt * wt / (s * s + s * wt / 0.707 + wt * wt);
+            magnitude[b] = std::abs(h * cone[b]);
+        }
+        // nothing heard above the grid, the lowest bin as its neighbour; then 0 dB over the mids
+        for (size_t b = heard + 1; b <= half; ++b)
+            magnitude[b] = magnitude[heard] * 1e-3;
+        magnitude[0] = magnitude[1];
+        double level = 0.0;
+        int count = 0;
+        for (size_t b = 1; b <= heard; ++b)
+            if (hz[b] >= CAB_LEVEL_LO_HZ && hz[b] <= CAB_LEVEL_HI_HZ)
+            {
+                level += magnitude[b] * magnitude[b];
+                ++count;
+            }
+        level = std::sqrt(level / std::max(count, 1));
+        for (auto &v : magnitude)
+            v /= std::max(level, 1e-30);
+        m.fir = min_phase_fir(magnitude, taps);
         return m;
     }
 
@@ -346,15 +415,22 @@ namespace grmg
         return m;
     }
 
-    // the whole rig; the preamps' curves are taken from `previous` when their circuit has not changed
-    inline models::AmpModel amp_model(const models::AmpSettings &s, const models::AmpModel *previous)
+    // the whole rig at the rate sr; the preamps' curves and the cabinet are taken from `previous` while what they
+    // depend on has not changed
+    inline models::AmpModel amp_model(const models::AmpSettings &s, const models::AmpModel *previous, double sr)
     {
         models::AmpModel m;
         m.clean = amp_channel_model(s.clean, previous ? &previous->clean : nullptr);
         m.lead = amp_channel_model(s.lead, previous ? &previous->lead : nullptr);
         m.drive = overdrive_network(s.drive);
         const int cab = std::clamp(s.cabinet.kind, 0, (int)(sizeof(CABINETS) / sizeof(CABINETS[0])) - 1);
-        m.cabinet = cabinet_network(CABINETS[cab], s.cabinet.mic);
+        if (previous && previous->cabinet.kind == cab && previous->cabinet.mic == s.cabinet.mic && previous->cabinet.sr == sr)
+            m.cabinet = previous->cabinet;
+        else
+        {
+            m.cabinet = cabinet_network(CABINETS[cab], s.cabinet.mic, sr);
+            m.cabinet.kind = cab;
+        }
         m.mix = std::clamp(s.mix, 0.0, 1.0);
         m.gate_db = s.gate_db;
         return m;
