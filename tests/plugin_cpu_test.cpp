@@ -1,6 +1,6 @@
 // How much of each audio block the plugin takes with several guitars playing their rolls (average, 99th
 // percentile, worst), at 48 kHz with 256-sample blocks.
-// Usage: plugin_cpu_test [guitars]
+// Usage: plugin_cpu_test [guitars] [noroom | id=value ...] (a setting of every guitar, e.g. sympathy=0 amp_on=0)
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -25,8 +25,18 @@ int main(int argc, char** argv) {
         g->addGuitar();
         g->setSong(grmg::Song::demo());
     }
-    if (argc > 2 && juce::String(argv[2]) == "noroom")
-        for (int k = 0; k < guitars; ++k) g->params.getParameter(GuitarTrack::paramId(k, "room_on"))->setValueNotifyingHost(0.0f);
+    // any setting of every guitar, `id=value` (plain value), to measure what it costs; "noroom" for room_on=0
+    for (int a = 2; a < argc; ++a) {
+        juce::String arg(argv[a]);
+        if (arg == "noroom")
+            arg = "room_on=0";
+        const auto id = arg.upToFirstOccurrenceOf("=", false, false), value = arg.fromFirstOccurrenceOf("=", false, false);
+        for (int k = 0; k < guitars; ++k)
+            if (auto* p = g->params.getParameter(GuitarTrack::paramId(k, id)))
+                p->setValueNotifyingHost(p->convertTo0to1(value.getFloatValue()));
+            else if (k == 0)
+                std::printf("no setting %s\n", id.toRawUTF8());
+    }
     juce::AudioBuffer<float> buf(2, block);
     juce::MidiBuffer midi;
     for (int k = 0; k < 1500; ++k) {          // the networks of every guitar
