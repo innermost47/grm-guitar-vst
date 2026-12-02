@@ -423,6 +423,11 @@ namespace grmg
     // the voice coil's impedance: Re, then an inductance with the eddy currents of the magnet's iron in parallel
     // (Zollner Figs. 11.6, 11.7, a Celestion: about 9 ohms at 1 kHz, 35 at 10 kHz, 45 at 20 kHz)
     constexpr double COIL_RE = 6.5, COIL_L = 0.9e-3, COIL_EDDY_R = 40.0;
+    // the speaker as the power tubes' load: its mechanical Q (Zollner 11.6: "5 is not uncommon"), which with its
+    // total Q sets the height of its impedance peak, 50 to 100 ohms on 8-ohm guitar speakers (Figs. 11.6, 11.9); its
+    // nominal impedance; the power tubes' own resistance seen from the speaker, about 200 ohms without negative
+    // feedback (Zollner 11.3, the feedback brings it down to about 20: here the loop does it)
+    constexpr double SPEAKER_QMS = 5.0, SPEAKER_NOMINAL_OHMS = 8.0, POWER_PLATE_OHMS = 200.0;
     // the box's standing waves: half wavelengths along its inner sizes (Zollner 11.3: 72 cm inside, 240 Hz; 21 cm,
     // 800 Hz). Each lowers the cone's output just below it and lifts it just above (an S curve, Fig. 11.87), about
     // 4 dB in a closed box (Fig. 11.18), in broader arches with an open back (Fig. 11.21)

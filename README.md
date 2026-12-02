@@ -99,7 +99,9 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
   (op-amp gain above its corner, soft diode clipping), clean and lead channels to blend, each a voicing (American
   Clean, British Crunch, British Lead, Modern High Gain) of cascaded 12AX7 stages that share their supply (operating
   points, curves on their load lines, grid conduction and blocking, cathode and coupling corners, thermal noise),
-  the exact tone stack of its circuit, a push-pull power stage (sag, negative feedback with presence and resonance),
+  the exact tone stack of its circuit, a push-pull power stage (sag, negative feedback with presence and resonance)
+  pushing into the speaker's real impedance (its resonance and its coil's inductance come through, the more so as
+  the feedback is weak, as measured by Zollner),
   a cabinet and a close microphone, and a noise gate keyed by the guitar. The cabinet is solved, not sampled: the
   box from its speaker's Thiele-Small parameters and its inner sizes (its standing waves), the voice coil's
   impedance, and the paper cone breaking up into its bending modes (its ring frequency from the paper, the lowest
@@ -237,8 +239,9 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first seventeen:
   hand stops, chords on every tuning, scales, fills, dead notes, endings across a pattern change (only the ringing
   note's ending is carried, a string played again forgets it), legato on one
   string, the string's two planes, the hard attack: frets, pick push and scrape, pitch glide).
-- `test_amp`: 45 checks of the amplifier (operating points, tone stacks against their H(s), cabinet, the cone's
-  breakup and the microphone's place, the box's standing waves, clean and high
+- `test_amp`: 50 checks of the amplifier (operating points, tone stacks against their H(s), cabinet, the cone's
+  breakup and the microphone's place, the box's standing waves, the speaker's impedance loading the power stage,
+  clean and high
   gain, compression, aliasing, hiss and gate, presence, the overdrive's tight lows) and of the most violent larsen
   held for 25 s, with and without the amplifier.
 - `test_pickup`: 38 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against

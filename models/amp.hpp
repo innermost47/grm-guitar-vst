@@ -167,8 +167,17 @@ namespace grmg::models
         std::array<double, 4> b{}, a{1.0, 0.0, 0.0, 0.0};
     };
 
+    // the speaker as the power tubes' load: the volts it develops for their current, over what its nominal resistor
+    // would, (Z || Zp) / (R || Zp), Zp the tubes' own resistance seen from the speaker. A cubic in s:
+    // H(s) = (b0 + b1 s + b2 s^2 + b3 s^3) / (a0 + a1 s + a2 s^2 + a3 s^3)
+    struct SpeakerLoad
+    {
+        std::array<double, 4> b{1.0, 0.0, 0.0, 0.0}, a{1.0, 0.0, 0.0, 0.0};
+    };
+
     struct PowerAmpModel
     {
+        SpeakerLoad load;       // the speaker the tubes push into
         double input = 0.0;     // the master's share of the preamp's swing reaching the phase inverter
         double drive = 1.0;     // grid swing per volt in, over the bias (normalised: 1 drives a tube to cutoff)
         double idle = 0.1;      // class AB idle conduction
@@ -196,6 +205,7 @@ namespace grmg::models
     {
         std::vector<float> fir;
         double fc = 0.0, Qtc = 0.0;    // the box resonance, as the network solved it
+        double Qmc = 0.0, Res = 0.0;   // its mechanical Q in the box, and the resistance of its impedance peak (ohm)
         double ring_hz = 0.0;          // the cone's ring frequency (its breathing modes gather above it)
         std::vector<ConeMode> modes;   // the cone's modes, as solved
         int kind = -1;                 // what it was solved for: the cabinet, the microphone's place, the rate

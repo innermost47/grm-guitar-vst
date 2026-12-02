@@ -168,6 +168,41 @@ int main()
         ok("cabinet: the speaker takes the fizz off (steep fall above 5 kHz)", fall > 24.0);
     }
 
+    // ---- the speaker as the power tubes' load: its impedance, and what it does to the power stage
+    {
+        const auto cab = cabinet_network(CABINETS[2], 0.3, SR);
+        const double peak = speaker_ohms(cab, cab.fc), mid = speaker_ohms(cab, 1000.0), top = speaker_ohms(cab, 10000.0);
+        std::printf("     speaker: %.0f ohms at its resonance (%.0f Hz), %.1f at 1 kHz, %.0f at 10 kHz\n", peak, cab.fc, mid, top);
+        // Zollner Figs. 11.6 and 11.9: 50 to 100 ohms at resonance, about 9 at 1 kHz, 30 to 40 at 10 kHz
+        ok("speaker: its impedance peaks at its resonance as measured", peak > 40.0 && peak < 110.0);
+        ok("speaker: its coil's inductance raises its impedance as measured", mid > 7.0 && mid < 12.0 && top > 25.0 && top < 50.0);
+        // a small signal through the power stage, at f: its gain
+        const auto gain = [&](models::PowerAmpModel m, double f)
+        {
+            PowerAmp p;
+            p.set_model(m, SR);
+            p.reset();
+            std::vector<double> y(48000);
+            for (size_t i = 0; i < y.size(); ++i)
+                y[i] = p.process(1e-3 * std::sin(2 * PI * f * (double)i / SR));
+            return db(tone_at(y, f, 24000));
+        };
+        models::AmpSettings rig;
+        rig.on = true;
+        rig.cabinet.kind = 2;
+        const auto fed = amp_model(rig, nullptr, SR).lead.power;
+        auto open = fed;
+        open.nfb = 0.0;
+        const double open_boost = gain(open, cab.fc) - gain(open, 1000.0), fed_boost = gain(fed, cab.fc) - gain(fed, 1000.0);
+        const double open_top = gain(open, 7000.0) - gain(open, 1000.0), fed_top = gain(fed, 7000.0) - gain(fed, 1000.0);
+        std::printf("     power stage: the speaker's resonance %+.1f dB without feedback, %+.1f dB with; 7 kHz %+.1f / %+.1f dB\n",
+                    open_boost, fed_boost, open_top, fed_top);
+        // Zollner 11.3: 7 to 50 ohms at resonance gives +17 dB from 200 ohms of tubes, +9 dB from 20
+        ok("power stage: without feedback the speaker's resonance comes through (Zollner: +17 dB)", open_boost > 13.0 && open_boost < 20.0);
+        ok("power stage: the feedback holds the resonance down", fed_boost < open_boost - 3.0);
+        ok("power stage: without feedback the coil's inductance lifts the top", open_top > fed_top + 1.0);
+    }
+
     // ---- the cone and the microphone: the cone breaks up into modes the microphone hears by where it stands
     {
         // the response of an impulse response at f (its DFT), in dB

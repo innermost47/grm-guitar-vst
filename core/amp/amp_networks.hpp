@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -329,10 +330,22 @@ namespace grmg
                    { return v[iC] * v[iC] * v[iRho] * (1.0 - CONE_PAPER_NU * CONE_PAPER_NU) / v[iE] - 1.0; }, 1e-9);
         net.add_fn("ring frequency", {"ring_hz", "paper_speed"}, [=](const grm::Values &v)
                    { return v[iRing] / ConeField::ring_hz(v[iC]) - 1.0; }, 1e-9);
+        // its electrical side: the total Q is the mechanical and the electrical ones in parallel; the impedance peak
+        // is Re Qms / Qes over the coil's resistance
+        net.add_node("Qms", SPEAKER_QMS, false, true);
+        net.add_node("Qes", 0.5);
+        net.add_node("Res", 50.0);
+        const int iQms = net.index("Qms"), iQes = net.index("Qes"), iRes = net.index("Res");
+        net.add_fn("electrical Q", {"Qes", "Qts", "Qms"}, [=](const grm::Values &v)
+                   { return v[iQes] * (1.0 / v[iQts] - 1.0 / v[iQms]) - 1.0; }, 1e-9);
+        net.add_fn("impedance peak", {"Res", "Qms", "Qes"}, [=](const grm::Values &v)
+                   { return v[iRes] / (COIL_RE * v[iQms] / v[iQes]) - 1.0; }, 1e-9);
         const auto r = net.solve({}, 20, 1e-3, 1e-14, false);
         models::CabinetModel m;
         m.fc = r["fc"];
         m.Qtc = r["Qtc"];
+        m.Qmc = r["Qms"] * m.Qtc / spec.Qts; // the box's air stiffens both Qs alike
+        m.Res = r["Res"];
         m.ring_hz = r["ring_hz"];
         m.mic = mic;
         m.sr = sr;
@@ -398,7 +411,68 @@ namespace grmg
         return m;
     }
 
-    inline models::AmpChannelModel amp_channel_model(const models::AmpChannelSettings &s, const models::AmpChannelModel *previous)
+    // a polynomial in s, lowest power first
+    using SPoly = std::vector<double>;
+    inline SPoly poly_mul(const SPoly &p, const SPoly &q)
+    {
+        SPoly out(p.size() + q.size() - 1, 0.0);
+        for (size_t i = 0; i < p.size(); ++i)
+            for (size_t j = 0; j < q.size(); ++j)
+                out[i + j] += p[i] * q[j];
+        return out;
+    }
+    inline SPoly poly_add(SPoly p, const SPoly &q)
+    {
+        p.resize(std::max(p.size(), q.size()), 0.0);
+        for (size_t i = 0; i < q.size(); ++i)
+            p[i] += q[i];
+        return p;
+    }
+
+    // the speaker's electrical impedance Z(s) = num / den: the coil's resistance, its motion (a parallel resonance
+    // at the box resonance, Res at its peak) and its inductance with the iron's eddy currents across it
+    inline std::pair<SPoly, SPoly> speaker_impedance(const models::CabinetModel &cab)
+    {
+        const double wc = 2.0 * PI * cab.fc;
+        const SPoly motion_den{wc * wc, wc / cab.Qmc, 1.0}, motion_num{0.0, cab.Res * wc / cab.Qmc};
+        const SPoly coil_den{COIL_EDDY_R / COIL_L, 1.0}, coil_num{0.0, COIL_EDDY_R};
+        const SPoly den = poly_mul(motion_den, coil_den);
+        const SPoly num = poly_add(poly_add(poly_mul(SPoly{COIL_RE}, den), poly_mul(motion_num, coil_den)), poly_mul(coil_num, motion_den));
+        return {num, den};
+    }
+
+    // |Z| at a frequency (ohm)
+    inline double speaker_ohms(const models::CabinetModel &cab, double hz)
+    {
+        const auto [num, den] = speaker_impedance(cab);
+        const std::complex<double> s(0.0, 2.0 * PI * hz);
+        std::complex<double> n = 0.0, d = 0.0, p = 1.0;
+        for (size_t k = 0; k < std::max(num.size(), den.size()); ++k, p *= s)
+        {
+            n += (k < num.size() ? num[k] : 0.0) * p;
+            d += (k < den.size() ? den[k] : 0.0) * p;
+        }
+        return std::abs(n / d);
+    }
+
+    // the speaker as the power tubes' load: (Z || Zp) / (R || Zp)
+    inline models::SpeakerLoad speaker_load(const models::CabinetModel &cab)
+    {
+        const auto [num, den] = speaker_impedance(cab);
+        const double zp = POWER_PLATE_OHMS, nominal = SPEAKER_NOMINAL_OHMS * zp / (SPEAKER_NOMINAL_OHMS + zp);
+        // Z zp / (Z + zp) = num zp / (num + zp den)
+        const SPoly b = poly_mul(num, SPoly{zp / nominal}), a = poly_add(num, poly_mul(den, SPoly{zp}));
+        models::SpeakerLoad load;
+        for (size_t k = 0; k < 4; ++k)
+        {
+            load.b[k] = k < b.size() ? b[k] : 0.0;
+            load.a[k] = k < a.size() ? a[k] : 0.0;
+        }
+        return load;
+    }
+
+    inline models::AmpChannelModel amp_channel_model(const models::AmpChannelSettings &s, const models::AmpChannelModel *previous,
+                                                     const models::SpeakerLoad &load)
     {
         const int index = std::clamp(s.voicing, 0, (int)AMP_VOICINGS.size() - 1);
         const auto &v = AMP_VOICINGS[(size_t)index];
@@ -412,6 +486,7 @@ namespace grmg
         m.tone_after = v.tone_after;
         m.tone = tone_stack_network(v.tone, s.bass, s.middle, s.treble);
         m.power = power_network(v.power, s.master, s.presence, s.resonance);
+        m.power.load = load;
         return m;
     }
 
@@ -420,9 +495,6 @@ namespace grmg
     inline models::AmpModel amp_model(const models::AmpSettings &s, const models::AmpModel *previous, double sr)
     {
         models::AmpModel m;
-        m.clean = amp_channel_model(s.clean, previous ? &previous->clean : nullptr);
-        m.lead = amp_channel_model(s.lead, previous ? &previous->lead : nullptr);
-        m.drive = overdrive_network(s.drive);
         const int cab = std::clamp(s.cabinet.kind, 0, (int)(sizeof(CABINETS) / sizeof(CABINETS[0])) - 1);
         if (previous && previous->cabinet.kind == cab && previous->cabinet.mic == s.cabinet.mic && previous->cabinet.sr == sr)
             m.cabinet = previous->cabinet;
@@ -431,6 +503,11 @@ namespace grmg
             m.cabinet = cabinet_network(CABINETS[cab], s.cabinet.mic, sr);
             m.cabinet.kind = cab;
         }
+        // the power tubes push into that cabinet's speaker
+        const auto load = speaker_load(m.cabinet);
+        m.clean = amp_channel_model(s.clean, previous ? &previous->clean : nullptr, load);
+        m.lead = amp_channel_model(s.lead, previous ? &previous->lead : nullptr, load);
+        m.drive = overdrive_network(s.drive);
         m.mix = std::clamp(s.mix, 0.0, 1.0);
         m.gate_db = s.gate_db;
         return m;
