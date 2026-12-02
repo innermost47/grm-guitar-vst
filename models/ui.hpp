@@ -5,6 +5,7 @@
 #pragma once
 
 #include <cstddef>
+#include <vector>
 
 namespace ui
 {
@@ -53,5 +54,14 @@ namespace ui
     {
         IconId id;
         const char *file;
+    };
+
+    // What Ctrl+C took in a lane of steps (StepLane): the values from its first selected step to its last, and which
+    // of them were selected (a paste writes only those)
+    struct StepClip
+    {
+        std::vector<double> values;
+        std::vector<bool> taken;
+        bool empty() const { return values.empty(); }
     };
 }

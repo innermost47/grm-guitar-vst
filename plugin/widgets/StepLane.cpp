@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 #include "StepLane.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "../../constants/core.hpp"
@@ -9,24 +10,30 @@
 
 using namespace ui;
 
+namespace
+{
+    constexpr float DRAG_PIXELS = 3.0f; // less is a click
+    constexpr float BAR_REACH = 3.0f;   // a rectangle of selection touches a bar this close (a flat bar is 1 px)
+}
+
 StepLane::StepLane(juce::String laneName, juce::Colour laneColour, bool isSigned, int gutterWidth, Host laneHost)
     : name(std::move(laneName)), colour(laneColour), signedLane(isSigned), gutter(gutterWidth), host(std::move(laneHost))
 {
     setWantsKeyboardFocus(true);
 }
 
-std::vector<double> &StepLane::clipboard(bool isSigned)
+ui::StepClip &StepLane::clipboard(bool isSigned)
 {
-    static std::vector<double> signedSteps, plainSteps;
+    static ui::StepClip signedSteps, plainSteps;
     return isSigned ? signedSteps : plainSteps;
 }
 
 bool StepLane::selection(int &from, int &to) const
 {
-    if (selFrom < 0 || selTo <= selFrom)
+    if (selected.empty())
         return false;
-    from = selFrom;
-    to = selTo;
+    from = selected.first();
+    to = selected.last() + 1;
     return true;
 }
 
@@ -38,16 +45,27 @@ float StepLane::yOf(double v) const
     return signedLane ? (top + bottom) * 0.5f - (float)v * (bottom - top) * 0.5f : bottom - (float)v * (bottom - top);
 }
 
+double StepLane::notchSize() const { return (1.0 - lowest()) / grmg::FEEL_NOTCHES; }
+
+double StepLane::notched(double v) const
+{
+    const double lo = lowest();
+    return lo + std::round((juce::jlimit(lo, 1.0, v) - lo) / notchSize()) * notchSize();
+}
+
 // a value on the lane's notches (Shift: anywhere between them)
 double StepLane::valueAt(float y, bool fine) const
 {
     const float top = 2.0f, bottom = (float)getHeight() - 2.0f;
-    double v = signedLane ? ((top + bottom) * 0.5f - y) / ((bottom - top) * 0.5f) : (bottom - y) / (bottom - top);
-    const double lo = signedLane ? -1.0 : 0.0;
-    v = juce::jlimit(lo, 1.0, v);
-    if (!fine)
-        v = lo + std::round((v - lo) / (1.0 - lo) * grmg::FEEL_NOTCHES) / grmg::FEEL_NOTCHES * (1.0 - lo);
-    return v;
+    const double v = signedLane ? ((top + bottom) * 0.5f - y) / ((bottom - top) * 0.5f) : (bottom - y) / (bottom - top);
+    return fine ? juce::jlimit(lowest(), 1.0, v) : notched(v);
+}
+
+juce::Rectangle<float> StepLane::barOf(int step, double value) const
+{
+    const float x0 = host.beatToX(grmg::FEEL_STEP_BEATS * step) + 1.0f, x1 = host.beatToX(grmg::FEEL_STEP_BEATS * (step + 1)) - 1.0f;
+    const float y = yOf(value), base = yOf(0.0);
+    return {x0, std::min(y, base), std::max(1.0f, x1 - x0), std::max(1.0f, std::abs(base - y))};
 }
 
 void StepLane::draw(int step, double value)
@@ -67,10 +85,98 @@ void StepLane::draw(int step, double value)
                 lane[(size_t)s] = v0 + u * (value - v0);
             }
         },
-        std::max(from, step) + 1, !gesture);
-    gesture = true;
+        std::max(from, step) + 1, !changed);
+    changed = true;
     lastStep = step;
     lastValue = value;
+}
+
+void StepLane::lasso(juce::Point<float> to)
+{
+    lassoTo = to;
+    const auto r = juce::Rectangle<float>(downAt, to);
+    const auto &lane = host.values();
+    selected = before;
+    const int last = std::min({stepAt(r.getRight()), (int)lane.size() - 1, host.maxSteps() - 1});
+    for (int s = std::max(0, stepAt(r.getX())); s <= last; ++s)
+        if (barOf(s, lane[(size_t)s]).expanded(0.0f, BAR_REACH).intersects(r))
+            selected.add(s);
+}
+
+void StepLane::move(int steps, int notches)
+{
+    if (before.empty())
+        return;
+    // the selection stays on the lane
+    steps = juce::jlimit(-before.first(), host.maxSteps() - 1 - before.last(), steps);
+    const double shift = notches * notchSize();
+    touchedFrom = std::min({touchedFrom, before.first(), before.first() + steps});
+    touchedTo = std::max({touchedTo, before.last() + 1, before.last() + steps + 1});
+    // from the lane as it was: the bars leave their steps (neutral there), and land `steps` further, `notches` higher
+    std::vector<std::pair<int, double>> writes;
+    std::vector<double> lane(base.begin() + std::min((size_t)touchedFrom, base.size()),
+                             base.begin() + std::min((size_t)touchedTo, base.size()));
+    lane.resize((size_t)(touchedTo - touchedFrom), neutral());
+    for (int s : before.all())
+        lane[(size_t)(s - touchedFrom)] = neutral();
+    for (int s : before.all())
+    {
+        const double v = s < (int)base.size() ? base[(size_t)s] : neutral();
+        lane[(size_t)(s + steps - touchedFrom)] = notches == 0 ? v : notched(v + shift);
+    }
+    for (size_t k = 0; k < lane.size(); ++k)
+        writes.emplace_back(touchedFrom + (int)k, lane[k]);
+    host.edit(
+        [writes](std::vector<double> &l)
+        {
+            for (const auto &[s, v] : writes)
+                if (s < (int)l.size())
+                    l[(size_t)s] = v;
+        },
+        touchedTo, !changed);
+    changed = true;
+    selected = before;
+    selected.shift(steps);
+}
+
+void StepLane::write(const std::vector<std::pair<int, double>> &steps)
+{
+    if (steps.empty())
+        return;
+    int upto = 0;
+    for (const auto &w : steps)
+        upto = std::max(upto, w.first + 1);
+    host.edit(
+        [steps](std::vector<double> &l)
+        {
+            for (const auto &[s, v] : steps)
+                if (s >= 0 && s < (int)l.size())
+                    l[(size_t)s] = v;
+        },
+        upto, true);
+}
+
+void StepLane::writeSelected(const std::function<double(int)> &value)
+{
+    std::vector<std::pair<int, double>> steps;
+    for (int s : selected.all())
+        steps.emplace_back(s, value(s));
+    write(steps);
+}
+
+void StepLane::paste(const ui::StepClip &clip, int at)
+{
+    std::vector<std::pair<int, double>> steps;
+    StepSelection pasted;
+    for (size_t k = 0; k < clip.values.size(); ++k)
+        if (clip.taken[k] && at + (int)k < host.maxSteps())
+        {
+            steps.emplace_back(at + (int)k, clip.values[k]);
+            pasted.add(at + (int)k);
+        }
+    write(steps);
+    selected = pasted;
+    repaint();
 }
 
 void StepLane::paint(juce::Graphics &g)
@@ -93,20 +199,22 @@ void StepLane::paint(juce::Graphics &g)
         g.drawHorizontalLine((int)yOf(v), (float)gutter, (float)getWidth());
     const auto &lane = host.values();
     const int first = std::max(0, stepAt((float)gutter)), last = std::min((int)lane.size() - 1, stepAt((float)getWidth()));
-    const float base = yOf(signedLane ? 0.0 : 0.0);
     for (int s = first; s <= last; ++s)
     {
-        const float x0 = host.beatToX(grmg::FEEL_STEP_BEATS * s) + 1.0f, x1 = host.beatToX(grmg::FEEL_STEP_BEATS * (s + 1)) - 1.0f;
-        const float y = yOf(lane[(size_t)s]);
-        const bool selected = s >= selFrom && s < selTo;
-        if (selected)
+        const auto bar = barOf(s, lane[(size_t)s]);
+        const bool isSelected = selected.contains(s);
+        if (isSelected)
         {
             g.setColour(colour.withAlpha(0.12f));
-            g.fillRect(x0 - 1.0f, 0.0f, x1 - x0 + 2.0f, (float)getHeight());
+            g.fillRect(bar.getX() - 1.0f, 0.0f, bar.getWidth() + 2.0f, (float)getHeight());
         }
-        g.setColour(selected ? colour.brighter(0.4f) : colour.withAlpha(0.85f));
-        g.fillRect(juce::Rectangle<float>(x0, std::min(y, base), std::max(1.0f, x1 - x0), std::max(1.0f, std::abs(base - y))));
+        g.setColour(isSelected ? colour.brighter(0.4f) : colour.withAlpha(0.85f));
+        g.fillRect(bar);
     }
+    // past the pattern's end: what would play there, still open to writing
+    TimeGrid::paintPastEnd(g, host.beatToX(grmg::FEEL_STEP_BEATS * host.patternSteps()), (float)getWidth(), 1.0f, (float)getHeight());
+    if (gesture == Gesture::lasso && dragged)
+        TimeGrid::paintLasso(g, juce::Rectangle<float>(downAt, lassoTo));
     // where Ctrl+V pastes in this lane: the step last clicked, while the lane has the keyboard
     if (hasKeyboardFocus(false))
         TimeGrid::paintPasteMarker(g, host.beatToX(grmg::FEEL_STEP_BEATS * pasteAt), 1.0f, (float)getHeight());
@@ -115,109 +223,117 @@ void StepLane::paint(juce::Graphics &g)
 void StepLane::mouseDown(const juce::MouseEvent &e)
 {
     grabKeyboardFocus();
-    const int step = stepAt(e.position.x);
-    pasteAt = juce::jlimit(0, host.maxSteps() - 1, step);
-    gesture = false;
+    downStep = stepAt(e.position.x);
+    downAt = lassoTo = e.position;
+    pasteAt = juce::jlimit(0, host.maxSteps() - 1, downStep);
+    changed = dragged = false;
     lastStep = -1;
-    selecting = e.mods.isCommandDown();
-    if (selecting)
+    before = selected;
+    if (e.mods.isCommandDown())
     {
-        anchor = step;
-        selFrom = step;
-        selTo = step + 1;
+        gesture = selected.contains(downStep) ? Gesture::move : Gesture::lasso;
+        base = host.values();
+        touchedFrom = before.empty() ? 0 : before.first();
+        touchedTo = before.empty() ? 0 : before.last() + 1;
         repaint();
         return;
     }
-    selFrom = selTo = -1;
-    draw(step, valueAt(e.position.y, e.mods.isShiftDown()));
+    gesture = Gesture::draw;
+    selected.clear();
+    draw(downStep, valueAt(e.position.y, e.mods.isShiftDown()));
     repaint(); // the paste marker moves
 }
 
 void StepLane::mouseDrag(const juce::MouseEvent &e)
 {
-    const int step = stepAt(e.position.x);
-    if (selecting)
+    dragged |= e.position.getDistanceFrom(downAt) >= DRAG_PIXELS;
+    switch (gesture)
     {
-        selFrom = std::max(0, std::min(anchor, step));
-        selTo = std::max(anchor, step) + 1;
-        repaint();
+    case Gesture::draw:
+        draw(stepAt(e.position.x), valueAt(e.position.y, e.mods.isShiftDown()));
+        break;
+    case Gesture::lasso:
+        if (!dragged)
+            return;
+        if (!e.mods.isShiftDown())
+            before.clear(); // Ctrl alone: a new selection; Ctrl+Shift: added to it
+        lasso(e.position);
+        break;
+    case Gesture::move:
+        if (!dragged)
+            return;
+        move(stepAt(e.position.x) - downStep,
+             (int)std::round((valueAt(e.position.y, true) - valueAt(downAt.y, true)) / notchSize()));
+        break;
+    case Gesture::none:
         return;
     }
-    draw(step, valueAt(e.position.y, e.mods.isShiftDown()));
+    repaint();
 }
 
 void StepLane::mouseUp(const juce::MouseEvent &)
 {
-    selecting = false;
-    gesture = false;
+    if (!dragged && gesture == Gesture::lasso && downStep >= 0 && downStep < host.maxSteps())
+        selected.add(downStep); // Ctrl+click: one bar more
+    else if (!dragged && gesture == Gesture::move)
+        selected.remove(downStep); // Ctrl+click on a selected bar: one bar less
+    gesture = Gesture::none;
+    changed = dragged = false;
     lastStep = -1;
+    repaint();
 }
 
 bool StepLane::keyPressed(const juce::KeyPress &key)
 {
-    const auto &lane = host.values();
-    const int n = (int)lane.size();
-    const bool ctrl = key.getModifiers().isCommandDown();
+    const auto mods = key.getModifiers();
+    const bool ctrl = mods.isCommandDown();
     const int code = key.getKeyCode();
-    auto set_range = [&](int from, int to, const std::function<double(int)> &value)
+    auto is = [&](char c)
+    { return code == c || code == c + ('a' - 'A'); };
+    if (ctrl && is('Z'))
     {
-        host.edit(
-            [=](std::vector<double> &l)
-            {
-                for (int s = std::max(0, from); s < std::min(to, (int)l.size()); ++s)
-                    l[(size_t)s] = value(s);
-            },
-            to, true);
-    };
-    int from = 0, to = 0;
-    const bool any = selection(from, to);
-    if (ctrl && (code == 'A' || code == 'a'))
-    {
-        selFrom = 0;
-        selTo = n;
-        repaint();
+        mods.isShiftDown() ? host.redo() : host.undo();
         return true;
     }
-    if (ctrl && (code == 'Z' || code == 'z'))
-    {
-        host.undo();
-        return true;
-    }
-    if (ctrl && (code == 'Y' || code == 'y'))
+    if (ctrl && is('Y'))
     {
         host.redo();
         return true;
     }
-    if (ctrl && (code == 'C' || code == 'c' || code == 'X' || code == 'x') && any)
+    if (ctrl && is('A'))
     {
-        clipboard(signedLane).assign(lane.begin() + from, lane.begin() + std::min(to, n));
-        if (code == 'X' || code == 'x')
-            set_range(from, to, [this](int) { return neutral(); });
+        selected.setRange(0, host.patternSteps());
+        repaint();
         return true;
     }
-    if (ctrl && (code == 'V' || code == 'v'))
+    if (code == juce::KeyPress::escapeKey)
     {
-        const auto copied = clipboard(signedLane);
-        if (copied.empty())
-            return true;
-        const int at = pasteAt;
-        set_range(at, at + (int)copied.size(), [copied, at](int s) { return copied[(size_t)(s - at)]; });
-        selFrom = at;
-        selTo = std::min(host.maxSteps(), at + (int)copied.size());
+        selected.clear();
+        repaint();
         return true;
     }
-    if (ctrl && (code == 'D' || code == 'd') && any)
+    if (ctrl && is('V'))
     {
-        const std::vector<double> part(lane.begin() + from, lane.begin() + std::min(to, n));
-        const int at = to;
-        set_range(at, at + (int)part.size(), [part, at](int s) { return part[(size_t)(s - at)]; });
-        selFrom = at;
-        selTo = std::min(host.maxSteps(), at + (int)part.size());
+        paste(clipboard(signedLane), pasteAt);
         return true;
     }
-    if ((code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey) && any)
+    if (selected.empty())
+        return false;
+    if (ctrl && (is('C') || is('X')))
     {
-        set_range(from, to, [this](int) { return neutral(); });
+        clipboard(signedLane) = selected.take(host.values());
+        if (is('X'))
+            writeSelected([this](int) { return neutral(); });
+        return true;
+    }
+    if (ctrl && is('D'))
+    {
+        paste(selected.take(host.values()), selected.last() + 1);
+        return true;
+    }
+    if (code == juce::KeyPress::deleteKey || code == juce::KeyPress::backspaceKey)
+    {
+        writeSelected([this](int) { return neutral(); });
         return true;
     }
     return false;

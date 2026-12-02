@@ -87,6 +87,9 @@ namespace ui
     inline const juce::Colour LANE_DIVIDER{TEXT.withAlpha(0.45f)};
     inline const juce::Colour PASTE_MARKER{BRIGHT.withAlpha(0.8f)}; // where Ctrl+V pastes
     constexpr float PASTE_MARKER_SIZE = 7.0f;                        // the width of its triangle
+    inline const juce::Colour PAST_END_VEIL{juce::Colours::black.withAlpha(0.35f)}; // past the pattern's end
+    inline const juce::Colour LASSO_FILL{WAVE.withAlpha(0.12f)};                    // a rectangle of selection
+    inline const juce::Colour LASSO_EDGE{WAVE.withAlpha(0.8f)};
     // the master strip's name plate, and the ticks along a mixer fader
     inline const juce::Colour MASTER_PLATE{juce::Colour(theme::defaultPalette.terracotta)};
     constexpr int FADER_TICKS = 11;

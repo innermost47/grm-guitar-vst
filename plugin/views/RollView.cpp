@@ -27,6 +27,7 @@ RollView::RollView(GRMGuitarProcessor &p) : processor(p)
 		host.xToBeat = [this](float x) { return xToBeat(x); };
 		host.beatsPerBar = [this] { return song.beats_per_bar; };
 		host.maxSteps = [this] { return FeelGenerator::max_steps(song); };
+		host.patternSteps = [this] { return song.steps(); };
 		host.edit = [this, k](const std::function<void(std::vector<double> &)> &change, int upto, bool gesture)
 		{
 			if (gesture)
@@ -160,11 +161,7 @@ void RollView::paint(juce::Graphics &g)
 	g.fillRect((float)GUTTER, laneTop(6), (float)(right - GUTTER), (float)STRUM_LANE);
 	// beyond the end of the song (still open: writing there makes the song longer)
 	const float xEnd = beatToX(len);
-	if (xEnd < right)
-	{
-		g.setColour(juce::Colours::black.withAlpha(0.35f));
-		g.fillRect(xEnd, (float)RULER, (float)right - xEnd, (float)(getHeight() - RULER - SCROLL));
-	}
+	TimeGrid::paintPastEnd(g, xEnd, (float)right, (float)RULER, (float)(getHeight() - SCROLL));
 	// outside the loop (when the roll loops): a lighter shade, still editable
 	const bool looping = processor.params.getRawParameterValue("loop")->load() > 0.5f;
 	const auto [loopA, loopB] = song.loop_range();
@@ -480,11 +477,7 @@ void RollView::paint(juce::Graphics &g)
 	// the rectangle of selection
 	if (drag == Drag::rect)
 	{
-		const auto r = juce::Rectangle<float>(rectFrom, rectTo);
-		g.setColour(WAVE.withAlpha(0.12f));
-		g.fillRect(r);
-		g.setColour(WAVE.withAlpha(0.8f));
-		g.drawRect(r, 1.0f);
+		TimeGrid::paintLasso(g, juce::Rectangle<float>(rectFrom, rectTo));
 	}
 	// why the last change was refused
 	if (refusal.isNotEmpty())
@@ -521,9 +514,8 @@ int RollView::feelHeight() const { return 3 * ui::theme::AppTheme::fromScale(1.0
 
 void RollView::refreshFeel()
 {
-	Song shown = song;
-	FeelGenerator::ensure_lanes(shown);
-	shownFeel = shown.feel;
+	// as far as notes can be written: past the pattern's end, what would play there
+	shownFeel = FeelGenerator::shown(song, FeelGenerator::max_steps(song));
 	for (auto &l : feelLanes)
 		if (l)
 			l->repaint();
@@ -1011,15 +1003,26 @@ std::string RollView::selectionText() const
 	clip.bars = song.bars;
 	clip.beats_per_bar = song.beats_per_bar;
 	clip.tempo = song.tempo;
-	double first = 1e300;
+	double first = 1e300, last = -1e300;
 	for (const auto &n : song.notes)
 		if (n.selected)
+		{
 			first = std::min(first, n.start);
+			last = std::max(last, n.start + n.length);
+		}
 	for (const auto &t : song.strums)
 		if (t.selected)
+		{
 			first = std::min(first, t.start);
+			last = std::max(last, t.start + t.length);
+		}
 	if (first > 1e299)
 		return {};
+	// the Feel steps under them go with them (from the step the first one starts on)
+	const int fromStep = (int)std::floor(first / grmg::FEEL_STEP_BEATS + 1e-9);
+	const int toStep = (int)std::ceil(last / grmg::FEEL_STEP_BEATS - 1e-9);
+	clip.feel = FeelGenerator::span(song, fromStep, std::max(1, toStep - fromStep));
+	first = fromStep * grmg::FEEL_STEP_BEATS;
 	for (auto n : song.notes)
 		if (n.selected)
 		{
@@ -1051,6 +1054,7 @@ void RollView::paste(double at)
 		return;
 	pushUndo();
 	clearSelection();
+	FeelGenerator::write(song, (int)std::lround(at / grmg::FEEL_STEP_BEATS), clip.feel);
 	const double len = song.max_beats();
 	for (auto n : clip.notes)
 	{
@@ -1111,6 +1115,7 @@ void RollView::duplicateSelection()
 		}
 	if (first > 1e299)
 		return;
+	first = std::floor(first / grmg::FEEL_STEP_BEATS + 1e-9) * grmg::FEEL_STEP_BEATS; // where the copy starts
 	copySelection();
 	// right after the selection, on the grid (a whole bar when the selection is whole bars)
 	double span = std::ceil((last - first) / snap - 1e-9) * snap;

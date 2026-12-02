@@ -134,6 +134,7 @@ static void feelLanesShowTheGrid()
     host.beatsPerBar = [] { return 4; };
     host.edit = [](const std::function<void(std::vector<double> &)> &, int, bool) {};
     host.maxSteps = [] { return 1024; };
+    host.patternSteps = [] { return 1024; }; // no veil over the grid measured
     host.undo = host.redo = [] {};
     StepLane lane("Palm", ui::FEEL_PALM, false, gutter, host);
     lane.setSize(gutter + 8 * perBeat, 40);

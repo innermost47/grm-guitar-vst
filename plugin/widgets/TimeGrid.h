@@ -21,4 +21,10 @@ public:
 
     // where Ctrl+V pastes: a small triangle pointing down at `top` and a line down to `bottom`
     static void paintPasteMarker(juce::Graphics &g, float x, float top, float bottom);
+
+    // past the pattern's end (from x `end` to `right`): a veil, the place still open to writing
+    static void paintPastEnd(juce::Graphics &g, float end, float right, float top, float bottom);
+
+    // a rectangle of selection being drawn
+    static void paintLasso(juce::Graphics &g, juce::Rectangle<float> r);
 };

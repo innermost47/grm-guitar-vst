@@ -32,3 +32,19 @@ void TimeGrid::paintPasteMarker(juce::Graphics &g, float x, float top, float bot
     g.fillPath(triangle);
     g.drawVerticalLine((int)x, top, bottom);
 }
+
+void TimeGrid::paintPastEnd(juce::Graphics &g, float end, float right, float top, float bottom)
+{
+    if (end >= right)
+        return;
+    g.setColour(ui::PAST_END_VEIL);
+    g.fillRect(end, top, right - end, bottom - top);
+}
+
+void TimeGrid::paintLasso(juce::Graphics &g, juce::Rectangle<float> r)
+{
+    g.setColour(ui::LASSO_FILL);
+    g.fillRect(r);
+    g.setColour(ui::LASSO_EDGE);
+    g.drawRect(r, 1.0f);
+}

@@ -58,6 +58,47 @@ namespace grmg
             grow(song.feel.palm);
         }
 
+        // the lanes as they play over `steps` steps (what is written, then the pattern's feel carried on, as `reach`
+        // would write it): what the lanes show, past the pattern's end too
+        static models::FeelLanes shown(const Song &song, int steps)
+        {
+            Song s = song;
+            reach(s, steps);
+            return s.feel;
+        }
+
+        // the lanes over steps [from, from + count), as they play there (to copy them with the notes above them)
+        static models::FeelLanes span(const Song &song, int from, int count)
+        {
+            const auto all = shown(song, from + count);
+            models::FeelLanes part;
+            auto cut = [&](const std::vector<double> &lane, std::vector<double> &out)
+            {
+                for (int s = std::max(0, from); s < std::min(from + count, (int)lane.size()); ++s)
+                    out.push_back(lane[(size_t)s]);
+            };
+            cut(all.force, part.force);
+            cut(all.timing, part.timing);
+            cut(all.palm, part.palm);
+            return part;
+        }
+
+        // `part` written from step `at` (as far as a lane can be written)
+        static void write(Song &song, int at, const models::FeelLanes &part)
+        {
+            if (part.empty() || at < 0)
+                return;
+            reach(song, at + (int)part.force.size());
+            auto put = [&](const std::vector<double> &in, std::vector<double> &lane)
+            {
+                for (size_t k = 0; k < in.size() && at + k < lane.size(); ++k)
+                    lane[at + k] = in[k];
+            };
+            put(part.force, song.feel.force);
+            put(part.timing, song.feel.timing);
+            put(part.palm, song.feel.palm);
+        }
+
         // another preset for the pattern: a preset only says which strokes hit harder, so it draws the Force lane again
         // and keeps the Timing and Palm lanes as written (a pattern with no lanes written simply follows the preset)
         static void apply_preset(Song &song, int preset)

@@ -251,6 +251,31 @@ static void past_the_end()
     check(song.feel.palm[(size_t)end + 4] == 0.5, "a preset past the end: the Palm lane kept");
 }
 
+// the lanes go with the notes copied above them, and show past the pattern's end what plays there (Anthony,
+// 02/12/2026: notes pasted past the loop, their Feel only showed once the loop flags moved)
+static void copied_with_notes()
+{
+    Song song = quarters(); // 32 steps
+    FeelGenerator::ensure_lanes(song);
+    const int end = song.steps();
+    const auto shown = FeelGenerator::shown(song, end + 16);
+    check((int)shown.force.size() == end + 16 && shown.force[(size_t)end + 3] == song.feel.force[3] &&
+              (int)song.feel.force.size() == end,
+          "shown past the end: the pattern's feel carried on, nothing written");
+    song.feel.force[2] = 0.875;
+    song.feel.palm[3] = 0.5;
+    const auto part = FeelGenerator::span(song, 0, 4);
+    check(part.force.size() == 4 && part.force[2] == 0.875 && part.palm[3] == 0.5, "a span: the steps as they play");
+    const auto beyond = FeelGenerator::span(song, end + 2, 4);
+    check(beyond.force.size() == 4 && beyond.force[0] == 0.875, "a span past the end: the feel carried on");
+    FeelGenerator::write(song, end + 8, part);
+    check((int)song.feel.force.size() == end + 12 && song.feel.force[(size_t)end + 10] == 0.875 &&
+              song.feel.palm[(size_t)end + 11] == 0.5,
+          "written past the end: the lanes reach it and hold it");
+    Song back;
+    check(back.from_text(song.to_text()) && back.feel.force.size() == song.feel.force.size(), "and it is saved");
+}
+
 int main()
 {
     curve();
@@ -259,6 +284,7 @@ int main()
     generators();
     preset_change();
     past_the_end();
+    copied_with_notes();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

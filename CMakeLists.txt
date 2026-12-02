@@ -154,6 +154,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/widgets/VuMeter.cpp
         plugin/widgets/SideTabs.cpp
         plugin/widgets/StepLane.cpp
+        plugin/widgets/StepSelection.cpp
         plugin/widgets/TimeGrid.cpp
         plugin/views/MixerView.cpp
         plugin/views/MasterStrip.cpp
@@ -242,5 +243,7 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME guitar_free_tuning COMMAND test_tuning)
         grmg_add_plugin_test(test_host_resume)
         add_test(NAME host_play_stop_play COMMAND test_host_resume)
+        grmg_add_plugin_test(test_feel_editing)
+        add_test(NAME interface_feel_editing COMMAND test_feel_editing)
     endif()
 endif()
