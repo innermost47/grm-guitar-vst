@@ -76,6 +76,7 @@ namespace grmg
 		models::Pluck what;
 		int note = -1; // MIDI note that holds it (live playing), -1 otherwise
 		int note_channel = 0;
+		unsigned starts = 0; // how many times it was started: tells one note of the string from the next
 
 		bool holds_midi_note(int channel, int pitch) const
 		{
@@ -108,6 +109,7 @@ namespace grmg
 				for (int k = 0; k < carry->count_; ++k)
 					carried[(size_t)carry->plane_[(size_t)k]][(size_t)carry->n_[(size_t)k] - 1] = carry->sounding(k);
 			what = p;
+			++starts;
 			sr_ = sr;
 			count_ = 0;
 			over_ = 0;

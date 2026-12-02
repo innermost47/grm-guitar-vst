@@ -166,16 +166,7 @@ namespace grmg
 				return;
 			pending_count_ = 0;
 			if (carry && perf_ && expected_beat_ >= 0)
-			{
-				for (const auto &e : perf_->events)
-				{
-					if (e.type != models::EventType::damp || e.beat <= expected_beat_ || e.beat > expected_beat_ + CARRY_BEATS)
-						continue;
-					if (!voices_[(size_t)e.string].active || pending_count_ >= (int)pending_.size())
-						continue;
-					pending_[(size_t)pending_count_++] = {e, e.beat - expected_beat_};
-				}
-			}
+				carry_endings();
 			for (auto &s : squeaks_)
 				s.clear();
 			perf_ = p;
@@ -372,6 +363,28 @@ namespace grmg
 		std::array<models::Pending, 64> pending_{};
 		int pending_count_ = 0;
 
+		// the performance is replaced: each string that rings keeps the end its note was asked in the old one, which is
+		// the string's next event there when it is a damp (a pluck first: that note was ended by a stroke the new
+		// performance does not play). The notes of the old one not struck yet are not played, nor their endings.
+		void carry_endings()
+		{
+			std::array<bool, NUM_STRINGS> decided{};
+			for (size_t k = perf_->first_at(expected_beat_); k < perf_->events.size(); ++k)
+			{
+				const auto &e = perf_->events[k];
+				if (e.beat > expected_beat_ + CARRY_BEATS)
+					break;
+				if (e.beat <= expected_beat_ || (e.type != models::EventType::damp && e.type != models::EventType::pluck))
+					continue;
+				const auto &v = voices_[(size_t)e.string];
+				if (decided[(size_t)e.string] || !v.active)
+					continue;
+				decided[(size_t)e.string] = true;
+				if (e.type == models::EventType::damp && pending_count_ < (int)pending_.size())
+					pending_[(size_t)pending_count_++] = {e, e.beat - expected_beat_, v.starts};
+			}
+		}
+
 		void set_palm(bool down)
 		{
 			if (down == palm_down_)
@@ -469,10 +482,10 @@ namespace grmg
 				{
 					auto &pd = pending_[(size_t)k];
 					pd.beats -= advance;
-					if (pd.beats <= 0)
-						apply(pd.e);
-					else
+					if (pd.beats > 0)
 						pending_[(size_t)keep++] = pd;
+					else if (voices_[(size_t)pd.e.string].starts == pd.voice_start)
+						apply(pd.e); // the note it ends still rings (a string struck again forgot it)
 				}
 				pending_count_ = keep;
 			}

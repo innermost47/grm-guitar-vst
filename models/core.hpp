@@ -716,9 +716,12 @@ namespace grmg::models
         int strum = -1;
     };
 
+    // the end of a note carried over from a performance that was replaced: it falls in `beats`, on the note it was
+    // written for only (the string's start count when it was carried: a string struck again forgets it)
     struct Pending
     {
         Event e;
         double beats;
+        unsigned voice_start = 0;
     };
 }

@@ -512,6 +512,68 @@ int main() {
             return late;
         };
         ok("pattern change: a note asked to stop still stops", level(true) < 0.2 * level(false));
+
+        // only the end of the note that rings is carried, and only while that note rings: the new pattern's notes
+        // on the same string are not stopped by the old pattern's endings
+        auto note = [](int fret, double start, double length, int end) {
+            RollNote r;
+            r.string = 2;
+            r.fret = fret;
+            r.start = start;
+            r.length = length;
+            r.end = end;
+            return r;
+        };
+        // string 2 from `from` to `to` beats, after the switch from `old` to a pattern that strikes it at `strike`
+        // (none when negative)
+        auto heard = [&](const Song& old, double from, double to, double strike) {
+            Song next;
+            next.bars = 1;
+            if (strike >= 0)
+                next.notes.push_back(note(5, strike, 3.0, RollNote::ring));
+            o.tempo = 120;
+            auto po = c.compile(old, model, o), pn = c.compile(next, model, o);
+            Engine e;
+            e.prepare(sr);
+            e.set_model(alone.get());
+            e.set_performance(po.get());
+            Transport tr;
+            tr.playing = true;
+            tr.loop = false;
+            tr.beats_per_sample = 2.0 / sr;
+            std::vector<float> y(256);
+            double sum = 0;
+            for (int b = 0; tr.beat < to; ++b) {
+                tr.beat = b * 256 * tr.beats_per_sample;
+                if (b == 40) e.set_performance(pn.get(), true); // at beat 0.43
+                e.render(y.data(), 256, tr);
+                if (tr.beat >= from)
+                    for (float v : y) sum += v * v;
+            }
+            return sum;
+        };
+        Song silent;
+        silent.bars = 1;
+        // a note of the old pattern not yet struck at the switch (beats 2-3, stopped at 3): its ending is not carried
+        Song later = one;
+        later.notes.push_back(note(2, 2.0, 1.0, RollNote::stop));
+        ok("pattern change: an old note not yet played does not stop the new one",
+           heard(later, 3.1, 3.6, 1.5) > 0.7 * heard(one, 3.1, 3.6, 1.5));
+        // the old note rings at the switch (beats 0-2, stopped at 2); the new pattern strikes its string at 1
+        Song longer;
+        longer.bars = 1;
+        longer.notes.push_back(note(2, 0.0, 2.0, RollNote::stop));
+        ok("pattern change: a string struck again forgets the old note's ending",
+           heard(longer, 2.1, 2.6, 1.0) > 0.7 * heard(silent, 2.1, 2.6, 1.0));
+        // the old note rings (beats 0-1, until the string is played again); the old pattern played it again at 2 and
+        // stopped that one at 3: the new pattern does not, so the old note rings on
+        Song rings, rings_then;
+        rings.bars = rings_then.bars = 1;
+        rings.notes.push_back(note(2, 0.0, 1.0, RollNote::ring));
+        rings_then = rings;
+        rings_then.notes.push_back(note(7, 2.0, 1.0, RollNote::stop));
+        ok("pattern change: a ringing note is not stopped by the end of an old note not played",
+           heard(rings_then, 3.1, 3.6, -1.0) > 0.7 * heard(rings, 3.1, 3.6, -1.0));
     }
     // ---- legato: two notes in a row on one string are joined. The string sounds until the next stroke, whether
     // the fret changes or not: the hand changes shape at the last moment, it does not silence the string first.
