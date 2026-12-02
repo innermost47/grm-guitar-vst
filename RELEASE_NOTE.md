@@ -1,56 +1,56 @@
-# GRM Guitar 0.4.2: edit the feel, duplicate a guitar
+# GRM Guitar 0.4.3: a real speaker, and Punch
 
-The Feel lanes under the roll can now be edited the way you edit notes. A guitar can be duplicated from the mixer. And
-two fixes: saving a preset in Bitwig, and notes left ringing after a pattern change.
+This release rebuilds the end of the amplifier: the speaker, its cabinet and the microphone in front of it are now
+solved from physics, and the power tubes feel the speaker they push into. A new Punch control gives each guitar the
+fullness it has on stage, without an extra plugin. And presets now remember everything, your tuning first.
 
-## The Feel lanes
+## The cabinet
 
-- **Copied notes take their feel with them.** Copy, cut, paste or duplicate notes on the roll and the Force, Timing
-  and Palm steps under them come along. A paste past the loop now shows its steps at once (they used to appear only
-  once the loop flags were moved).
-- **Select steps as you select notes.** Ctrl+drag draws a lasso (Ctrl+Shift+drag adds to the selection), Ctrl+click
-  adds or removes one step.
-- **Move a selection.** Ctrl+drag a selected step to move the whole selection, left and right by steps, up and down
-  by notches. One undo puts it back.
-- **Undo and redo** in the lanes: Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y.
-- A selection with gaps is copied and pasted with its gaps: the steps you did not select stay as they were.
+- **The speaker's cone breaks up.** A guitar speaker's paper cone does not move as one piece: above a few hundred
+  hertz it bends into many modes, which is what gives guitar speakers their peaks and dips and their bite around
+  2.5 to 3 kHz. The cabinet is now computed from that cone, its voice coil, its dust cap and the box around it,
+  instead of a few filters.
+- **The microphone's place matters.** The close microphone hears every point of the cone. Move it from the dust cap
+  towards the edge (Amp tab, "Mic: centre to edge") and the peaks and dips move with it, as they do in a studio: the
+  upper mids soften towards the edge.
+- **The microphone is right against the grille**, with the full low end a close microphone gets (the proximity
+  effect).
+- **The box resonates**: its standing waves, from its inner size, add their small bumps in the low mids.
+- Checked against published measurements of Celestion speakers and against a real close-miked 4x12: flat to about
+  5 kHz, then the steep fall that takes the fizz off a distorted amplifier.
 
-## Several guitars
+## The power amplifier and the speaker
 
-- **Duplicate a guitar.** Right-click its strip in the mixer and choose **Duplicate**: the copy, with the same
-  sound, patterns and mixer settings, comes right after it and is selected. **Delete** is in the same menu.
+- **The tubes push into the speaker's real impedance**, not into a resistor: its resonance and its voice coil come
+  through the amplifier, a little with negative feedback, a lot without it. High-gain sounds get fuller lows and a
+  bit more presence.
+
+## Punch
+
+- **New: Punch** (Room & output tab, off by default). A guitar sounds full on stage because it is loud there, and
+  the ear hears the lows better the louder a sound plays. Punch lends your guitar the balance the ear gives it on
+  stage, plus a gentle compressor that breathes with the song's tempo: the peaks stay where they were, the body
+  between them comes up. No need for a compressor and an equaliser on each output anymore.
 
 ## Presets
 
-- **Saving a preset works in Bitwig Studio.** Some hosts keep the keyboard, so the name could not be typed and Save
-  stayed disabled. The name field now comes filled with a free name ("Custom", "Custom 2"...), or with the name of
-  your selected preset to replace it, and Save is always available.
-- Your own presets are listed under **Custom** in the menu (they were under "User").
-
-## Fixes
-
-- **Notes left ringing after a pattern change.** When notes ended with a mute (stop at their end, or muted with the
-  hand), switching to another pattern could leave notes ringing. Now the ending of the note that is ringing is kept
-  across the change, and a string played again in the new pattern is not cut by it.
-
-## Downloads: macOS, and every platform built the same way
-
-- **macOS, for the first time**: VST3, Audio Unit and the standalone app, for Apple silicon and Intel (macOS 11 or
-  later). They are not notarized by Apple yet: after copying them, lift the quarantine once in a terminal, for example
-  `xattr -dr com.apple.quarantine "/Library/Audio/Plug-Ins/VST3/GRM Guitar.vst3"` (and the same for
-  `GRM Guitar.component` and `GRM Guitar.app`).
-- Windows, Linux and macOS are now built and tested automatically for every release, with the same file names:
-  `GRM-Guitar-<platform>-vst3.zip` and `GRM-Guitar-<platform>-standalone`. The Linux standalone comes zipped, so it
-  keeps its permission to run.
-
-## For developers
-
-- `plugin_cpu_test [guitars] [id=value ...]` measures what any setting costs, applied to every guitar (for example
-  `plugin_cpu_test 4 sensor=1 amp_on=1`, or `noroom`).
-- Two new test suites: `test_feel_editing` (editing the Feel lanes) and `test_guitars` (duplicating and deleting a
-  guitar). `ctest` now runs 17 suites.
+- **Presets now keep everything.** Your Custom tuning (each open string's note), your string set, your scale length
+  and three of the player's settings (the bar's accents, Imperfection, palm against the accents) were not saved in a
+  preset. They are now. The same fix applies when you duplicate a guitar, and when deleting a guitar moves the next
+  ones up.
+- **New factory preset: "Djent, G# baritone"**: tuned to G#, on a 770 mm scale with 11-49 strings, two pickups, the
+  pedal as a boost in front of the high-gain amplifier.
 
 ## For existing projects
 
-Projects from earlier versions open as they were saved. Presets saved before keep working; they are now shown under
-Custom.
+Projects open as they were saved. Electric sounds through the amplifier change on purpose: the new cabinet and the
+speaker's load are the sound of this release. Punch is off, so nothing else moves. A preset you saved before this
+version did not hold your tuning: tune the guitar again and save the preset once more.
+
+## For developers
+
+- New tests: `test_punch`, and checks of the cone, the microphone, the cabinet's standing waves and the speaker's
+  load in `test_amp`. A test now compares the settings a preset carries with the parameters the plugin really
+  builds. `ctest` runs 18 suites.
+- `tools/djent_probe.cpp`, `tools/ltas_compare.py` and `tools/precab_compare.py` compare a render with a reference
+  recording, with or without the cabinets.

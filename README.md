@@ -119,7 +119,8 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
 
 A preset is a guitar's whole sound: every setting but its patterns and its mixer strip. The menu above the
 settings has the factory's (acoustic: dreadnought, fingerstyle cedar, hard strum, DADGAD in a church, old strings,
-piezo; electric: clean single coil, overdrive blues, British crunch, neck lead, punk, drop-D metal, djent) and yours:
+piezo; electric: clean single coil, overdrive blues, British crunch, neck lead, punk, drop-D metal, djent, djent in G#
+on a baritone scale) and yours:
 the disk button saves the selected guitar's sound under a name (a free name such as "Custom 2" is ready, or the
 selected preset's own to replace it), the bin deletes one of your own. Yours are listed under **Custom** and are files in
 the plugin's folder (`%APPDATA%\GRM Guitar\Presets`, `~/Library/Application Support/GRM Guitar/Presets`,
