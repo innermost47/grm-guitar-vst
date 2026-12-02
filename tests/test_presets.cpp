@@ -5,11 +5,16 @@
 // of the user's is written, found again (by another library: another instance, another project), replaced, deleted;
 // a guitar's sound goes into a preset and comes back from it, its mixer strip stays, a setting the preset does not
 // name goes to its default; the guitar's preset is in the session; the menu shows them and applies the one chosen.
+#include <cmath>
 #include <cstdio>
+#include <set>
+#include <string>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/services/PresetLibrary.h"
 #include "../plugin/widgets/PresetBar.h"
+
+using namespace grmg;
 
 static int failures = 0, checks = 0;
 
@@ -40,6 +45,48 @@ int main()
     juce::ScopedJuceInitialiser_GUI init;
     const auto folder = juce::File::getSpecialLocation(juce::File::tempDirectory).getChildFile("grm-guitar-presets-test");
     folder.deleteRecursively();
+
+    // ---- every setting a guitar has is one a preset, a duplicate and a deleted neighbour carry (the second guitar's
+    // parameters, "g2_...", are the list as the plugin really builds it)
+    {
+        GRMGuitarProcessor processor;
+        std::set<std::string> visited, missing;
+        for_each_guitar_param([&](const std::string &id)
+                              { visited.insert(id); });
+        for (auto *p : processor.getParameters())
+            if (auto *ranged = dynamic_cast<juce::RangedAudioParameter *>(p))
+            {
+                const auto id = ranged->paramID.toStdString();
+                if (id.rfind("g2_", 0) == 0 && !visited.count(id.substr(3)))
+                    missing.insert(id.substr(3));
+            }
+        for (const auto &id : missing)
+            std::printf("     not carried: %s\n", id.c_str());
+        check(missing.empty(), "every setting of a guitar is carried by its presets and copies");
+
+        // a guitar tuned to G# by hand, on its own strings and scale, played its own way
+        set(processor, "tuning", (float)CUSTOM_TUNING);
+        const int gsharp[NUM_STRINGS] = {32, 37, 42, 47, 51, 56}; // G#1 C#2 F#2 B2 D#3 G#3
+        for (int i = 0; i < NUM_STRINGS; ++i)
+            set(processor, OPEN_NOTE_PARAMS[i], (float)(gsharp[i] - OPEN_NOTE_LOWEST));
+        set(processor, "string_set", 3.0f);
+        set(processor, "scale_mm", 686.0f);
+        set(processor, "imperfection", 0.6f);
+        set(processor, "feel_depth", 1.5f);
+        set(processor, "palm_coupling", -0.5f);
+        const auto preset = processor.capturePreset(0, "Baritone");
+        GRMGuitarProcessor other;
+        other.applyPreset(0, preset);
+        bool tuned = (int)plain(other, "tuning") == CUSTOM_TUNING;
+        for (int i = 0; i < NUM_STRINGS; ++i)
+            tuned = tuned && (int)std::lround(plain(other, OPEN_NOTE_PARAMS[i])) + OPEN_NOTE_LOWEST == gsharp[i];
+        check(tuned, "a preset brings its tuning back, Custom notes included");
+        check((int)plain(other, "string_set") == 3 && std::abs(plain(other, "scale_mm") - 686.0f) < 0.5f,
+              "a preset brings its strings and its scale back");
+        check(std::abs(plain(other, "imperfection") - 0.6f) < 1e-3f && std::abs(plain(other, "feel_depth") - 1.5f) < 1e-3f &&
+                  std::abs(plain(other, "palm_coupling") + 0.5f) < 1e-3f,
+              "a preset brings its player back");
+    }
 
     // ---- the factory's
     PresetLibrary library(folder);

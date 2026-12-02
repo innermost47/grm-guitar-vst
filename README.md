@@ -272,7 +272,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first eighteen:
   plays again (the engine never keeps a pattern the solver has freed).
 - `test_modal`: 21 checks of the dialogs and the update check (versions compared as numbers, GitHub's answer, the
   equations and the grm-core link on the left of a dialog, closing it).
-- `test_presets`: 24 checks of the presets (the factory's name real settings within their ranges, one's own written,
+- `test_presets`: 28 checks of the presets (every setting of a guitar carried, its Custom tuning, strings, scale and player included; the factory's name real settings within their ranges, one's own written,
   found again, replaced, deleted, a sound into a preset and back with the mixer strip kept, the session, the menu,
   the save dialog going through without a key typed).
 - `test_icons`: every icon is embedded and drawn, every icon button of the interface has its tooltip and its

@@ -537,7 +537,7 @@ namespace grmg
     }
 
     inline constexpr const char *GUITAR_PARAMS[] = {
-        "tuning", "string_age", "brightness", "core", "stiff", "attack", "pluck", "force", "pick", "palm_mm",
+        "tuning", "string_set", "scale_mm", "string_age", "brightness", "core", "stiff", "attack", "pluck", "force", "pick", "palm_mm",
         "palm_intensity", "live_palm", "body_size", "top_mm", "coupling", "braces_g", "body_q", "body_amount", "wood",
         "density_pct", "hollow",
         "sensor", "pickup_mm", "pickup_height_mm", "pickup_type", "cable_pf",
@@ -546,7 +546,7 @@ namespace grmg
         "amp_on", "amp_clean_model", "amp_lead_model", "amp_od_on", "amp_cab",
         "feedback_amount", "feedback_distance", "feedback_target",
         "sympathy", "room_on", "room_size", "room_material", "room_distance", "punch",
-        "human", "human_amount", "swing_cm", "finger_noises", "finger_force",
+        "human", "human_amount", "swing_cm", "feel_depth", "imperfection", "palm_coupling", "finger_noises", "finger_force",
         "mix_gain", "mix_level", "mix_pan", "mix_mute", "mix_solo", "mix_out"};
 
     // the sliders of the hand (Player tab): they change how the roll is played, not the networks of the sound
@@ -611,6 +611,8 @@ namespace grmg
     void for_each_guitar_param(Visit &&visit)
     {
         for (const char *id : GUITAR_PARAMS)
+            visit(std::string(id));
+        for (const char *id : OPEN_NOTE_PARAMS)
             visit(std::string(id));
         for (const auto &t : HAND_TUNABLES)
             visit(std::string(t.id));
