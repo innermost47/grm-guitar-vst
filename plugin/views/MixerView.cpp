@@ -64,13 +64,38 @@ void MixerView::rebuild()
         s.meter = std::make_unique<VuMeter>();
         for (juce::Component *c : std::initializer_list<juce::Component *>{s.name.get(), s.gain.get(), s.level.get(), s.pan.get(),
                                                                            s.mute.get(), s.solo.get(), s.out.get(), s.meter.get()})
+        {
             addAndMakeVisible(c);
+            c->addMouseListener(this, true); // a right click on its controls opens the strip's menu too
+        }
         strips.push_back(std::move(s));
     }
     // as wide as its strips: the container it sits in scrolls through them
     setSize(preferredWidth(), getHeight());
     resized();
     repaint();
+}
+
+juce::PopupMenu MixerView::stripMenu(int g)
+{
+    juce::PopupMenu menu;
+    menu.addSectionHeader(processor.getGuitarName(g));
+    menu.addItem("Duplicate", processor.getGuitarCount() < GRMGuitarProcessor::MAX_GUITARS, false,
+                 [this, g]
+                 { processor.duplicateGuitar(g); });
+    menu.addItem("Delete", processor.getGuitarCount() > 1, false, [this, g]
+                 { processor.removeGuitar(g); });
+    return menu;
+}
+
+void MixerView::mouseDown(const juce::MouseEvent &e)
+{
+    if (!e.mods.isPopupMenu())
+        return;
+    const int g = e.getEventRelativeTo(this).x / appTheme.dimensions.mixerStripWidth;
+    if (g < 0 || g >= (int)strips.size())
+        return;
+    stripMenu(g).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(e.eventComponent));
 }
 
 int MixerView::preferredWidth() const

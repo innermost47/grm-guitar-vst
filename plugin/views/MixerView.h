@@ -16,6 +16,9 @@ public:
     void refresh();
     void resized() override;
     void paint(juce::Graphics &) override;
+    // a right click on a strip: its menu (duplicate the guitar, delete it)
+    void mouseDown(const juce::MouseEvent &) override;
+    juce::PopupMenu stripMenu(int g);
 
 private:
     GRMGuitarProcessor &processor;

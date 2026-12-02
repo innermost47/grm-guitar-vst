@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Anthony Charretier
+//
+// The guitars of the plugin (Anthony, 02/12/2026: duplicate a guitar from a right click on its mixer strip): a
+// duplicate is the same guitar (sound, patterns, mixer strip, preset) right after the original, selected, the guitars
+// after it one slot further; it is its own (editing it leaves the original); a deleted guitar takes the ones after it
+// down one slot; the strip's menu duplicates and deletes, never past the slots there are nor the last guitar.
+#include <cstdio>
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "../plugin/PluginProcessor.h"
+#include "../plugin/views/MixerView.h"
+
+static int failures = 0, checks = 0;
+
+static void check(bool ok, const char *what)
+{
+    ++checks;
+    if (!ok)
+    {
+        ++failures;
+        std::printf("FAIL  %s\n", what);
+    }
+}
+
+static float plain(GRMGuitarProcessor &p, int g, const char *id)
+{
+    auto *param = p.params.getParameter(GuitarTrack::paramId(g, id));
+    return param->convertFrom0to1(param->getValue());
+}
+
+static void set(GRMGuitarProcessor &p, int g, const char *id, float value)
+{
+    auto *param = p.params.getParameter(GuitarTrack::paramId(g, id));
+    param->setValueNotifyingHost(param->convertTo0to1(value));
+}
+
+// a pattern of `bars` bars with one note on string 0 at fret `fret`
+static grmg::Song pattern(int bars, int fret)
+{
+    grmg::Song s;
+    s.bars = bars;
+    grmg::models::RollNote n;
+    n.string = 0;
+    n.fret = fret;
+    n.start = 0.0;
+    n.length = 1.0;
+    s.notes.push_back(n);
+    return s;
+}
+
+// what a guitar holds, to tell two apart
+static bool same_guitar(GRMGuitarProcessor &p, int a, int b)
+{
+    const auto pa = p.guitar(a).getPatterns(), pb = p.guitar(b).getPatterns();
+    bool patterns = pa.size() == pb.size();
+    for (size_t k = 0; patterns && k < pa.size(); ++k)
+        patterns = pa[k].to_text() == pb[k].to_text();
+    return patterns && plain(p, a, "force") == plain(p, b, "force") && plain(p, a, "mix_gain") == plain(p, b, "mix_gain") &&
+           plain(p, a, "mix_pan") == plain(p, b, "mix_pan") && p.getPresetName(a) == p.getPresetName(b);
+}
+
+// the menu item named `text` in `menu`: run it (false when it is not there or not enabled)
+static bool choose(const juce::PopupMenu &menu, const juce::String &text)
+{
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+    {
+        auto &item = it.getItem();
+        if (item.text == text)
+        {
+            if (!item.isEnabled || !item.action)
+                return false;
+            item.action();
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool enabled(const juce::PopupMenu &menu, const juce::String &text)
+{
+    for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        if (it.getItem().text == text)
+            return it.getItem().isEnabled;
+    return false;
+}
+
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI init;
+    GRMGuitarProcessor processor;
+    processor.addGuitar();
+    processor.addGuitar(); // three guitars
+    for (int g = 0; g < 3; ++g)
+    {
+        set(processor, g, "force", 1.0f + (float)g);
+        set(processor, g, "mix_gain", -3.0f * (float)g);
+        processor.guitar(g).setPatterns({pattern(2, g), pattern(4, 5 + g)}, 1);
+        processor.setPresetName(g, "preset " + juce::String(g));
+    }
+    set(processor, 0, "mix_pan", 0.4f);
+
+    // ---- a duplicate right after the original, the guitars after it one slot further
+    processor.duplicateGuitar(0);
+    check(processor.getGuitarCount() == 4 && processor.getSelectedGuitar() == 1, "a duplicate: one guitar more, selected");
+    check(same_guitar(processor, 0, 1), "a duplicate: its sound, patterns, mixer strip and preset are the original's");
+    check(processor.guitar(1).getEditingPattern() == 1, "a duplicate: the pattern being edited too");
+    check(std::abs(plain(processor, 2, "force") - 2.0f) < 1e-4f && std::abs(plain(processor, 3, "force") - 3.0f) < 1e-4f &&
+              processor.guitar(2).getPatterns()[0].notes[0].fret == 1 && processor.getPresetName(3) == "preset 2",
+          "a duplicate: the guitars after it moved one slot, with everything they had");
+
+    // ---- it is its own
+    set(processor, 1, "force", 5.0f);
+    processor.guitar(1).setPatterns({pattern(1, 9)}, 0);
+    check(std::abs(plain(processor, 0, "force") - 1.0f) < 1e-4f && processor.guitar(0).getPatterns().size() == 2,
+          "editing the duplicate leaves the original");
+
+    // ---- the strip's menu
+    MixerView mixer(processor);
+    mixer.setSize(1000, 400);
+    check(choose(mixer.stripMenu(2), "Duplicate") && processor.getGuitarCount() == 5 && processor.getSelectedGuitar() == 3 &&
+              same_guitar(processor, 2, 3),
+          "the strip's menu duplicates its guitar");
+    check(choose(mixer.stripMenu(3), "Delete") && processor.getGuitarCount() == 4 &&
+              std::abs(plain(processor, 3, "force") - 3.0f) < 1e-4f && processor.getPresetName(3) == "preset 2",
+          "the strip's menu deletes its guitar, the ones after it move down");
+    while (processor.getGuitarCount() < GRMGuitarProcessor::MAX_GUITARS)
+        processor.duplicateGuitar(0);
+    check(!enabled(mixer.stripMenu(0), "Duplicate"), "no duplicate past the slots there are");
+    processor.duplicateGuitar(0);
+    check(processor.getGuitarCount() == GRMGuitarProcessor::MAX_GUITARS, "duplicateGuitar does nothing when every slot is taken");
+    while (processor.getGuitarCount() > 1)
+        processor.removeGuitar(processor.getGuitarCount() - 1);
+    check(!enabled(mixer.stripMenu(0), "Delete") && enabled(mixer.stripMenu(0), "Duplicate"), "the last guitar is never deleted");
+
+    std::printf("%d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

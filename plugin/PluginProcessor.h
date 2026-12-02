@@ -60,6 +60,7 @@ public:
 	void selectGuitar(int g);
 	void addGuitar();		  // a new guitar (the next free slot), selected
 	void removeGuitar(int g); // never the last one
+	void duplicateGuitar(int g); // a copy of guitar g (sound, patterns, mixer strip) right after it, selected
 	juce::String getGuitarName(int g) const;
 
 	// presets: the sound of guitar g, every parameter but its mixer strip (applied: one the preset does not name goes
@@ -150,6 +151,7 @@ private:
 	friend class SolverThread;
 	static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 	static BusesProperties buses();
+	void copySlot(int from, int to); // guitar `from` into slot `to`: its settings, patterns and preset name
 
 	std::array<std::unique_ptr<GuitarTrack>, MAX_GUITARS> tracks;
 	std::atomic<int> guitarCount{1}, selected{0}, guitarVersion{0};

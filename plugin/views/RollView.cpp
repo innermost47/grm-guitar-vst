@@ -11,6 +11,7 @@ RollView::RollView(GRMGuitarProcessor &p) : processor(p)
 	patternVersion = p.getPatternVersion();
 	pattern = historyKey();
 	patternCount = p.getPatternCount();
+	guitarCount = p.getGuitarCount();
 	setWantsKeyboardFocus(true);
 	addAndMakeVisible(scroll);
 	scroll.addListener(this);
@@ -582,6 +583,9 @@ void RollView::updateView()
 		histories[pattern] = {undoStack, redoStack};
 		if (processor.getPatternCount() != patternCount && pattern / 1000 == processor.getSelectedGuitar())
 			histories.clear(); // the patterns of this guitar moved: their numbers too
+		if (processor.getGuitarCount() != guitarCount)
+			histories.clear(); // a guitar added, removed or duplicated: the guitars after it moved, their numbers too
+		guitarCount = processor.getGuitarCount();
 		patternCount = processor.getPatternCount();
 		pattern = historyKey();
 		auto h = histories.find(pattern);

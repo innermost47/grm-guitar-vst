@@ -230,20 +230,38 @@ void GRMGuitarProcessor::removeGuitar(int g)
 		return;
 	// the guitars after it move down one slot: their settings and patterns with them
 	for (int k = g; k + 1 < count; ++k)
-	{
-		for_each_guitar_param([&](const std::string &id)
-							  {
-			auto *to = params.getParameter(GuitarTrack::paramId(k, id));
-			auto *from = params.getParameter(GuitarTrack::paramId(k + 1, id));
-			if (to && from)
-				to->setValueNotifyingHost(from->getValue()); });
-		tracks[(size_t)k]->setPatterns(tracks[(size_t)k + 1]->getPatterns(), tracks[(size_t)k + 1]->getEditingPattern());
-		setPresetName(k, getPresetName(k + 1));
-	}
+		copySlot(k + 1, k);
 	guitarCount.store(count - 1);
 	selected.store(juce::jmin(selected.load(), count - 2));
 	guitarVersion.fetch_add(1);
 	solver.notify();
+}
+
+void GRMGuitarProcessor::duplicateGuitar(int g)
+{
+	const int count = guitarCount.load();
+	if (count >= MAX_GUITARS || g < 0 || g >= count)
+		return;
+	// the guitars after it move up one slot, the copy goes right after it
+	for (int k = count; k > g + 1; --k)
+		copySlot(k - 1, k);
+	copySlot(g, g + 1);
+	guitarCount.store(count + 1);
+	selected.store(g + 1);
+	guitarVersion.fetch_add(1);
+	solver.notify();
+}
+
+void GRMGuitarProcessor::copySlot(int from, int to)
+{
+	for_each_guitar_param([&](const std::string &id)
+						  {
+		auto *target = params.getParameter(GuitarTrack::paramId(to, id));
+		auto *source = params.getParameter(GuitarTrack::paramId(from, id));
+		if (target && source)
+			target->setValueNotifyingHost(source->getValue()); });
+	tracks[(size_t)to]->setPatterns(tracks[(size_t)from]->getPatterns(), tracks[(size_t)from]->getEditingPattern());
+	setPresetName(to, getPresetName(from));
 }
 
 juce::String GRMGuitarProcessor::getGuitarName(int g) const { return "Guitar " + juce::String(g + 1); }

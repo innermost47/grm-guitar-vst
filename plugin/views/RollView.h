@@ -75,7 +75,7 @@ private:
 	double ppb = 72.0;	   // pixels per beat
 	double viewBeat = 0.0; // beat at the left edge
 	double lastPlayhead = -1.0;
-	int stateVersion = 0, patternVersion = 0, pattern = 0, patternCount = 1;
+	int stateVersion = 0, patternVersion = 0, pattern = 0, patternCount = 1, guitarCount = 1;
 	// each pattern keeps its own undo history
 	std::map<int, std::pair<std::vector<std::string>, std::vector<std::string>>> histories;
 	double playhead() const; // the playhead in the pattern shown, -1 if another one plays
