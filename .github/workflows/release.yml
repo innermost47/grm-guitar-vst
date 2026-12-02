@@ -71,9 +71,12 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update
-          apt-get install -y git cmake ninja-build g++ zip pkg-config libasound2-dev libx11-dev libxext-dev \
+          # GCC 12: GCC 11 crashes in the link-time optimisation of the standalone
+          apt-get install -y git cmake ninja-build g++-12 zip pkg-config libasound2-dev libx11-dev libxext-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype6-dev libfontconfig1-dev \
             libgl1-mesa-dev
+          echo "CC=gcc-12" >> "$GITHUB_ENV"
+          echo "CXX=g++-12" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - name: macOS tools
         if: matrix.platform == 'macos'
@@ -81,7 +84,12 @@ jobs:
       - name: Configure
         run: cmake -S . -B build ${{ matrix.configure }} -DGRMG_LTO=ON
       - name: Build
-        run: cmake --build build --config Release --parallel --target ${{ matrix.targets }}
+        # one format after the other: the sources compile in parallel, the link-time optimisations do not share the
+        # runner's memory
+        run: |
+          for target in ${{ matrix.targets }}; do
+            cmake --build build --config Release --parallel --target "$target"
+          done
       - name: Package
         run: bash tools/package_release.sh ${{ matrix.platform }} build/GRMGuitar_artefacts/Release dist
       - uses: actions/upload-artifact@v4
