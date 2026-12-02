@@ -77,12 +77,16 @@ if(GRMG_BUILD_PLUGIN)
     FetchContent_MakeAvailable(JUCE)
 
     set(PROJECT_VENDOR "InnerMost47")
+    set(GRMG_FORMATS VST3 Standalone)
+    if(APPLE)
+        list(APPEND GRMG_FORMATS AU)
+    endif()
     juce_add_plugin(GRMGuitar
         COMPANY_NAME ${PROJECT_VENDOR}
         BUNDLE_ID "com.innermost47.grm-guitar"
         PLUGIN_MANUFACTURER_CODE Grmc
         PLUGIN_CODE Grmg
-        FORMATS VST3 Standalone
+        FORMATS ${GRMG_FORMATS}
         PRODUCT_NAME "GRM Guitar"
         IS_SYNTH TRUE
         NEEDS_MIDI_INPUT TRUE

@@ -42,7 +42,7 @@ jobs:
     needs: version
     if: needs.version.outputs.exists == 'false'
     strategy:
-      fail-fast: true
+      fail-fast: false # every platform reports its own error; the release still needs them all
       matrix:
         include:
           - platform: windows
