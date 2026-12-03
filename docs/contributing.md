@@ -80,6 +80,10 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | `guitar_magnetic_pickup` | `test_pickup.cpp` | the pickups' window, coils, flux against distance |
 | `guitar_string_sets` | `test_strings.cpp` | string sets, tensions against the maker's chart, losses, materials |
 | `guitar_live_playing` | `test_live_playing.cpp` | the groove, the strums' timing, Imperfection |
+| `guitar_articulations` | `test_articulations.cpp` | hammer-ons, pull-offs, taps, slides, bends and their reach, vibratos |
+| `guitar_live_expression` | `test_live_expression.cpp` | keyswitches, live legato and trills, slides, the pitch and modulation wheels |
+| `guitar_harmonics` | `test_harmonics.cpp` | touched and pinched harmonics, in the roll and live |
+| `interface_roll_tools` | `test_roll_tools.cpp` | the roll's articulation palette |
 | `guitar_hand_contact` | `test_hand_contact.cpp` | a hand landing on and leaving a ringing string |
 | `guitar_feel_lanes` | `test_feel_lanes.cpp` | the Feel lanes, presets (keeping Timing and Palm), clone, variations, the meter |
 | `guitar_free_tuning` | `test_tuning.cpp` | custom tunings |

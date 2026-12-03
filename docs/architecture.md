@@ -47,8 +47,12 @@ measured without a host.
 - `core/meter.hpp`, `feel_curve.hpp`, `feel_generator.hpp`, `player_feel.hpp`: the groove: the bar's accents, the
   Feel lanes, what the player aims at on each stroke.
 - `core/performance.hpp`: **`Compiler`**, from the roll to a **`Performance`**: a list of events in beats (strikes
-  with their shape and force, palms landing and lifting, fingers, endings), computed by the player, sweep, palm and
-  finger networks.
+  with their shape and force, palms landing and lifting, fingers, endings, bends, vibratos, harmonics' touches),
+  computed by the player, sweep, palm and finger networks.
+- `core/fretting_hand.hpp`, `harmonics.hpp`, `articulation_tool.hpp`: the left hand's gestures (a finger landing,
+  leaving, sliding fret by fret), shared by the roll and live playing; where a harmonic is touched; what each tool of
+  the roll's palette writes on a note. `core/live_hand.hpp`: the keys held live, string by string, and the style the
+  keyswitches chose.
 - `core/engine.hpp`, `core/voice.hpp`, `core/magnetic_pickup.hpp`, `core/amp/*`: the real-time part.
 - `core/offline_renderer.hpp`: the engine without a host, for tools and tests.
 
@@ -86,7 +90,8 @@ model with its body and room impulse responses ready for the convolutions) and `
 - `Engine::render` (`core/engine.hpp`): reads the performance's events at the playhead and runs the strings. Each
   string is a `StringVoice` (`core/voice.hpp`): a bank of up to 80 modes, each a damped complex oscillator, whose
   frequencies and losses come from the model. A hand landing on a string (`damp`) or leaving it (`lift`) moves the
-  modes over a few milliseconds. The strings nobody plays answer through the bridge (sympathetic strings). The
+  modes over a few milliseconds. A bend or a vibrato retunes every mode with the string's tension (`bend`,
+  `vibrato`); a finger touching a node damps the modes that move there (`touch`): harmonics. The strings nobody plays answer through the bridge (sympathetic strings). The
   output is the force on the bridge in newtons, and the string's motion over the magnetic pickups
   (`MagneticPickup`: the window of the poles, the coils), through the cable and, if on, the amplifier rig.
 - `GuitarTrack::finish`: the sensor's signal (microphone: through the body's impulse response; piezo; magnetic:
@@ -107,7 +112,8 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
   and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
   `MasterStrip`) and the neck (`NeckView`); below, the roll (`RollView`) with its Feel lanes (`StepLane`).
 - `plugin/widgets/`: one widget per file (`IconButton`, `VuMeter`, `StepLane` with its `StepSelection`, `TimeGrid`
-  shared by the roll and its lanes, `Modal`...).
+  shared by the roll and its lanes, `ToolPalette` the roll's articulations, `Modal`...). The roll draws each note's
+  articulation with `plugin/views/ArticulationMarks`.
 - `plugin/style/CustomLookAndFeel.*`: how every control is drawn, from the design system of `constants/`.
 - Views refresh with a `juce::VBlankAttachment` (never a `Timer`): they read atomics or a snapshot of the model
   (`GuitarTrack::shownModel`).

@@ -1,56 +1,58 @@
-# GRM Guitar 0.4.3: a real speaker, and Punch
+# GRM Guitar 0.5.0: the left hand plays
 
-This release rebuilds the end of the amplifier: the speaker, its cabinet and the microphone in front of it are now
-solved from physics, and the power tubes feel the speaker they push into. A new Punch control gives each guitar the
-fullness it has on stage, without an extra plugin. And presets now remember everything, your tuning first.
+Until now only the right hand played: every note was a stroke of the pick. This release gives the fretting hand its
+voice: hammer-ons, pull-offs, taps, slides, bends, vibratos and harmonics, pinched ones included. Write them in the
+roll from a new palette, or play them live from your keyboard, with its wheels and keyswitches.
 
-## The cabinet
+## Articulations
 
-- **The speaker's cone breaks up.** A guitar speaker's paper cone does not move as one piece: above a few hundred
-  hertz it bends into many modes, which is what gives guitar speakers their peaks and dips and their bite around
-  2.5 to 3 kHz. The cabinet is now computed from that cone, its voice coil, its dust cap and the box around it,
-  instead of a few filters.
-- **The microphone's place matters.** The close microphone hears every point of the cone. Move it from the dust cap
-  towards the edge (Amp tab, "Mic: centre to edge") and the peaks and dips move with it, as they do in a studio: the
-  upper mids soften towards the edge.
-- **The microphone is right against the grille**, with the full low end a close microphone gets (the proximity
-  effect).
-- **The box resonates**: its standing waves, from its inner size, add their small bumps in the low mids.
-- Checked against published measurements of Celestion speakers and against a real close-miked 4x12: flat to about
-  5 kHz, then the steep fall that takes the fizz off a distorted amplifier.
+- **Hammer-ons, pull-offs and taps.** A hammered note is born from a finger slamming onto the string while the note
+  before still rings; a pull-off plucks the string as the finger leaves it; a tap hammers a silent string. None of
+  them is a stroke of the pick, and they sound like it: softer, rounder, joined to the note before.
+- **Slides** go fret by fret: each fret wire stops the string in turn, as on a real neck, with the squeak of the
+  finger on wound strings. A slide with no note before it comes from a few frets below.
+- **Bends** raise the whole string, every overtone with it, as its tension rises. How far a finger can push depends
+  on where it is: near the nut its strength is the limit, higher up the room left on the fingerboard. A bend you
+  write past that is held where the finger stops.
+- **Vibrato**: on steel strings the finger rocks the note above its pitch (it can only push the string aside); on
+  nylon it rolls along the string and the note goes around its pitch, as classical players do.
 
-## The power amplifier and the speaker
+## Harmonics
 
-- **The tubes push into the speaker's real impedance**, not into a resistor: its resonance and its voice coil come
-  through the amplifier, a little with negative feedback, a lot without it. High-gain sounds get fuller lows and a
-  bit more presence.
+- **Touched harmonics**: a finger lightly on the string as it is struck, over the 12th fret for the octave, the 7th,
+  the 5th... Natural on an open string, artificial on a fretted note.
+- **Pinched harmonics**: the thumb touches the string just after the pick, and the note screams. The harmonic is the
+  one whose node is nearest where the pick falls, as with a real pick, or one you choose.
 
-## Punch
+## The roll's palette
 
-- **New: Punch** (Room & output tab, off by default). A guitar sounds full on stage because it is loud there, and
-  the ear hears the lows better the louder a sound plays. Punch lends your guitar the balance the ear gives it on
-  stage, plus a gentle compressor that breathes with the song's tempo: the peaks stay where they were, the body
-  between them comes up. No need for a compressor and an equaliser on each output anymore.
+- **A new column of tools on the roll's left**: Pick, Legato, Slide, Bend, Vibrato, Harmonic, Pinched harmonic. A
+  tool changes the selected notes, or the notes you write next when nothing is selected. Click a lit tool again to
+  choose how much (bend up, bend and release, pre-bend and release, from half a tone to two tones; light, wide or very
+  wide vibrato; which harmonic) or to switch it off.
+- **The notes show it as a tablature does**: h, p or t over a slur, a slash for a slide, an arrow and its amount for
+  a bend, a wave for a vibrato, <5> and 5 PH for the harmonics.
 
-## Presets
+## Playing live
 
-- **Presets now keep everything.** Your Custom tuning (each open string's note), your string set, your scale length
-  and three of the player's settings (the bar's accents, Imperfection, palm against the accents) were not saved in a
-  preset. They are now. The same fix applies when you duplicate a guitar, and when deleting a guitar moves the next
-  ones up.
-- **New factory preset: "Djent, G# baritone"**: tuned to G#, on a 770 mm scale with 11-49 strings, two pickups, the
-  pedal as a boost in front of the high-gain amplifier.
+- **Hammer-ons by velocity.** Play a key softly over a held note and it is hammered on its string, not struck;
+  release it and the finger lifts back to the held note: trills come by themselves. A soft chord stays a chord.
+  Set the velocity in the Attack & palm tab ("Hammer-on at or under velocity", 0 turns it off).
+- **The pitch wheel bends** the notes you hold, upwards only as a finger does, as far as a finger could ("Pitch
+  wheel range", up to two tones). **The modulation wheel** gives them a vibrato.
+- **Keyswitches**, below any guitar, choose the style of the notes that follow: C-1 Sustain, C#-1 Palm mute, D-1
+  Dead notes, D#-1 Legato, E-1 Slide (the finger slides to each new key), F-1 Pinched harmonic, F#-1 Harmonic (the
+  key's pitch, played as the octave harmonic of the note an octave below).
 
 ## For existing projects
 
-Projects open as they were saved. Electric sounds through the amplifier change on purpose: the new cabinet and the
-speaker's load are the sound of this release. Punch is off, so nothing else moves. A preset you saved before this
-version did not hold your tuning: tune the guitar again and save the preset once more.
+Projects and songs open as they were saved, and sound the same: every note in them is still struck. A song saved by
+this version keeps its articulations; an older version opens it with plain notes.
 
 ## For developers
 
-- New tests: `test_punch`, and checks of the cone, the microphone, the cabinet's standing waves and the speaker's
-  load in `test_amp`. A test now compares the settings a preset carries with the parameters the plugin really
-  builds. `ctest` runs 18 suites.
-- `tools/djent_probe.cpp`, `tools/ltas_compare.py` and `tools/precab_compare.py` compare a render with a reference
-  recording, with or without the cabinets.
+- The left hand's gestures are shared by the roll and live playing (`core/fretting_hand.hpp`); the strings retune
+  continuously for bends and vibratos and take a finger's touch for harmonics (`core/voice.hpp`); the reach of a
+  bend is a GRM network (`bend_network`).
+- New tests: `test_articulations`, `test_live_expression`, `test_harmonics`, `test_roll_tools`. `ctest` runs 22
+  suites.

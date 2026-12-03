@@ -155,6 +155,15 @@ preset does not name goes to its default.
   it: a palm keeps the bass and takes the middle (its thud); when it leaves, the note opens up again. Palm-muted
   strokes in a row keep the palm down between them.
 - **The fingers on the frets** lift, land and slide on wound strings (finger noises).
+- **The left hand plays too.** A **hammer-on** slams a finger onto the string while the note before rings, a
+  **pull-off** plucks it as the finger leaves, a **tap** hammers a silent string; none of them is a stroke of the
+  pick. A **slide** goes fret by fret, each fret wire stopping the string in turn, with its squeak on wound strings.
+  A **bend** raises every mode of the string with its tension, as far as a finger can push it there (a network: the
+  finger's force near the nut, the room on the fingerboard higher up); a **vibrato** rocks the note above it on
+  steel strings, around it on nylon (the finger pulls along the string).
+- **Harmonics.** A finger lightly on a node lets only the harmonics that have a node there ring (the octave over the
+  12th fret, natural on an open string, artificial on a fretted note). A **pinched harmonic**: the thumb touches the
+  string just after the pick, on the node of the harmonic nearest where the pick falls, and the note screams.
 
 ## The guitar roll
 
@@ -165,6 +174,12 @@ One lane per string (string 1 on top, as in a tablature) and a lane of strums.
   right or from the left, **drag its top or bottom edge over other strings** to write the same note on them (a
   barre, a chord shape; then give each its own fret). Wheel, digits or +/- change the fret; X makes a **dead note**
   (the finger only rests on the string); P palm mute.
+- **Articulations**: the palette on the roll's left: **Pick**, **Legato** (hammer-on, pull-off, tap), **Slide**,
+  **Bend**, **Vibrato**, **Harmonic** and **Pinched harmonic**. A tool changes the selected notes or, when none is,
+  the notes written next; clicked again, it opens its amounts (a bend up, bent and released, or pre-bent, from half
+  a tone to two tones; a light, wide or very wide vibrato; which harmonic) and Off. The notes show them as a
+  tablature does: h, p or t over a slur, / or \ for a slide, an arrow and its amount for a bend, a wave for a
+  vibrato, <5> and 5 PH for the harmonics.
 - **Strums**: a chord shape swept down or up. **Chords**: every root with its sharp and flat names, 16 kinds
   (major, minor, 7, m7, maj7, 6, m6, sus2, sus4, add9, 9, power, dim, aug, m7b5, dim7). The shapes are not written by
   hand: the left-hand network chooses the easiest playable one for the guitar's tuning (the usual open shapes stay
@@ -201,7 +216,14 @@ note stays the full one).
 Each guitar has up to 24 patterns (New, Duplicate, Delete, Copy, Paste). **MIDI keys** chooses what the keyboard
 does:
 - **Play notes**: a key plays a note on the guitar (on the string that plays it lowest on the neck, or channel =
-  string).
+  string). Played with expression:
+  - a soft key over one held note is a **hammer-on** or a **pull-off** on its string ("Hammer-on at or under
+    velocity", Attack & palm tab); releasing it lifts the finger back to the held note, a trill;
+  - the **pitch wheel** bends the notes held, only upwards as a finger does, as far as it can reach ("Pitch wheel
+    range"); the **modulation wheel** gives them a vibrato;
+  - **keyswitches** below any guitar choose the style of what follows: C-1 Sustain, C#-1 Palm mute, D-1 Dead notes,
+    D#-1 Legato, E-1 Slide (fret by fret to the next key), F-1 Pinched harmonic, F#-1 Harmonic (the key's pitch, as
+    the octave harmonic of the note an octave below).
 - **Play patterns**: C1 plays pattern 1, C#1 pattern 2... The pattern plays its loop from the key, looped while the
   key is held, on every guitar that has it (a scene), or only on the guitar of the MIDI channel ("MIDI to guitars:
   Channel = guitar"). Write the arrangement with the host's piano roll; the notes of the pattern before end as they
@@ -237,7 +259,7 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first eighteen:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-two:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
@@ -260,6 +282,16 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first eighteen:
   sessions saved in Custom, the slack-string warning).
 - `test_live_playing`: 21 checks of the player (the bar's accents, the groove from bar to bar, successive timings
   leaning early and late, the measured strum spread, Imperfection, chords on the roll strummed as strums).
+- `test_articulations`: 33 checks of the left hand (hammer-on, pull-off and tap not struck, a slide fret by fret on
+  its beat, a bend a tone up as heard and held to the finger's reach, a vibrato's rate and none on an open string,
+  the roll's text and older songs).
+- `test_live_expression`: 22 checks of live playing (keyswitches, a soft key hammered on its string and its trill
+  back, a chord staying a chord, a live slide, the pitch wheel's range and reach, the modulation wheel, dead and
+  palm-muted keys).
+- `test_harmonics`: 14 checks of the harmonics (the touched octave without its fundamental, a pinched harmonic
+  standing over its note, the F-1 and F#-1 keyswitches, saved and read back).
+- `test_roll_tools`: 26 checks of the articulation palette (what each tool writes, a tool changing only its part,
+  the selection or the next notes, one undo per click, another guitar showing its own).
 - `test_hand_contact`: 4 checks of a hand on a ringing string (the palm landing and lifting, what it keeps and
   takes).
 - `test_feel_lanes`: 34 checks of the Feel lanes (the meter and its groupings, the curve through the steps, the
@@ -345,11 +377,14 @@ off, so that the tests link quickly. To rebuild only what you need: `--target GR
   play on a flat-top).
 - Signatures count quarter notes (1/4 to 12/4): no 6/8 or 7/8 yet.
 - Some chord names on the roll do not follow a transposed or retuned shape.
-- Live MIDI playing has no finger noises (they are computed for the roll).
+- Live MIDI playing has no finger noises (they are computed for the roll), and a live slide has no squeak.
+- The pitch wheel only bends up (a finger cannot lower a note): no whammy bar yet.
+- A slide goes from one note to the next on its string; a slide of a whole chord shape is still to come.
 
 ## Next
 
-Slides, hammer-ons, pull-offs and bends between notes (and a slide between chords); more lanes under the roll
+Guitar Pro and TuxGuitar tabs opened in the roll; a slide between chords; a Pick lane (down and up strokes, written);
+more lanes under the roll
 (automation) and Feel curves recorded from your own playing; signatures in eighth notes; a classical guitar body;
 the guitar drawn as it is at each moment; custom tunings shared between projects; a strum and arpeggio editor;
 a new look (light and dark); modulators; one network holding all the others (the whole hand, the whole guitar);
