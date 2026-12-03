@@ -163,6 +163,57 @@ namespace grmg
     constexpr int HAND_SPAN_FRETS = 4;
     constexpr double FINGER_LEAD_SHARE = 0.03, FINGER_LEAD_MIN = 0.004, FINGER_LEAD_MAX = 0.012, FINGER_LEAD_JITTER = 0.002;
     constexpr double SHIFT_TOUCH_DELAY = 0.002;
+
+    // ---- the fretting hand's articulations (a note born from the left hand, a slide, a bend, a vibrato)
+    // a legato or slide note takes over the note its string rings, if that one rings up to it (within this, s: a
+    // player does not damp a string so short a time before playing it again, the note is held to the next);
+    // otherwise a legato note is a tap (the finger hammers a still string) and a slide comes from below
+    constexpr double LEGATO_GAP_S = 0.06;
+    constexpr double LEGATO_TIMING_SD = 0.004; // the fretting hand's own timing error (s, Looseness 1)
+    // a hammer-on: the finger slams the string onto its fret from the action's height there (times the velocity
+    // over 0.8); a pull-off: the finger drags the string aside by this (m) before it slips off and plucks it
+    constexpr double HAMMER_SHARE = 1.0, PULL_OFF_DEPTH = 0.0015;
+    // a slide: the finger travels at this speed along the neck (m/s), the string stopped by each fret wire it
+    // passes, at least SLIDE_MIN_S, at most SLIDE_SHARE_MAX of the note it leaves; from below, SLIDE_IN_FRETS lower
+    constexpr double SLIDE_SPEED = 0.8, SLIDE_MIN_S = 0.03, SLIDE_SHARE_MAX = 0.5;
+    constexpr int SLIDE_IN_FRETS = 3;
+    // a bend (the string held at the nut and the saddle, Grimes, PLOS ONE 2014): what the fingers hold sideways (N:
+    // about 2 kg, three fingers and the wrist; a tone on a 10 at the 12th fret takes 11 N) and the room across the
+    // fingerboard (m, the high E pushed past the G: two and a half string spacings). On 10s: a tone and a half on the
+    // high E at the 12th fret; an acoustic's wound G hardly a tone. The roll's limits: two tones (the usual extreme),
+    // vibrato depth, bend points per note
+    constexpr double BEND_FINGER_FORCE = 20.0, BEND_ROOM = 0.025;
+    constexpr double BEND_MAX_SEMITONES = 4.0, VIBRATO_MAX_SEMITONES = 2.0;
+    constexpr size_t MAX_BEND_POINTS = 16;
+    // a vibrato: its rate (Hz; players 4.5 to 7, Fletcher & Rossing ch. 9 for the voice, the same order on the guitar),
+    // how long it takes to reach its depth, its rate's wander from note to note (share, Looseness 1)
+    constexpr double VIBRATO_HZ = 5.5, VIBRATO_ONSET_S = 0.15, VIBRATO_RATE_SD = 0.06;
+    // the voice follows a moving pitch every this many samples
+    constexpr int PITCH_STEP = 32;
+
+    // ---- harmonics: a finger lightly on the string as it is struck takes from each mode TOUCH_DAMP sin^2(n pi x) a
+    // second (x where it touches): the modes with a node there ring on. Touched (natural, artificial): a light finger
+    // on a node, for TOUCH_HOLD_S; pinched: the thumb touches the string PINCH_OFFSET (m) from the pick, firmly and
+    // briefly. The finger lands and leaves in TOUCH_LAND_S, TOUCH_LIFT_S; a pinch aims at harmonics up to PINCH_MAX_N
+    constexpr double TOUCH_DAMP = 600.0, TOUCH_HOLD_S = 0.06;
+    constexpr double PINCH_DAMP = 3000.0, PINCH_HOLD_S = 0.004, PINCH_OFFSET = 0.005;
+    constexpr double TOUCH_LAND_S = 0.001, TOUCH_LIFT_S = 0.005;
+    constexpr int PINCH_MAX_N = 8, HARMONIC_MAX_N = 12;
+
+    // ---- the live player (MIDI keys): LiveHand
+    // the keyswitches start at C-1 (MIDI 12, below any guitar): Sustain, Palm mute, Dead, Legato, Slide, Pinched
+    // harmonic, Harmonic
+    constexpr int KEYSWITCH_FIRST = 12;
+    // a key that comes this long after the one note held (s) continues a line; sooner, it is a chord
+    constexpr double LIVE_LEGATO_MIN_S = 0.03;
+    // the wheels: the pitch wheel's moves glide over this (s); the modulation wheel's vibrato at its top (semitones,
+    // a wide rock vibrato)
+    constexpr double LIVE_BEND_GLIDE_S = 0.01, LIVE_VIBRATO_SEMITONES = 1.0;
+    // the live slide: the finger's travel at SLIDE_SPEED, at most this (s)
+    constexpr double LIVE_SLIDE_MAX_S = 0.25;
+    // the defaults of a guitar's live settings: the pitch wheel's range (semitones) and the velocity a key over a held
+    // note is played at or under to be a hammer-on or a pull-off (0: never)
+    constexpr double LIVE_BEND_RANGE = 2.0, LIVE_LEGATO_VELOCITY = 0.3;
     constexpr double LONG_COUPLING = 0.3, LONG_TAU = 0.04, V_REF = 0.3, PAD_EDGE = 0.001, FRET_CROWN = 0.002, FRET_BUMP = 0.3;
     constexpr double SENSOR_SCALE[3] = {1.0, PICKUP_LEVEL, PIEZO_LEVEL};
 
@@ -538,7 +589,7 @@ namespace grmg
 
     inline constexpr const char *GUITAR_PARAMS[] = {
         "tuning", "string_set", "scale_mm", "string_age", "brightness", "core", "stiff", "attack", "pluck", "force", "pick", "palm_mm",
-        "palm_intensity", "live_palm", "body_size", "top_mm", "coupling", "braces_g", "body_q", "body_amount", "wood",
+        "palm_intensity", "live_palm", "bend_range", "legato_velocity", "body_size", "top_mm", "coupling", "braces_g", "body_q", "body_amount", "wood",
         "density_pct", "hollow",
         "sensor", "pickup_mm", "pickup_height_mm", "pickup_type", "cable_pf",
         "pickup_bridge_on", "pickup_middle_on", "pickup_neck_on", "pickup_bridge_split",

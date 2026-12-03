@@ -15,6 +15,13 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor &p)
 	juce::LookAndFeel::setDefaultLookAndFeel(&CustomLookAndFeel::getInstance());
 
 	addAndMakeVisible(neck);
+	addAndMakeVisible(tools);
+	tools.shown = [this]
+	{ return roll.shownArticulation(); };
+	tools.onSet = [this](ToolPalette::Tool t, bool on)
+	{ roll.setTool(t, on); };
+	tools.onChoose = [this](ToolPalette::Tool t, double amount, int shape)
+	{ roll.chooseAmount(t, amount, shape); };
 	mixerScroll.setViewedComponent(&mixer, false);
 	mixerScroll.setScrollBarsShown(false, true);
 	for (auto *c : std::initializer_list<juce::Component *>{&mixerScroll, &master, &transport, &networks, &tabs})
@@ -389,7 +396,7 @@ void GRMGuitarEditor::rebuildGuitars()
 			   panel.showOnlyWhen(processor.paramId("core"), processor.paramId("string_set"), steelCores);
 			   panel.setFooter(std::make_unique<TensionView>(processor), appTheme.dimensions.tensionViewHeight);
 		   });
-	addTab("Attack & palm", withTunables({"attack", "pluck", "force", "pick", "palm_mm", "palm_intensity", "live_palm"}, VOICE_TUNABLES));
+	addTab("Attack & palm", withTunables({"attack", "pluck", "force", "pick", "palm_mm", "palm_intensity", "live_palm", "bend_range", "legato_velocity"}, VOICE_TUNABLES));
 	addTab("Body", {"hollow", "wood", "density_pct", "body_size", "top_mm", "braces_g", "body_q", "coupling", "body_amount", "sympathy"});
 	addTab("Sensor",
 		   {"sensor", "pickup_mm", "pickup_height_mm", "pickup_type", "cable_pf",
@@ -632,5 +639,9 @@ void GRMGuitarEditor::resized()
 		   iconItem(redoButton, noMargin)});
 
 	help.setBounds(area.removeFromBottom(20).reduced(10, 0));
-	roll.setBounds(area.reduced(8, 2));
+	area = area.reduced(8, 2);
+	const auto palette = area.removeFromLeft(ui::TOOL_PALETTE_WIDTH);
+	roll.setBounds(area.withTrimmedLeft(2));
+	const auto rows = roll.stringRows();
+	tools.setBounds(palette.getX(), roll.getY() + rows.getStart(), palette.getWidth(), rows.getLength());
 }

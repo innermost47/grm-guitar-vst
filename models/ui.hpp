@@ -44,6 +44,13 @@ namespace ui
         stepsDice,
         loop,
         cornersOut,
+        pick,
+        legato,
+        slide,
+        bend,
+        vibrato,
+        harmonic,
+        pinchHarmonic,
         count
     };
 
@@ -54,6 +61,22 @@ namespace ui
     {
         IconId id;
         const char *file;
+    };
+
+    // A tool of the roll's articulation palette: its icon and what it does (its tooltip)
+    struct ToolSpec
+    {
+        IconId icon;
+        const char *tooltip;
+    };
+
+    // One entry of a tool's menu of amounts: its name, the amount (semitones, or a harmonic's rank) and, for a bend,
+    // its shape
+    struct AmountChoice
+    {
+        const char *label;
+        double amount;
+        int shape = 0;
     };
 
     // What Ctrl+C took in a lane of steps (StepLane): the values from its first selected step to its last, and which

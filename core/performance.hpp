@@ -14,7 +14,9 @@
 //   3) the left hand: when a string changes fret, the finger leaves the old fret (the string jumps back to
 //      open: a soft pluck, the note stops) and lands on the new one (a knock), and slides on a wound string
 //      make their noise (finger networks);
-//   4) a note that ends is damped; a string played again forgets the note it had.
+//   4) a note that ends is damped; a string played again forgets the note it had;
+//   5) the notes born from the fretting hand (no stroke): a finger hammers on, pulls off, or slides to the note the
+//      string rings (fret by fret, each fret wire stops it in turn); the finger bends the note or rocks it.
 // The result is a list of events in beats, read by the engine at the host's position.
 #pragma once
 
@@ -28,6 +30,8 @@
 #include <vector>
 
 #include "../constants/core.hpp"
+#include "fretting_hand.hpp"
+#include "harmonics.hpp"
 #include "model.hpp"
 #include "player_feel.hpp"
 #include "ringing.hpp"
@@ -47,6 +51,8 @@ namespace grmg
 		double length_beats = 16.0;
 		double origin = 0.0; // beat of the song where this performance starts (the loop's start flag)
 		double tempo = 90.0;
+
+		double tempo_spb() const { return 60.0 / tempo; } // seconds per beat
 
 		size_t first_at(double beat) const
 		{
@@ -121,15 +127,32 @@ namespace grmg
 			std::map<long, models::Moment> moments; // by start, to the 1/960 beat
 			auto key = [](double beat)
 			{ return std::lround(beat * 960.0); };
+			// the notes born from the fretting hand: no stroke of the right hand
+			std::vector<models::Played> fingered;
 			for (size_t q = 0; q < song.notes.size(); ++q)
 			{
 				const auto &n = song.notes[q];
 				if (n.start >= perf->length_beats || n.fret < 0 || n.fret >= NUM_FRETS)
 					continue;
+				int fret = n.dead ? 0 : n.fret;
+				if (n.attack != models::RollNote::picked && !n.dead)
+				{
+					// a legato note takes over the note its string rings (or taps a still string); so does a slide,
+					// which otherwise is struck a few frets lower and slides up (from the first fret: only struck)
+					if (n.attack == models::RollNote::legato || rings_into(song, rings, q, perf->length_beats, o.loop, spb))
+					{
+						const double t = n.start * spb + jitter(LEGATO_TIMING_SD);
+						fingered.push_back({t, n.string, n.fret, n.velocity / 0.8, 0.0, (rings.note_end[q] - n.start) * spb, nullptr,
+											models::Stroke{}, false, -1, false, false, (int)q, n.attack});
+						continue;
+					}
+					if (fret >= 2)
+						fret = std::max(1, fret - SLIDE_IN_FRETS);
+				}
 				auto &mo = moments[key(n.start)];
 				mo.beat = n.start;
-				mo.strikes.push_back({n.start, n.string, n.dead ? 0 : n.fret, n.velocity, n.length, n.palm, false, -1,
-									  rings.note_end[q] - n.start, n.end, n.dead});
+				mo.strikes.push_back({n.start, n.string, fret, n.velocity, n.length, n.palm, false, -1,
+									  rings.note_end[q] - n.start, n.end, n.dead, (int)q});
 			}
 			for (size_t k = 0; k < song.strums.size(); ++k)
 			{
@@ -261,7 +284,8 @@ namespace grmg
 						}
 						const auto *st = *it;
 						played.push_back({t, st->string, st->fret, stroke.force * c.share, stroke.p, st->ring * spb, palm_for(st->string, st->fret),
-										  stroke, palm_share(st->string) > 0, contacts.size() > 1 ? (int)(it - by_string.begin()) : -1, false, up});
+										  stroke, palm_share(st->string) > 0, contacts.size() > 1 ? (int)(it - by_string.begin()) : -1, false, up,
+										  st->note});
 						struck[(size_t)st->string] = true;
 						if (st->dead || c.muted)
 							deaden(t, st->string);
@@ -318,6 +342,7 @@ namespace grmg
 								touches.push_back({stroke.t - 0.03, i, std::min(PALM_LAND_DAMP, pp->sigma_at(0) * PALM_LAND_SPREAD), pp});
 				}
 			}
+			played.insert(played.end(), fingered.begin(), fingered.end());
 			std::stable_sort(played.begin(), played.end(), [](const models::Played &a, const models::Played &b)
 							 { return a.t < b.t; });
 
@@ -364,91 +389,145 @@ namespace grmg
 						mine.push_back(p);
 				if (mine.empty())
 					continue;
+				// the fret a note leaves the finger on (a slide from below ends on its note's)
+				auto final_fret = [&](const models::Played &p)
+				{ return p.note >= 0 && song.notes[(size_t)p.note].attack == models::RollNote::slide ? song.notes[(size_t)p.note].fret : p.fret; };
 				int held = 0;											// the fret the left hand holds on this string
-				double ringing_until = -1.0, last_t = -1e300;			// the note it rings, the last stroke (s; -1e300: none)
+				double ringing_until = -1.0, last_t = -1e300;			// the note it rings, the last note (s; -1e300: none)
 				double end_of_note = -1.0, end_extra = RELEASE_FRETTED; // when the note that rings ends, and how
+				const models::Stroke *hand = nullptr;					// the stroke that played the string last (the palm)
+				bool bent = false, rocking = false;						// the fretting finger bends or rocks the string
 				if (wrap)
 				{ // the hand as the end of the song left it
-					held = mine.back().fret;
+					held = final_fret(mine.back());
 					last_t = mine.back().t - song_s;
 					ringing_until = last_t + mine.back().length;
 				}
 				auto settle = [&](double t_next) { // the next thing on this string comes at t_next
 					// a note that ends just before its string plays again is held to it (legato): the player does not
 					// damp a string 60 ms before striking it
-					if (end_of_note >= 0 && end_of_note < t_next - 0.06)
+					if (end_of_note >= 0 && end_of_note < t_next - LEGATO_GAP_S)
 						add_damp(*perf, i, to_beat(end_of_note), false, end_extra);
 					end_of_note = -1.0;
 				};
+				// a finger landing or leaving always changes the vibrating length (the engine carries what rings onto it).
+				// Its own knock or release is the finger noises', or the note itself (a hammer-on, a pull-off). Under the
+				// palm at `palm_t`, the palm's modes.
+				auto palm_at = [&](double palm_t, int fret)
+				{ return hand && under_palm(palm_t) ? keep(*perf, palms.get(m, i, fret, hand->palm_x, hand->palm_N)) : nullptr; };
+				// the fretting hand's gestures (FrettingHand): a finger lands on `fret`, slamming the string onto it from
+				// `share` of the action's height there; the finger on `held` leaves for `fret`, letting the string go from
+				// `depth` aside
+				auto land_on = [&](double t, int fret, double share, double palm_t)
+				{ add_pluck(*perf, to_beat(t), FrettingHand::land(m, i, fret, share, palm_at(palm_t, fret))); };
+				auto leave_to = [&](double t, int fret, double depth, double palm_t)
+				{ add_pluck(*perf, to_beat(t), FrettingHand::leave(m, i, held, fret, depth, palm_at(palm_t, fret))); };
+				// the finger slides from `held` to `to` in `seconds` from t_from, the fret wires stopping the string in
+				// turn; a wound string squeaks under it
+				auto slide = [&](double t_from, double seconds, int to)
+				{
+					const int from = held;
+					FrettingHand::slide(sp.L, from, to, seconds, [&](double dt, int fret, bool up)
+										{
+						if (up)
+							land_on(t_from + dt, fret, 0.0, t_from + dt);
+						else
+							leave_to(t_from + dt, fret, 0.0, t_from + dt);
+						held = fret; });
+					if (sp.wound && s.finger_noises)
+						add_squeak(*perf, m, i, from, to, to_beat(t_from), std::max(0.04, seconds), (unsigned)perf->squeaks.size());
+				};
+				auto slide_time = [&](int from, int to, double room)
+				{ return FrettingHand::slide_time(sp.L, from, to, room); };
+				const double noise = s.finger_noises ? 1.0 : 0.0;
 				for (const auto &p : mine)
 				{
-					if (p.fret != held)
+					if (p.attack != models::RollNote::picked)
 					{
-						const double gap = last_t < -1e299 ? 0.25 : p.t - last_t;
-						const bool palm_now = under_palm(p.t);
-						auto palm_at = [&](int fret)
-						{ return palm_now ? keep(*perf, palms.get(m, i, fret, p.stroke.palm_x, p.stroke.palm_N)) : nullptr; };
-						// a finger landing or leaving always changes the vibrating length (the engine carries what
-						// rings onto it); the tap or the release it makes is heard only with the finger noises
-						const double noise = s.finger_noises ? 1.0 : 0.0;
-						auto land_on = [&](double t, int fret)
-						{
-							const models::Action &a = m.action[(size_t)fret];
-							add_pluck(*perf, to_beat(t), make_pluck(m, i, fret, noise * LAND_SHARE * a.h / Y_REF, TAU_LAND, 0.03, models::Kind::land, palm_at(fret)));
-						};
-						auto leave_to = [&](double t, int fret)
-						{
-							const models::Action &a = m.action[(size_t)held];
-							add_pluck(*perf, to_beat(t), make_pluck(m, i, fret, noise * a.h / Y_REF, TAU_LIFT, std::max(a.xf / sp.L, 0.02), models::Kind::lift, palm_at(fret)));
-						};
-						// a chord whose shape changes, or a jump along the neck: the whole hand moves
-						const bool hand_moves = p.chord_order >= 0 || (held > 0 && p.fret > 0 && std::abs(p.fret - held) > HAND_SPAN_FRETS);
-						if (!hand_moves)
-						{
-							// a line of single notes, the new fret under the hand: one finger moves at the last moment
-							// before the pick, and the string goes on ringing at its new length until the stroke. Up
-							// the neck a finger lands in front of the one holding; down the neck the finger behind was
-							// already resting there and the one in front leaves; from or to the open string a single
-							// finger moves.
-							const double lead = std::clamp(FINGER_LEAD_SHARE * gap, FINGER_LEAD_MIN, FINGER_LEAD_MAX) + std::abs(jitter(FINGER_LEAD_JITTER));
-							const double t_change = p.t - lead;
-							settle(t_change);
-							if (p.fret > held)
-								land_on(t_change, p.fret);
-							else
-								leave_to(t_change, p.fret);
-						}
+						// ---- a note born from the fretting hand: it takes over the note the string rings
+						const bool rings = last_t > -1e299 && ringing_until >= p.t - LEGATO_GAP_S;
+						if (rings)
+							end_of_note = -1.0; // the note it takes over is held to it
 						else
+							settle(p.t);
+						if (rings && p.attack == models::RollNote::slide && held > 0 && p.fret > 0 && p.fret != held)
 						{
-							// the hand lifts (a new chord shape, or a travel along the neck): it leaves the old fret,
-							// touches the string on its way (the old note stops: the strum is heard string by string
-							// on quiet strings) and lands on the new one, ahead of the stroke
-							const double lead = hand_lead(gap);
-							const double t_change = p.t - lead;
-							const double t_lift = t_change + std::max(0.0, 0.1 * lead + jitter(0.006));
-							const double t_land = t_change + std::max(0.3 * lead, 0.65 * lead + jitter(0.006));
-							settle(std::min(t_lift, t_land));
-							if (held > 0)
-							{
-								leave_to(t_lift, 0);
-								if (sp.wound && s.finger_noises)
-									add_squeak(*perf, m, i, held, p.fret, to_beat(t_lift), std::max(0.04, t_land - t_lift), (unsigned)perf->squeaks.size());
-							}
-							// the moving hand touches the ringing string, fretted or open (under the palm, the palm's modes)
-							if (ringing_until > t_lift)
-								add_damp(*perf, i, to_beat(t_lift + SHIFT_TOUCH_DELAY), true, s.hand_mute, palm_at(std::max(held, 0)));
-							if (p.fret > 0)
-								land_on(t_land, p.fret);
+							const int from = held;
+							const double seconds = slide_time(from, p.fret, p.t - last_t);
+							slide(p.t - seconds, seconds, p.fret);
 						}
+						else if (p.fret > held || (!rings && p.fret > 0))
+							land_on(p.t, p.fret, HAMMER_SHARE * p.factor, p.t); // a hammer-on (on a still string: a tap)
+						else if (p.fret < held || !rings)
+							leave_to(p.t, p.fret, PULL_OFF_DEPTH * p.factor, p.t); // a pull-off (open, still: a left-hand pluck)
+						// the same fret: the note only rings on
 						held = p.fret;
 					}
-					settle(p.t);
-					// the stroke itself: attack network at the stroke's force and pluck point
-					const double force = s.force * std::max(p.factor, 0.02);
-					const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, p.pluck, force, s.pick, s.pick_mm);
-					models::Pluck pl = make_pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], p.pluck, models::Kind::strike, p.palm);
-					pl.up = p.up;
-					add_pluck(*perf, to_beat(p.t), pl);
+					else
+					{
+						hand = &p.stroke;
+						if (p.fret != held)
+						{
+							const double gap = last_t < -1e299 ? 0.25 : p.t - last_t;
+							// a chord whose shape changes, or a jump along the neck: the whole hand moves
+							const bool hand_moves = p.chord_order >= 0 || (held > 0 && p.fret > 0 && std::abs(p.fret - held) > HAND_SPAN_FRETS);
+							if (!hand_moves)
+							{
+								// a line of single notes, the new fret under the hand: one finger moves at the last moment
+								// before the pick, and the string goes on ringing at its new length until the stroke. Up
+								// the neck a finger lands in front of the one holding; down the neck the finger behind was
+								// already resting there and the one in front leaves; from or to the open string a single
+								// finger moves.
+								const double lead = std::clamp(FINGER_LEAD_SHARE * gap, FINGER_LEAD_MIN, FINGER_LEAD_MAX) + std::abs(jitter(FINGER_LEAD_JITTER));
+								const double t_change = p.t - lead;
+								settle(t_change);
+								if (p.fret > held)
+									land_on(t_change, p.fret, noise * LAND_SHARE, p.t);
+								else
+									leave_to(t_change, p.fret, noise * m.action[(size_t)held].h, p.t);
+							}
+							else
+							{
+								// the hand lifts (a new chord shape, or a travel along the neck): it leaves the old fret,
+								// touches the string on its way (the old note stops: the strum is heard string by string
+								// on quiet strings) and lands on the new one, ahead of the stroke
+								const double lead = hand_lead(gap);
+								const double t_change = p.t - lead;
+								const double t_lift = t_change + std::max(0.0, 0.1 * lead + jitter(0.006));
+								const double t_land = t_change + std::max(0.3 * lead, 0.65 * lead + jitter(0.006));
+								settle(std::min(t_lift, t_land));
+								if (held > 0)
+								{
+									leave_to(t_lift, 0, noise * m.action[(size_t)held].h, p.t);
+									if (sp.wound && s.finger_noises)
+										add_squeak(*perf, m, i, held, p.fret, to_beat(t_lift), std::max(0.04, t_land - t_lift), (unsigned)perf->squeaks.size());
+								}
+								// the moving hand touches the ringing string, fretted or open (under the palm, the palm's modes)
+								if (ringing_until > t_lift)
+									add_damp(*perf, i, to_beat(t_lift + SHIFT_TOUCH_DELAY), true, s.hand_mute, palm_at(p.t, std::max(held, 0)));
+								if (p.fret > 0)
+									land_on(t_land, p.fret, noise * LAND_SHARE, p.t);
+							}
+							held = p.fret;
+						}
+						settle(p.t);
+						// the stroke itself: attack network at the stroke's force and pluck point (a pinched harmonic: the
+						// pick on its node, the thumb on it just after)
+						const auto touch = harmonic_touch(m, song, p);
+						const double force = s.force * std::max(p.factor, 0.02);
+						const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, touch.pluck, force, s.pick, s.pick_mm);
+						models::Pluck pl = FrettingHand::pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], touch.pluck, models::Kind::strike, p.palm);
+						pl.up = p.up;
+						add_pluck(*perf, to_beat(p.t), pl);
+						if (touch.sigma > 0.0)
+							add_touch(*perf, i, to_beat(p.t), touch);
+						bent = rocking = false; // struck again, the string starts from the fret
+						// a slide from below: struck lower, the finger slides up to the note at once
+						const int to = final_fret(p);
+						if (to != p.fret)
+							slide(p.t, slide_time(p.fret, to, p.length), to);
+					}
+					articulate(*perf, m, song, p, i, to_beat, jitter, bent, rocking);
 					ringing_until = p.t + p.length;
 					last_t = p.t;
 					std::tie(end_of_note, end_extra) = release(p, p.t + p.length);
@@ -683,26 +762,146 @@ namespace grmg
 			}
 		}
 
+		// the note q's string rings up to its start: the note or strum string before it there (in a loop, one cycle
+		// earlier too) is not dead and rings to within LEGATO_GAP_S of it. A legato or slide note takes it over.
+		static bool rings_into(const Song &song, const models::Ringing &rings, size_t q, double length, bool loop, double spb)
+		{
+			const auto &n = song.notes[q];
+			double latest = -1e300, until = -1e300;
+			bool dead = false;
+			auto consider = [&](double start, double end, bool is_dead)
+			{
+				for (int cycle = 0; cycle < (loop ? 2 : 1); ++cycle)
+				{
+					const double shift = cycle * length;
+					if (start - shift < n.start - 1e-9 && start - shift > latest)
+					{
+						latest = start - shift;
+						until = end - shift;
+						dead = is_dead;
+					}
+				}
+			};
+			for (size_t j = 0; j < song.notes.size(); ++j)
+			{
+				const auto &o = song.notes[j];
+				if (j != q && o.string == n.string && o.start < length && o.fret >= 0 && o.fret < NUM_FRETS)
+					consider(o.start, rings.note_end[j], o.dead);
+			}
+			for (size_t k = 0; k < song.strums.size(); ++k)
+			{
+				const auto &t = song.strums[k];
+				if (t.start < length && t.frets[(size_t)n.string] >= 0 && t.frets[(size_t)n.string] < NUM_FRETS)
+					consider(t.start, rings.strum_end[k][(size_t)n.string], false);
+			}
+			return latest > -1e299 && !dead && until >= n.start - LEGATO_GAP_S / spb;
+		}
+
+		// a harmonic on the struck note p: where the pick strikes, where a finger touches the string, how hard and how
+		// long (sigma 0: no harmonic, the pick where the player strikes)
+		struct Touch
+		{
+			double pluck = 0.22, at = 0.0, sigma = 0.0, seconds = 0.0;
+		};
+		static Touch harmonic_touch(const Model &m, const Song &song, const models::Played &p)
+		{
+			Touch t;
+			t.pluck = p.pluck;
+			if (p.note < 0)
+				return t;
+			const auto &n = song.notes[(size_t)p.note];
+			if (n.harmonic == models::RollNote::touched)
+			{
+				const int h = std::clamp(n.harmonic_n > 0 ? n.harmonic_n : 2, 2, HARMONIC_MAX_N);
+				t.at = 1.0 / h; // the node nearest the stopping fret (over the 12th fret for the octave)
+				t.sigma = TOUCH_DAMP;
+				t.seconds = TOUCH_HOLD_S;
+			}
+			else if (n.harmonic == models::RollNote::pinch)
+			{
+				const int h = n.harmonic_n > 0 ? std::clamp(n.harmonic_n, 2, HARMONIC_MAX_N) : Harmonics::nearest(p.pluck, PINCH_MAX_N);
+				const double leff = m.place[(size_t)p.string][(size_t)p.fret].Leff;
+				t.at = Harmonics::node(h, p.pluck);
+				t.pluck = Harmonics::pinch_pick(t.at, leff);
+				t.sigma = PINCH_DAMP;
+				t.seconds = PINCH_HOLD_S;
+			}
+			return t;
+		}
+
 	private:
+		static void add_touch(Performance &perf, int i, double beat, const Touch &t)
+		{
+			models::Event e;
+			e.type = models::EventType::touch;
+			e.beat = beat;
+			e.string = i;
+			e.at = t.at;
+			e.extra = t.sigma;
+			e.seconds = t.seconds;
+			perf.events.push_back(e);
+		}
+
+		// the fretting finger on the note p plays (string i): its bend, point by point (each glide the finger's, up to
+		// what it can reach there), and its vibrato. A note born from the hand starts from the fret: what the note
+		// before it bent or rocked settles (`bent`, `rocking`: what the finger does on the string now).
+		template <class ToBeat, class Jitter>
+		static void articulate(Performance &perf, const Model &m, const Song &song, const models::Played &p, int i, ToBeat to_beat,
+							   Jitter jitter, bool &bent, bool &rocking)
+		{
+			if (p.note < 0)
+				return;
+			const auto &n = song.notes[(size_t)p.note];
+			const int fret = n.fret;
+			const double reach = m.bend_reach[(size_t)i][(size_t)std::clamp(fret, 0, NUM_FRETS - 1)];
+			const double t = p.t, len = n.length * perf.tempo_spb();
+			auto pitch = [&](models::EventType type, double at, double cents, double seconds, double rate = 0.0)
+			{
+				models::Event e;
+				e.type = type;
+				e.beat = to_beat(at);
+				e.string = i;
+				e.cents = cents;
+				e.seconds = seconds;
+				e.rate = rate;
+				e.axial = m.nylon(i);
+				perf.events.push_back(e);
+			};
+			std::vector<models::BendPoint> points = n.bend;
+			std::stable_sort(points.begin(), points.end(), [](const auto &a, const auto &b)
+							 { return a.at < b.at; });
+			if (!points.empty() && reach > 0.0)
+			{
+				auto cents = [&](const models::BendPoint &q)
+				{ return 100.0 * std::min(q.semitones, reach); };
+				pitch(models::EventType::bend, t, cents(points.front()), 0.0); // bent before the note (or not)
+				for (size_t k = 1; k < points.size(); ++k)
+					pitch(models::EventType::bend, t + points[k - 1].at * len, cents(points[k]), (points[k].at - points[k - 1].at) * len);
+				bent = true;
+			}
+			else if (bent)
+			{
+				pitch(models::EventType::bend, t, 0.0, 0.0);
+				bent = false;
+			}
+			// a vibrato needs a finger on the string; pushed aside, no further than the bend can go
+			const double depth = fret > 0 ? std::min(n.vibrato, m.nylon(i) ? n.vibrato : reach) : 0.0;
+			if (depth > 0.0)
+			{
+				pitch(models::EventType::vibrato, t, 100.0 * depth, 0.0, VIBRATO_HZ * (1.0 + jitter(VIBRATO_RATE_SD)));
+				rocking = true;
+			}
+			else if (rocking)
+			{
+				pitch(models::EventType::vibrato, t, 0.0, 0.0);
+				rocking = false;
+			}
+		}
+
 		static const models::Palm *keep(Performance &perf, std::shared_ptr<const models::Palm> p)
 		{
 			perf.palms.push_back(p);
 			return p.get();
-		}
-
-		static models::Pluck make_pluck(const Model &m, int i, int fret, double gain, double tau, double pluck, models::Kind kind, const models::Palm *palm)
-		{
-			models::Pluck p;
-			p.string = i;
-			p.fret = fret;
-			p.place = m.place[(size_t)i][(size_t)fret];
-			p.gain = gain;
-			p.tau = tau;
-			p.pluck = pluck;
-			p.kind = kind;
-			p.palm = palm;
-			p.pick = m.s.pick;
-			return p;
 		}
 
 		static void add_pluck(Performance &perf, double beat, const models::Pluck &p)

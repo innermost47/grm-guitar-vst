@@ -443,6 +443,8 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 		playPattern(heldPattern, false);
 	}
 	engine.live_palm = param("live_palm") > 0.5f;
+	engine.bend_range = param("bend_range");
+	engine.legato_velocity = param("legato_velocity");
 	for (size_t k = 0; k < voiceParams.size(); ++k)
 		engine.voicing.*VOICE_TUNABLES[k].field = voiceParams[k]->load();
 	engine.midi_strings = state.getRawParameterValue("midi_strings")->load() > 0.5f ? grmg::Engine::MidiStrings::channel_per_string
@@ -516,6 +518,10 @@ void GuitarTrack::midi(const juce::MidiMessage &msg)
 	}
 	if (msg.isNoteOn())
 		engine.note_on(msg.getNoteNumber(), msg.getFloatVelocity(), channel);
+	else if (msg.isPitchWheel())
+		engine.pitch_wheel(channel, (msg.getPitchWheelValue() - 8192) / 8192.0);
+	else if (msg.isControllerOfType(1)) // the modulation wheel
+		engine.mod_wheel(channel, msg.getControllerValue() / 127.0);
 }
 
 void GuitarTrack::playPattern(int k, bool carry)

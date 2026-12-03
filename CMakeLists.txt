@@ -64,6 +64,15 @@ if(GRMG_BUILD_TESTS)
     add_executable(test_feel_lanes tests/test_feel_lanes.cpp)
     target_link_libraries(test_feel_lanes PRIVATE grm_core)
     add_test(NAME guitar_feel_lanes COMMAND test_feel_lanes)
+    add_executable(test_articulations tests/test_articulations.cpp)
+    target_link_libraries(test_articulations PRIVATE grm_core)
+    add_test(NAME guitar_articulations COMMAND test_articulations)
+    add_executable(test_harmonics tests/test_harmonics.cpp)
+    target_link_libraries(test_harmonics PRIVATE grm_core)
+    add_test(NAME guitar_harmonics COMMAND test_harmonics)
+    add_executable(test_live_expression tests/test_live_expression.cpp)
+    target_link_libraries(test_live_expression PRIVATE grm_core)
+    add_test(NAME guitar_live_expression COMMAND test_live_expression)
     add_executable(test_punch tests/test_punch.cpp)
     target_link_libraries(test_punch PRIVATE grm_core)
     add_test(NAME output_punch COMMAND test_punch)
@@ -122,6 +131,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/arrow-clockwise.svg
             assets/icons/arrow-counter-clockwise.svg
             assets/icons/arrows-clockwise.svg
+            assets/icons/bend.svg
             assets/icons/caret-down.svg
             assets/icons/caret-left.svg
             assets/icons/caret-right.svg
@@ -135,11 +145,16 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/file-plus.svg
             assets/icons/floppy-disk.svg
             assets/icons/ghost.svg
+            assets/icons/harmonic.svg
             assets/icons/headphones.svg
+            assets/icons/legato.svg
             assets/icons/minus.svg
             assets/icons/music-notes.svg
+            assets/icons/pick.svg
+            assets/icons/pinch-harmonic.svg
             assets/icons/play.svg
             assets/icons/plus.svg
+            assets/icons/slide.svg
             assets/icons/speaker-slash.svg
             assets/icons/stop.svg
             assets/icons/strum.svg
@@ -149,6 +164,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/loop.svg
             assets/icons/corners-out.svg
             assets/icons/trash.svg
+            assets/icons/vibrato.svg
     )
 
     target_sources(GRMGuitar PRIVATE
@@ -172,6 +188,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/widgets/StepLane.cpp
         plugin/widgets/StepSelection.cpp
         plugin/widgets/TimeGrid.cpp
+        plugin/widgets/ToolPalette.cpp
         plugin/views/MixerView.cpp
         plugin/views/MasterStrip.cpp
         plugin/views/TransportBar.cpp
@@ -179,6 +196,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/views/NetworksView.cpp
         plugin/views/ParamPanel.cpp
         plugin/views/RollView.cpp
+        plugin/views/ArticulationMarks.cpp
         )
 
     target_include_directories(GRMGuitar PUBLIC
@@ -263,6 +281,8 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME host_play_stop_play COMMAND test_host_resume)
         grmg_add_plugin_test(test_feel_editing)
         add_test(NAME interface_feel_editing COMMAND test_feel_editing)
+        grmg_add_plugin_test(test_roll_tools)
+        add_test(NAME interface_roll_tools COMMAND test_roll_tools)
         grmg_add_plugin_test(test_guitars)
         add_test(NAME guitar_tracks COMMAND test_guitars)
     endif()

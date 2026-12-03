@@ -43,7 +43,40 @@ namespace ui
         {IconId::stepsDice, "steps-dice.svg"},
         {IconId::loop, "loop.svg"},
         {IconId::cornersOut, "corners-out.svg"},
+        {IconId::pick, "pick.svg"},
+        {IconId::legato, "legato.svg"},
+        {IconId::slide, "slide.svg"},
+        {IconId::bend, "bend.svg"},
+        {IconId::vibrato, "vibrato.svg"},
+        {IconId::harmonic, "harmonic.svg"},
+        {IconId::pinchHarmonic, "pinch-harmonic.svg"},
     }};
+
+    // ---- the roll's articulation palette, in the order of ArticulationTool::Tool. A click on a tool that is off
+    // switches it on (on the selected notes, or when none is for the notes written next); on a tool that is on, its
+    // menu of amounts
+    inline constexpr std::array<ToolSpec, 7> ARTICULATION_TOOLS = {{
+        {IconId::pick, "Pick: the note is struck"},
+        {IconId::legato, "Legato: the note is born from the fretting hand (hammer-on, pull-off, or a tap on a silent string)"},
+        {IconId::slide, "Slide: the finger slides from the note before, fret by fret"},
+        {IconId::bend, "Bend: the finger pushes the string up (click again for how far and how)"},
+        {IconId::vibrato, "Vibrato: the finger rocks the note (click again for how wide)"},
+        {IconId::harmonic, "Harmonic: a finger lightly on a node as the note is struck (click again for which)"},
+        {IconId::pinchHarmonic, "Pinched harmonic: the thumb touches the string just after the pick, the note screams (click again for which)"},
+    }};
+    inline constexpr int TOOL_PALETTE_WIDTH = 32; // the palette's column, left of the roll
+    inline constexpr const char *BEND_SHAPES[] = {"Bend up", "Bend and release", "Pre-bend and release"};
+    inline constexpr AmountChoice BEND_AMOUNTS[] = {{"Half a tone", 1.0}, {"A tone", 2.0}, {"A tone and a half", 3.0}, {"Two tones", 4.0}};
+    inline constexpr AmountChoice VIBRATO_AMOUNTS[] = {{"Light", 0.25}, {"Wide", 0.5}, {"Very wide", 1.0}};
+    inline constexpr AmountChoice TOUCHED_HARMONICS[] = {{"The octave: 12 frets above the note", 2.0},
+                                                         {"An octave and a fifth: 7 frets above", 3.0},
+                                                         {"Two octaves: 5 frets above", 4.0},
+                                                         {"Two octaves and a third: 4 frets above", 5.0}};
+    inline constexpr AmountChoice PINCHED_HARMONICS[] = {{"Where the pick falls", 0.0},
+                                                         {"An octave and a fifth (3rd harmonic)", 3.0},
+                                                         {"Two octaves (4th harmonic)", 4.0},
+                                                         {"Two octaves and a third (5th harmonic)", 5.0},
+                                                         {"Two octaves and a fifth (6th harmonic)", 6.0}};
 
     // ---- the plugin on the net: its releases, the GRM it shows off
     inline constexpr const char *RELEASES_API = "https://api.github.com/repos/innermost47/grm-guitar-vst/releases/latest";
@@ -91,6 +124,18 @@ namespace ui
     inline const juce::Colour PAST_END_VEIL{juce::Colours::black.withAlpha(0.35f)}; // past the pattern's end
     inline const juce::Colour LASSO_FILL{WAVE.withAlpha(0.12f)};                    // a rectangle of selection
     inline const juce::Colour LASSO_EDGE{WAVE.withAlpha(0.8f)};
+    // the tablature's marks of a note's articulation (ArticulationMarks)
+    namespace marks
+    {
+        inline const juce::Colour BETWEEN{BRIGHT.withAlpha(0.85f)};             // a slur or a slash, between two notes
+        inline const juce::Colour ON_NOTE{juce::Colours::black.withAlpha(0.7f)}; // a bend or a vibrato, like the fret
+        constexpr float STROKE = 1.5f;
+        constexpr float JOIN_REACH = 14.0f; // how far a slur or a slash goes on each side of the note's start
+        constexpr float BEND_WIDTH = 16.0f; // the bend's arrow
+        constexpr float WAVE_PERIOD = 7.0f; // the vibrato's wave
+        constexpr float WAVE_HEIGHT = 2.0f;
+        constexpr float LABEL_SIZE = 10.0f; // h, p, t and the bend's amount
+    }
     // the master strip's name plate, and the ticks along a mixer fader
     inline const juce::Colour MASTER_PLATE{juce::Colour(theme::defaultPalette.terracotta)};
     constexpr int FADER_TICKS = 11;

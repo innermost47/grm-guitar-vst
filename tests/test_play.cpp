@@ -492,7 +492,8 @@ int main() {
         o.tempo = 120;
         auto p1 = c.compile(one, model, o), p2 = c.compile(two, model, o);
         auto level = [&](bool carry) {
-            Engine e;
+            auto owned = std::make_unique<Engine>(); // on the heap: an engine is too large for a stack
+            Engine &e = *owned;
             e.prepare(sr);
             e.set_model(alone.get());
             e.set_performance(p1.get());
@@ -533,7 +534,8 @@ int main() {
                 next.notes.push_back(note(5, strike, 3.0, RollNote::ring));
             o.tempo = 120;
             auto po = c.compile(old, model, o), pn = c.compile(next, model, o);
-            Engine e;
+            auto owned = std::make_unique<Engine>(); // on the heap: an engine is too large for a stack
+            Engine &e = *owned;
             e.prepare(sr);
             e.set_model(alone.get());
             e.set_performance(po.get());

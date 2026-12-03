@@ -17,6 +17,7 @@
 #include "MasterStrip.h"
 #include "NetworksView.h"
 #include "TransportBar.h"
+#include "ToolPalette.h"
 #include "SideTabs.h"
 #include "IconButton.h"
 #include "Modal.h"
@@ -36,6 +37,7 @@ private:
 	NeckView neck;
 	MixerView mixer;
 	RollView roll;
+	ToolPalette tools; // the roll's articulations, in a column on its left
 	TransportBar transport;
 	MasterStrip master;
 	NetworksView networks;

@@ -14,6 +14,7 @@
 #include "../PluginProcessor.h"
 #include "../../constants/ui.hpp"
 
+#include "../../core/articulation_tool.hpp"
 #include "../../core/chords.hpp"
 #include "../../core/playability.hpp"
 #include "../../core/ringing.hpp"
@@ -44,6 +45,13 @@ public:
 	double snap = 0.25;					   // beats
 	double newLength = 1.0;				   // beats, length of a new note or strum
 	int currentBar = 0;					   // where Fill writes
+	// the articulation palette: a tool changes the selected notes or, when none is, what the next notes get (back
+	// to plain on another guitar or pattern)
+	models::ArticulationBrush brush;
+	models::ArticulationBrush shownArticulation() const; // the first selected note's, or the brush when none is
+	void setTool(ArticulationTool::Tool tool, bool on);
+	void chooseAmount(ArticulationTool::Tool tool, double amount, int shape);
+	juce::Range<int> stringRows() const; // from the top of string 1 to the bottom of the strum lane
 	std::function<void()> onPlayToggle, onChanged;
 
 	void reload(); // the processor's song (after a state load)

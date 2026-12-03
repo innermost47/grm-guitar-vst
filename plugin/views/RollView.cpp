@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "RollView.h"
+#include "ArticulationMarks.h"
 
 using namespace grmg;
 using namespace ui;
@@ -56,6 +57,7 @@ void RollView::reload()
 	song = processor.getSong();
 	for (int i = 0; i < 6; ++i)
 		brushFret[i] = 0;
+	brush = {}; // another guitar or pattern: its next notes picked, plain
 	sel = {};
 	findProblems();
 	refreshFeel();
@@ -369,10 +371,14 @@ void RollView::paint(juce::Graphics &g)
 		}
 	}
 	const auto &rings = ringCache;
+	std::array<int, NUM_STRINGS> before; // the fret of the note before on each string (its articulation's mark)
+	before.fill(-1);
 	for (size_t k = 0; k < song.notes.size(); ++k)
 	{
 		const auto &n = song.notes[k];
 		const auto r = noteRect(n);
+		const int previousFret = before[(size_t)n.string];
+		before[(size_t)n.string] = n.fret;
 		if (r.getRight() < GUTTER || r.getX() > right)
 			continue;
 		const auto c = STRING_COLOURS[n.string];
@@ -413,8 +419,10 @@ void RollView::paint(juce::Graphics &g)
 		g.drawRoundedRectangle(r, 4.0f, selected ? 2.0f : 1.0f);
 		g.setColour(juce::Colours::black);
 		g.setFont(font(juce::jlimit(10.0f, 15.0f, r.getHeight() * 0.6f), true));
-		g.drawText((n.dead ? juce::String("x") : juce::String(n.fret)) + (n.palm ? " PM" : ""), r.reduced(4, 0).toNearestInt(),
+		g.drawText(ArticulationMarks::fretLabel(n) + (n.palm ? " PM" : ""), r.reduced(4, 0).toNearestInt(),
 				   juce::Justification::centredLeft, true);
+		ArticulationMarks::drawOver(g, n, r);
+		ArticulationMarks::drawJoin(g, n, previousFret, r);
 	}
 	// gutter: the strings
 	g.setColour(PANEL);
@@ -923,6 +931,45 @@ void RollView::changeSelected(const std::function<void(models::RollNote &)> &not
 	commit();
 }
 
+models::ArticulationBrush RollView::shownArticulation() const
+{
+	for (const auto &n : song.notes)
+		if (n.selected)
+			return ArticulationTool::of(n, brush);
+	return brush;
+}
+
+void RollView::setTool(ArticulationTool::Tool tool, bool on)
+{
+	if (!anySelected())
+		ArticulationTool::set(brush, tool, on);
+	changeSelected([&](models::RollNote &n)
+				   {
+					   auto b = ArticulationTool::of(n, brush);
+					   ArticulationTool::set(b, tool, on);
+					   ArticulationTool::apply(b, tool, n); },
+				   nullptr);
+	repaint();
+}
+
+void RollView::chooseAmount(ArticulationTool::Tool tool, double amount, int shape)
+{
+	if (!anySelected())
+		ArticulationTool::choose(brush, tool, amount, shape);
+	changeSelected([&](models::RollNote &n)
+				   {
+					   auto b = ArticulationTool::of(n, brush);
+					   ArticulationTool::choose(b, tool, amount, shape);
+					   ArticulationTool::apply(b, tool, n); },
+				   nullptr);
+	repaint();
+}
+
+juce::Range<int> RollView::stringRows() const
+{
+	return {(int)laneTop(0), (int)laneTop(6) + STRUM_LANE};
+}
+
 void RollView::deleteSelected()
 {
 	if (!anySelected())
@@ -1389,6 +1436,7 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 	else
 	{
 		models::RollNote n;
+		ArticulationTool::apply(brush, n); // the palette's articulation
 		n.string = stringOfRow(row);
 		n.fret = brushFret[n.string];
 		n.start = start;

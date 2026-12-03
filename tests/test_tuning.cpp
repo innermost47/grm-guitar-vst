@@ -63,7 +63,8 @@ static void engine()
     const double cents = timbre::PartialTracker::cents(tracker.median_frequency(0.6, 1.2), midi_hz(35));
     std::printf("  B1 on the low string: %.1f cents from tempered (a soft stroke)\n", cents);
     check(std::abs(cents) < 15.0, "the low string tuned to B1 sounds B1");
-    Engine engine;
+    auto owned = std::make_unique<Engine>(); // on the heap: an engine is too large for a stack
+    Engine &engine = *owned;
     engine.prepare(48000.0);
     engine.set_model(&renderer.model());
     engine.note_on(35, 0.8);

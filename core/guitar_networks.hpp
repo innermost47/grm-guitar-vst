@@ -92,6 +92,40 @@ namespace grmg
         return net.solve(m);
     }
 
+    // ---------------------------------------------------------------- the bend: a finger pushes the string aside
+    // The finger at xf from the nut (just behind its fret) pushes the string sideways by d. The string, held at the nut
+    // and at the saddle, runs in two straight lines through the finger: it is longer by dL = d^2 / 2 (1 / a + 1 / b)
+    // (a = xf, b = L - xf), which its core's stiffness turns into tension, T2 = T + EA dL / L; the finger holds the two
+    // lines' pull across, F = T2 d (1 / a + 1 / b). The pitch follows sqrt(T2 / T). `F` or `d` is measured: what the
+    // finger can push, or the room it has across the fingerboard.
+    inline grm::Network bend_network(double L, double xf, double T, double EA)
+    {
+        const double a = std::max(xf, 1e-3), b = std::max(L - xf, 1e-3), spread = 1.0 / a + 1.0 / b;
+        grm::Network net;
+        net.add_node("d", 0.005);
+        net.add_node("dL", 1e-4);
+        net.add_node("k", 1.05); // T2 / T
+        net.add_node("F", 10.0);
+        net.add_log("stretch", {{"dL", 1}, {"d", -2}}, std::log10(0.5 * spread), 1e-9);
+        net.add_sum("strain", {{"k", 1.0}, {"dL", -EA / (L * T)}}, 1.0, 1e-9);
+        net.add_log("push", {{"F", 1}, {"k", -1}, {"d", -1}}, std::log10(T * spread), 1e-9);
+        return net;
+    }
+
+    // how far (semitones) a finger can bend a string of tension T and core stiffness EA (N) at `fret` on a scale L:
+    // as far as the fingers' force allows, unless they run out of fingerboard first. An open string cannot be bent.
+    inline double bend_reach(double L, int fret, double T, double EA)
+    {
+        if (fret <= 0 || T <= 0.0 || EA <= 0.0)
+            return 0.0;
+        const double xf = L * (1.0 - std::pow(2.0, -fret / 12.0));
+        auto net = bend_network(L, xf, T, EA);
+        auto r = net.solve({{"F", {BEND_FINGER_FORCE, 1e-6}}}, 60, 1e-3, 1e-14, false);
+        if (r["d"] > BEND_ROOM)
+            r = bend_network(L, xf, T, EA).solve({{"d", {BEND_ROOM, 1e-6}}}, 60, 1e-3, 1e-14, false);
+        return 6.0 * std::log2(r["k"]);
+    }
+
     // ---------------------------------------------------------------- the attack: pick or finger meets the string
     inline grm::Result pluck_network(double mu, double L, double T, int fret, double p, double force, bool pick,
                                      double pick_mm)

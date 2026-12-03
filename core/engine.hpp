@@ -24,6 +24,7 @@
 
 #include "amp/amp_rig.hpp"
 #include "feedback.hpp"
+#include "live_hand.hpp"
 #include "performance.hpp"
 #include "voice.hpp"
 #include "../constants/core.hpp"
@@ -77,6 +78,8 @@ namespace grmg
 		MidiStrings midi_strings = MidiStrings::automatic;
 		bool live_palm = false;
 		double live_velocity_curve = 1.0;
+		double bend_range = LIVE_BEND_RANGE;			 // the pitch wheel's top (semitones)
+		double legato_velocity = LIVE_LEGATO_VELOCITY; // a key over a held note at or under it: hammer-on, pull-off
 		models::Voicing voicing; // the strings' two planes (set live from the sliders)
 
 		std::array<std::atomic<int>, NUM_STRINGS> shown_fret{};
@@ -179,49 +182,108 @@ namespace grmg
 		{
 			if (!model_)
 				return;
-			int best = -1, best_score = 1 << 20;
-			if (midi_strings == MidiStrings::channel_per_string && channel >= 1 && channel <= 6)
+			if (hand_.keyswitch(midi))
 			{
-				best = 6 - channel;
+				follow_palm(); // the palm lands (or leaves) with the keyswitch, before the notes that follow it
+				return;
 			}
-			else
+			const Model &m = *model_;
+			// a line: the finger takes over the string the one held note rings (within the hand's span; a slide goes
+			// anywhere up the neck)
+			int string = -1;
+			bool legato = false;
+			if (hand_.wants_legato(velocity, legato_velocity))
 			{
-				for (int i = NUM_STRINGS - 1; i >= 0; --i)
+				const int line = midi_strings == MidiStrings::channel_per_string ? (channel >= 1 && channel <= 6 ? 6 - channel : -1)
+																				 : hand_.line_string(channel, clock_, sr_);
+				const LiveHand::Key *held = line >= 0 ? hand_.top(line) : nullptr;
+				if (held && voices_[(size_t)line].active && (double)(clock_ - held->pressed) >= LIVE_LEGATO_MIN_S * sr_)
 				{
-					const int f = midi - model_->open_midi(i);
-					if (f < 0 || f >= NUM_FRETS)
-						continue;
-					const bool busy = voices_[(size_t)i].active && voices_[(size_t)i].note >= 0;
-					const int score = f + (busy ? 100 : 0);
-					if (score < best_score)
+					const int to = midi - m.open_midi(line), from = voices_[(size_t)line].what.fret;
+					const bool slide = hand_.style == LiveHand::Style::slide && from > 0 && to > 0;
+					if (to >= 0 && to < NUM_FRETS && (slide || LiveHand::within_reach(from, to)))
 					{
-						best_score = score;
-						best = i;
+						string = line;
+						legato = true;
 					}
 				}
 			}
-			if (best < 0)
+			// a harmonic of the octave: the note an octave below, touched over its 12th fret
+			const bool octave = !legato && hand_.style == LiveHand::Style::harmonic;
+			const int stopped = octave ? midi - 12 : midi;
+			if (string < 0)
+				string = choose_string(stopped, channel);
+			if (string < 0)
 				return;
-			const int fret = midi - model_->open_midi(best);
+			const int fret = stopped - m.open_midi(string);
 			if (fret < 0 || fret >= NUM_FRETS)
 				return;
-			pluck_string(best, fret, velocity);
-			auto &voice = voices_[(size_t)best];
+			auto &voice = voices_[(size_t)string];
+			if (legato)
+				finger_to(string, voice.what.fret, fret, velocity, hand_.style == LiveHand::Style::slide);
+			else
+			{
+				hand_.clear_string(string); // struck again, the string forgets the keys it had
+				strike_harmonic(string, fret, velocity);
+				if (hand_.style == LiveHand::Style::dead)
+					schedule(DEAD_TOUCH, string, nullptr);
+			}
 			voice.note = midi;
 			voice.note_channel = channel;
+			hand_.press(string, {midi, channel, fret, velocity, clock_, legato});
+			follow_wheels(voice, !legato);
 		}
 		bool holds_midi_note(int channel, int pitch) const
 		{
-			return std::any_of(voices_.begin(), voices_.end(), [=](const auto &voice)
-							   { return voice.holds_midi_note(channel, pitch); });
+			return hand_.string_of(pitch, channel) >= 0 || std::any_of(voices_.begin(), voices_.end(), [=](const auto &voice)
+																			{ return voice.holds_midi_note(channel, pitch); });
 		}
 		void note_off(int midi, int channel = 0)
 		{
+			// the keys of the fretting hand: a finger lifts back to the note it took over (a trill); every key of the
+			// channel (midi < 0) only leaves
+			if (midi < 0)
+				hand_.release_channel(channel);
+			for (int string; midi >= 0 && (string = hand_.string_of(midi, channel)) >= 0;)
+			{
+				bool sounding = false;
+				LiveHand::Key released;
+				const LiveHand::Key *back = hand_.release(string, midi, channel, sounding, released);
+				auto &voice = voices_[(size_t)string];
+				if (back && voice.active)
+				{
+					finger_to(string, voice.what.fret, back->fret, released.velocity, hand_.style == LiveHand::Style::slide);
+					voice.note = back->midi;
+					voice.note_channel = back->channel;
+				}
+			}
 			for (auto &voice : voices_)
 				if (voice.holds_midi_note(channel, midi))
 					voice.damp();
 		}
 		void note_off_channel(int channel) { note_off(-1, channel); }
+
+		// the pitch wheel on `channel` (-1 .. 1): its upper half bends the notes held there, up to `bend_range`
+		// semitones (a finger only raises a note: the lower half leaves them), as far as the finger reaches
+		void pitch_wheel(int channel, double value)
+		{
+			wheel_bend_[(size_t)std::clamp(channel, 0, 16)] = std::max(value, 0.0) * bend_range;
+			for (auto &voice : voices_)
+				if (voice.active && voice.note >= 0 && (channel == 0 || voice.note_channel == channel))
+					follow_wheels(voice, false);
+		}
+		// the modulation wheel on `channel` (0 .. 1): the finger rocks the notes held there, up to
+		// LIVE_VIBRATO_SEMITONES
+		void mod_wheel(int channel, double value)
+		{
+			wheel_vibrato_[(size_t)std::clamp(channel, 0, 16)] = std::clamp(value, 0.0, 1.0) * LIVE_VIBRATO_SEMITONES;
+			for (auto &voice : voices_)
+				if (voice.active && voice.note >= 0 && (channel == 0 || voice.note_channel == channel))
+					follow_wheels(voice, false);
+		}
+		LiveHand::Style live_style() const { return hand_.style; }
+		// the pitch the fretting hand gives string i now (cents over its fret: a bend, a vibrato)
+		double string_cents(int i) const { return voices_[(size_t)i].active ? voices_[(size_t)i].cents() : 0.0; }
 
 		void all_off()
 		{
@@ -234,6 +296,8 @@ namespace grmg
 				v.active = false;
 			for (auto &s : sym_)
 				s.on = false;
+			hand_.clear();
+			step_count_ = 0;
 
 			feedback_proc_.reset();
 			amp_proc_.reset();
@@ -253,52 +317,206 @@ namespace grmg
 				s.on = false;
 			sym_set_ = false;
 		}
-		void pluck_string(int i, int fret, double velocity)
+		// string i struck at `fret`, the pick at `at` (a share of the vibrating length; < 0: where the player strikes)
+		void pluck_string(int i, int fret, double velocity, double at = -1.0)
 		{
 			if (!model_)
 				return;
 			const Model &m = *model_;
-			models::Pluck p;
-			p.string = i;
-			p.fret = fret;
-			p.place = m.place[(size_t)i][(size_t)fret];
-			p.gain = m.y0[(size_t)i][(size_t)fret] / Y_REF * std::pow(std::max(velocity, 0.0) / 0.8, live_velocity_curve);
-			p.tau = m.tau[(size_t)i][(size_t)fret];
-			p.pluck = m.s.pluck;
-			p.kind = models::Kind::strike;
-			p.pick = m.s.pick;
-			p.palm = (live_palm && m.palm_ready) ? m.palm[(size_t)i][(size_t)fret].get() : nullptr;
+			const double gain = m.y0[(size_t)i][(size_t)fret] / Y_REF * std::pow(std::max(velocity, 0.0) / 0.8, live_velocity_curve);
+			models::Pluck p = FrettingHand::pluck(m, i, fret, gain, m.tau[(size_t)i][(size_t)fret], at < 0.0 ? m.s.pluck : at,
+												  models::Kind::strike, live_palm_at(i, fret));
+			++string_gen_[(size_t)i]; // what the fretting hand was still to do on it is forgotten
 			start(p);
 		}
 
 		void render(float *out, int samples, const models::Transport &tr, float *pickup = nullptr)
 		{
-			if (live_palm != live_palm_was_)
-			{
-				live_palm_was_ = live_palm;
-				if (live_palm && model_ && model_->palm_ready)
-					for (auto &v : voices_)
-						if (v.active)
-							v.damp(LIVE_PALM_DAMP);
-				set_palm(live_palm || song_palm_);
-			}
+			follow_palm();
 			int pos = 0;
 			while (pos < samples)
 			{
-				const int n = std::min(samples - pos, BLOCK);
+				int n = std::min(samples - pos, BLOCK);
+				// a gesture of the fretting hand lands on its sample
+				for (int k = 0; k < step_count_; ++k)
+					n = (int)std::min<long>(n, std::max<long>(1, steps_[(size_t)k].at - clock_));
 				render_part(out + pos, n, tr, pos, pickup ? pickup + pos : nullptr);
 				pos += n;
+				clock_ += n;
+				run_steps();
 			}
 			if (was_playing_ && !tr.playing)
 			{
 				all_off();
 				song_palm_ = false;
-				set_palm(live_palm);
+				set_palm(palm_live());
 				feedback_proc_.reset();
 				amp_proc_.reset();
 				fb_force_.fill(0.0);
 			}
 			was_playing_ = tr.playing;
+		}
+
+	private:
+		LiveHand hand_;
+		long clock_ = 0; // samples rendered: the live gestures' clock
+		std::array<double, 17> wheel_bend_{}, wheel_vibrato_{}; // each channel's wheels (semitones)
+		// a gesture of the fretting hand to come (a slide's next fret, a dead note's damp): at `at`, while the string
+		// was not struck since (`gen`)
+		struct Step
+		{
+			long at = 0;
+			int string = 0;
+			unsigned gen = 0;
+			bool damp = false;
+			models::Pluck pluck;
+		};
+		std::array<Step, 64> steps_{};
+		int step_count_ = 0;
+		std::array<unsigned, NUM_STRINGS> string_gen_{};
+
+		bool palm_live() const { return live_palm || hand_.style == LiveHand::Style::palm; }
+
+		// the live palm goes down (on what rings) or leaves
+		void follow_palm()
+		{
+			if (palm_live() == live_palm_was_)
+				return;
+			live_palm_was_ = palm_live();
+			if (live_palm_was_ && model_ && model_->palm_ready)
+				for (auto &v : voices_)
+					if (v.active)
+						v.damp(LIVE_PALM_DAMP);
+			set_palm(live_palm_was_ || song_palm_);
+		}
+		const models::Palm *live_palm_at(int i, int fret) const
+		{
+			return (palm_live() && model_->palm_ready) ? model_->palm[(size_t)i][(size_t)fret].get() : nullptr;
+		}
+
+		// the string a struck key takes: the lowest fret that plays it, on a string not holding a key if one can
+		// (Channel = string: its channel's string)
+		int choose_string(int midi, int channel) const
+		{
+			if (midi_strings == MidiStrings::channel_per_string && channel >= 1 && channel <= 6)
+				return 6 - channel;
+			int best = -1, best_score = 1 << 20;
+			for (int i = NUM_STRINGS - 1; i >= 0; --i)
+			{
+				const int f = midi - model_->open_midi(i);
+				if (f < 0 || f >= NUM_FRETS)
+					continue;
+				const bool busy = voices_[(size_t)i].active && voices_[(size_t)i].note >= 0;
+				const int score = f + (busy ? 100 : 0);
+				if (score < best_score)
+				{
+					best_score = score;
+					best = i;
+				}
+			}
+			return best;
+		}
+
+		// string i struck in the live style: a pinched harmonic (the pick on the node of the harmonic nearest the
+		// player's pluck point, the thumb on it just after) or a touched octave (a finger over the 12th fret)
+		void strike_harmonic(int i, int fret, double velocity)
+		{
+			const Model &m = *model_;
+			if (hand_.style == LiveHand::Style::pinch)
+			{
+				const double node = Harmonics::node(Harmonics::nearest(m.s.pluck, PINCH_MAX_N), m.s.pluck);
+				pluck_string(i, fret, velocity, Harmonics::pinch_pick(node, m.place[(size_t)i][(size_t)fret].Leff));
+				voices_[(size_t)i].touch(node, PINCH_DAMP, PINCH_HOLD_S);
+			}
+			else
+			{
+				pluck_string(i, fret, velocity);
+				if (hand_.style == LiveHand::Style::harmonic)
+					voices_[(size_t)i].touch(0.5, TOUCH_DAMP, TOUCH_HOLD_S);
+			}
+		}
+
+		// the finger takes string i from `from` to `to` without the pick: up, it hammers on; down, it pulls off; with
+		// `slide`, it slides there fret by fret (the gestures come on their samples)
+		void finger_to(int i, int from, int to, double velocity, bool slide)
+		{
+			const Model &m = *model_;
+			const double share = std::max(velocity, 0.0) / 0.8;
+			if (slide && from > 0 && to > 0 && from != to)
+			{
+				const double L = m.string(i).L;
+				const double seconds = std::min(FrettingHand::slide_time(L, from, to, 1e9), LIVE_SLIDE_MAX_S);
+				int at = from;
+				FrettingHand::slide(L, from, to, seconds, [&](double dt, int fret, bool up)
+									{
+					const models::Pluck p = up ? FrettingHand::land(m, i, fret, 0.0, live_palm_at(i, fret))
+											   : FrettingHand::leave(m, i, at, fret, 0.0, live_palm_at(i, fret));
+					at = fret;
+					schedule(dt, i, &p); });
+				return;
+			}
+			if (to > from)
+				start(FrettingHand::land(m, i, to, HAMMER_SHARE * share, live_palm_at(i, to)));
+			else if (to < from)
+				start(FrettingHand::leave(m, i, from, to, PULL_OFF_DEPTH * share, live_palm_at(i, to)));
+		}
+
+		// a gesture on string i in `seconds` (a pluck, or the fretting hand's damp when null)
+		void schedule(double seconds, int i, const models::Pluck *p)
+		{
+			if (step_count_ >= (int)steps_.size())
+				return;
+			Step &s = steps_[(size_t)step_count_++];
+			s.at = clock_ + std::max<long>(0, (long)std::lround(seconds * sr_));
+			s.string = i;
+			s.gen = string_gen_[(size_t)i];
+			s.damp = p == nullptr;
+			if (p)
+				s.pluck = *p;
+			if (s.at <= clock_)
+				run_steps();
+		}
+
+		// the gestures due: played on a string not struck since, keeping the key the string holds
+		void run_steps()
+		{
+			int keep = 0;
+			for (int k = 0; k < step_count_; ++k)
+			{
+				const Step s = steps_[(size_t)k];
+				if (s.at > clock_)
+				{
+					steps_[(size_t)keep++] = s;
+					continue;
+				}
+				if (s.gen != string_gen_[(size_t)s.string])
+					continue;
+				auto &voice = voices_[(size_t)s.string];
+				const int note = voice.note, channel = voice.note_channel;
+				if (s.damp)
+					voice.damp(RELEASE_DEAD);
+				else
+				{
+					start(s.pluck);
+					voice.note = note;
+					voice.note_channel = channel;
+				}
+			}
+			step_count_ = keep;
+		}
+
+		// a held note follows its channel's wheels: the bend (as far as the finger reaches at its fret), the vibrato
+		// (none on an open string). `at_once`: a note just struck starts there
+		void follow_wheels(StringVoice &voice, bool at_once)
+		{
+			const int ch = std::clamp(voice.note_channel, 0, 16), i = voice.what.string, fret = voice.what.fret;
+			const double reach = model_->bend_reach[(size_t)i][(size_t)fret];
+			const double bend = std::min(wheel_bend_[(size_t)ch], reach);
+			if (bend > 0.0 || std::abs(voice.cents()) > 0.0)
+				voice.bend(100.0 * bend, at_once ? 0.0 : LIVE_BEND_GLIDE_S);
+			const bool axial = model_->nylon(i);
+			const double depth = fret > 0 ? std::min(wheel_vibrato_[(size_t)ch], axial ? wheel_vibrato_[(size_t)ch] : reach) : 0.0;
+			voice.vibrato(100.0 * depth, VIBRATO_HZ, axial);
 		}
 
 	private:
@@ -412,7 +630,7 @@ namespace grmg
 		{
 			const Model &m = *model_;
 			models::Pluck p = p0;
-			if (live_palm && !p.palm && p.kind == models::Kind::strike && m.palm_ready)
+			if (palm_live() && !p.palm && p.kind == models::Kind::strike && m.palm_ready)
 				p.palm = m.palm[(size_t)p.string][(size_t)p.fret].get();
 			auto &v = voices_[(size_t)p.string];
 			auto &previous = fading_[(size_t)p.string];
@@ -458,12 +676,21 @@ namespace grmg
 						break;
 					}
 				break;
+			case models::EventType::bend:
+				voices_[(size_t)e.string].bend(e.cents, e.seconds);
+				break;
+			case models::EventType::vibrato:
+				voices_[(size_t)e.string].vibrato(e.cents, e.rate, e.axial);
+				break;
+			case models::EventType::touch:
+				voices_[(size_t)e.string].touch(e.at, e.extra, e.seconds);
+				break;
 			case models::EventType::palm_on:
 			case models::EventType::palm_off:
 				song_palm_ = e.type == models::EventType::palm_on;
-				set_palm(song_palm_ || live_palm);
+				set_palm(song_palm_ || palm_live());
 				// the palm leaves the strings: what still rings under it opens up again
-				if (!song_palm_ && !live_palm)
+				if (!song_palm_ && !palm_live())
 					for (auto &v : voices_)
 						if (v.active && v.touched())
 							v.lift(PALM_LIFT_S);
