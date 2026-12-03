@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "../constants/core.hpp"
+#include "fretting_hand.hpp"
 #include "model.hpp"
 #include "player_feel.hpp"
 #include "ringing.hpp"
@@ -413,48 +414,30 @@ namespace grmg
 				// palm at `palm_t`, the palm's modes.
 				auto palm_at = [&](double palm_t, int fret)
 				{ return hand && under_palm(palm_t) ? keep(*perf, palms.get(m, i, fret, hand->palm_x, hand->palm_N)) : nullptr; };
-				// a finger lands on `fret`: it slams the string onto it from the action's height there, times `share`
+				// the fretting hand's gestures (FrettingHand): a finger lands on `fret`, slamming the string onto it from
+				// `share` of the action's height there; the finger on `held` leaves for `fret`, letting the string go from
+				// `depth` aside
 				auto land_on = [&](double t, int fret, double share, double palm_t)
-				{
-					const models::Action &a = m.action[(size_t)fret];
-					add_pluck(*perf, to_beat(t), make_pluck(m, i, fret, share * a.h / Y_REF, TAU_LAND, 0.03, models::Kind::land, palm_at(palm_t, fret)));
-				};
-				// the finger on `held` leaves for `fret`: it lets the string go from `depth` aside, where it held it on the
-				// string's new length
+				{ add_pluck(*perf, to_beat(t), FrettingHand::land(m, i, fret, share, palm_at(palm_t, fret))); };
 				auto leave_to = [&](double t, int fret, double depth, double palm_t)
-				{
-					const double x_to = fret_x(sp.L, fret);
-					const double at = std::max((fret_x(sp.L, held) - x_to) / (sp.L - x_to), 0.02);
-					add_pluck(*perf, to_beat(t), make_pluck(m, i, fret, depth / Y_REF, TAU_LIFT, at, models::Kind::lift, palm_at(palm_t, fret)));
-				};
-				// the finger slides from `held` to `to` in `seconds` from t_from: each fret wire it passes stops the string
-				// in turn (going up, the next fret once the finger is over the wire behind it; going down, once it is
-				// behind the wire), a wound string squeaks under it
+				{ add_pluck(*perf, to_beat(t), FrettingHand::leave(m, i, held, fret, depth, palm_at(palm_t, fret))); };
+				// the finger slides from `held` to `to` in `seconds` from t_from, the fret wires stopping the string in
+				// turn; a wound string squeaks under it
 				auto slide = [&](double t_from, double seconds, int to)
 				{
-					const int from = held, dir = to > held ? 1 : -1;
-					const double r0 = fret_x(sp.L, from) - FINGER_BEHIND, r1 = fret_x(sp.L, to) - FINGER_BEHIND;
-					for (int f = held + dir;; f += dir)
-					{
-						const double wire = fret_x(sp.L, dir > 0 ? f - 1 : f);
-						const double t = t_from + seconds * std::clamp((wire - r0) / (r1 - r0), 0.0, 1.0);
-						if (dir > 0)
-							land_on(t, f, 0.0, t);
+					const int from = held;
+					FrettingHand::slide(sp.L, from, to, seconds, [&](double dt, int fret, bool up)
+										{
+						if (up)
+							land_on(t_from + dt, fret, 0.0, t_from + dt);
 						else
-							leave_to(t, f, 0.0, t);
-						held = f;
-						if (f == to)
-							break;
-					}
+							leave_to(t_from + dt, fret, 0.0, t_from + dt);
+						held = fret; });
 					if (sp.wound && s.finger_noises)
 						add_squeak(*perf, m, i, from, to, to_beat(t_from), std::max(0.04, seconds), (unsigned)perf->squeaks.size());
 				};
-				// how long a slide over `frets` takes, given the time it has
 				auto slide_time = [&](int from, int to, double room)
-				{
-					const double travel = std::abs(fret_x(sp.L, to) - fret_x(sp.L, from)) / SLIDE_SPEED;
-					return std::min(std::max(travel, SLIDE_MIN_S), SLIDE_SHARE_MAX * std::max(room, 0.0));
-				};
+				{ return FrettingHand::slide_time(sp.L, from, to, room); };
 				const double noise = s.finger_noises ? 1.0 : 0.0;
 				for (const auto &p : mine)
 				{
@@ -530,7 +513,7 @@ namespace grmg
 						// the stroke itself: attack network at the stroke's force and pluck point
 						const double force = s.force * std::max(p.factor, 0.02);
 						const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, p.pluck, force, s.pick, s.pick_mm);
-						models::Pluck pl = make_pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], p.pluck, models::Kind::strike, p.palm);
+						models::Pluck pl = FrettingHand::pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], p.pluck, models::Kind::strike, p.palm);
 						pl.up = p.up;
 						add_pluck(*perf, to_beat(p.t), pl);
 						bent = rocking = false; // struck again, the string starts from the fret
@@ -809,9 +792,6 @@ namespace grmg
 			return latest > -1e299 && !dead && until >= n.start - LEGATO_GAP_S / spb;
 		}
 
-		// where fret `fret` stands from the nut, on a scale L
-		static double fret_x(double L, int fret) { return L * (1.0 - std::pow(2.0, -fret / 12.0)); }
-
 	private:
 		// the fretting finger on the note p plays (string i): its bend, point by point (each glide the finger's, up to
 		// what it can reach there), and its vibrato. A note born from the hand starts from the fret: what the note
@@ -873,21 +853,6 @@ namespace grmg
 		{
 			perf.palms.push_back(p);
 			return p.get();
-		}
-
-		static models::Pluck make_pluck(const Model &m, int i, int fret, double gain, double tau, double pluck, models::Kind kind, const models::Palm *palm)
-		{
-			models::Pluck p;
-			p.string = i;
-			p.fret = fret;
-			p.place = m.place[(size_t)i][(size_t)fret];
-			p.gain = gain;
-			p.tau = tau;
-			p.pluck = pluck;
-			p.kind = kind;
-			p.palm = palm;
-			p.pick = m.s.pick;
-			return p;
 		}
 
 		static void add_pluck(Performance &perf, double beat, const models::Pluck &p)

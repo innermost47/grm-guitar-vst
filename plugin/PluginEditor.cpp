@@ -389,7 +389,7 @@ void GRMGuitarEditor::rebuildGuitars()
 			   panel.showOnlyWhen(processor.paramId("core"), processor.paramId("string_set"), steelCores);
 			   panel.setFooter(std::make_unique<TensionView>(processor), appTheme.dimensions.tensionViewHeight);
 		   });
-	addTab("Attack & palm", withTunables({"attack", "pluck", "force", "pick", "palm_mm", "palm_intensity", "live_palm"}, VOICE_TUNABLES));
+	addTab("Attack & palm", withTunables({"attack", "pluck", "force", "pick", "palm_mm", "palm_intensity", "live_palm", "bend_range", "legato_velocity"}, VOICE_TUNABLES));
 	addTab("Body", {"hollow", "wood", "density_pct", "body_size", "top_mm", "braces_g", "body_q", "coupling", "body_amount", "sympathy"});
 	addTab("Sensor",
 		   {"sensor", "pickup_mm", "pickup_height_mm", "pickup_type", "cable_pf",

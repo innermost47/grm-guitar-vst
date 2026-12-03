@@ -101,6 +101,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 		real("palm_mm", "Palm from bridge (mm)", 5.0f, 80.0f, 30.0f);
 		real("palm_intensity", "Palm pressure (0: lifted)", 0.0f, 4.0f, 1.0f, 0.3f);
 		flag("live_palm", "Palm mute (live)", false);
+		// live expression: the pitch wheel bends the notes held (up only, as far as the finger reaches); a key played
+		// softly over one held note is a hammer-on or a pull-off
+		real("bend_range", "Pitch wheel range (semitones)", 0.0f, (float)grmg::BEND_MAX_SEMITONES, (float)grmg::LIVE_BEND_RANGE, 0.0f, 0.5f);
+		real("legato_velocity", "Hammer-on at or under velocity (0: off)", 0.0f, 1.0f, (float)grmg::LIVE_LEGATO_VELOCITY);
 		// body
 		real("body_size", "Body size", 0.8f, 1.25f, 1.0f);
 		real("top_mm", "Top (mm)", 2.0f, 4.0f, 2.8f);
@@ -673,6 +677,11 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 			for (int g = 0; g < count; ++g)
 				if (tracks[(size_t)g]->holdsMidiNote(channel, pitch))
 					dispatch(g);
+		}
+		else if (msg.isPitchWheel() || msg.isControllerOfType(1))
+		{
+			// the wheels go where the keys go: the guitar of their channel, or the selected one
+			dispatch(byChannel && channel >= 1 && channel <= count ? channel - 1 : sel);
 		}
 		else if (msg.isNoteOn())
 		{

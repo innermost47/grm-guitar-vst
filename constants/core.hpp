@@ -190,6 +190,20 @@ namespace grmg
     constexpr double VIBRATO_HZ = 5.5, VIBRATO_ONSET_S = 0.15, VIBRATO_RATE_SD = 0.06;
     // the voice follows a moving pitch every this many samples
     constexpr int PITCH_STEP = 32;
+
+    // ---- the live player (MIDI keys): LiveHand
+    // the keyswitches start at C-1 (MIDI 12, below any guitar): Sustain, Palm mute, Dead, Legato, Slide
+    constexpr int KEYSWITCH_FIRST = 12;
+    // a key that comes this long after the one note held (s) continues a line; sooner, it is a chord
+    constexpr double LIVE_LEGATO_MIN_S = 0.03;
+    // the wheels: the pitch wheel's moves glide over this (s); the modulation wheel's vibrato at its top (semitones,
+    // a wide rock vibrato)
+    constexpr double LIVE_BEND_GLIDE_S = 0.01, LIVE_VIBRATO_SEMITONES = 1.0;
+    // the live slide: the finger's travel at SLIDE_SPEED, at most this (s)
+    constexpr double LIVE_SLIDE_MAX_S = 0.25;
+    // the defaults of a guitar's live settings: the pitch wheel's range (semitones) and the velocity a key over a held
+    // note is played at or under to be a hammer-on or a pull-off (0: never)
+    constexpr double LIVE_BEND_RANGE = 2.0, LIVE_LEGATO_VELOCITY = 0.3;
     constexpr double LONG_COUPLING = 0.3, LONG_TAU = 0.04, V_REF = 0.3, PAD_EDGE = 0.001, FRET_CROWN = 0.002, FRET_BUMP = 0.3;
     constexpr double SENSOR_SCALE[3] = {1.0, PICKUP_LEVEL, PIEZO_LEVEL};
 
@@ -565,7 +579,7 @@ namespace grmg
 
     inline constexpr const char *GUITAR_PARAMS[] = {
         "tuning", "string_set", "scale_mm", "string_age", "brightness", "core", "stiff", "attack", "pluck", "force", "pick", "palm_mm",
-        "palm_intensity", "live_palm", "body_size", "top_mm", "coupling", "braces_g", "body_q", "body_amount", "wood",
+        "palm_intensity", "live_palm", "bend_range", "legato_velocity", "body_size", "top_mm", "coupling", "braces_g", "body_q", "body_amount", "wood",
         "density_pct", "hollow",
         "sensor", "pickup_mm", "pickup_height_mm", "pickup_type", "cable_pf",
         "pickup_bridge_on", "pickup_middle_on", "pickup_neck_on", "pickup_bridge_split",
