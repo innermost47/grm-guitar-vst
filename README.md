@@ -229,6 +229,20 @@ does:
   Channel = guitar"). Write the arrangement with the host's piano roll; the notes of the pattern before end as they
   were written.
 
+## Tablatures
+
+**Open a Guitar Pro tab** (`.gp3`, `.gp4`, `.gp5`; TuxGuitar saves `.gp5` too) with the button at the top of the
+sidebar. A dialog tells what it gives and what it leaves out before anything changes.
+- Each six-string guitar track becomes a guitar (up to 8) with its tuning: one of the list when it has one, Custom
+  otherwise; a capo is played as it sounds. The guitars already there keep their sound; bass and drums are left out.
+- The song is played through (its repeats unfolded, each pass taking its ending) and cut into patterns where a
+  section, a signature, a tempo, a repeat or an ending starts; a section played or written again is one pattern.
+  Bars of odd eighths are joined in pairs (two bars of 7/8 are one bar of 7 quarters).
+- Hammer-ons and pull-offs, slides, bends, vibratos, natural, artificial, tapped and pinched harmonics, palm muting,
+  dead and ghost notes, accents, let ring, staccato, ties and strums' directions come with the notes.
+- Each guitar keeps its **arrangement**, the order its patterns play in through the song: saved with the session, it
+  follows the patterns when one is added or deleted. The arrangement view to come will show and edit it.
+
 ## Several guitars
 
 Up to 8 guitars in one plugin, each with its own settings, patterns, player and mixer strip. Right-click a guitar's
@@ -259,7 +273,7 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-two:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-five:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
@@ -299,8 +313,17 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-two:
   the dice, palm against the accents, notes copied with the Feel under them, saved and loaded).
 - `test_feel_editing`: 18 checks of editing the lanes with a simulated mouse and keyboard (lasso, Ctrl+click,
   moving a selection, undo and redo, copy and paste with gaps, the steps pasted past the pattern's end shown).
-- `test_guitars`: 10 checks of duplicating and deleting a guitar (settings, patterns and mixer strip copied, the
-  guitars after it moved up, the selection).
+- `test_guitars`: 14 checks of duplicating and deleting a guitar (settings, patterns, arrangement and mixer strip
+  copied, the guitars after it moved up, the selection) and of a guitar's arrangement (following its patterns, saved
+  with the session).
+- `test_tabs`: 41 checks of tablatures as guitars and back (sections, repeats unfolded with their endings, the same
+  section played again as one pattern, odd eighths joined, ties, capo, natural harmonics, frets past the neck, a
+  note across a bar line tied with its bend shared out, each guitar's arrangement written in its order).
+- `test_gp_read`: 375 checks of Guitar Pro 3, 4 and 5 files (PyGuitarPro's test files, LGPL-3.0, in
+  `tests/fixtures/tabs`): each read to its last byte, its effects, harmonics, slides, ties, voices, strokes,
+  signatures, sections, repeats and durations found.
+- `test_tab_open`: 12 checks of a tablature opened in the plugin (what the dialog says, the guitars, their tunings
+  from the list or Custom, patterns and arrangement, the sound of the guitars already there kept).
 - `test_host_resume`: 4 checks of a host that plays patterns from the keys, stops, lets a setting change, then
   plays again (the engine never keeps a pattern the solver has freed).
 - `test_modal`: 21 checks of the dialogs and the update check (versions compared as numbers, GitHub's answer, the
@@ -375,7 +398,10 @@ off, so that the tests link quickly. To rebuild only what you need: `--target GR
   solid body has no such measurement to check against yet (Zollner suggests a low E may ring longer).
 - The body goes from a flat-top acoustic to a solid body: there is no classical guitar body yet (nylon strings
   play on a flat-top).
-- Signatures count quarter notes (1/4 to 12/4): no 6/8 or 7/8 yet.
+- Signatures count quarter notes (1/4 to 12/4): no 6/8 or 7/8 yet (a tab's odd eighths are joined in pairs).
+- Tablatures: only Guitar Pro 3 to 5 files are read; grace notes, trills, tremolo picking and the whammy bar are
+  left out or simplified (the dialog says so), notes past the 19th fret play an octave lower; a guitar's
+  arrangement is kept but not played yet (each pattern plays from its key).
 - Some chord names on the roll do not follow a transposed or retuned shape.
 - Live MIDI playing has no finger noises (they are computed for the roll), and a live slide has no squeak.
 - The pitch wheel only bends up (a finger cannot lower a note): no whammy bar yet.
@@ -383,7 +409,7 @@ off, so that the tests link quickly. To rebuild only what you need: `--target GR
 
 ## Next
 
-Guitar Pro and TuxGuitar tabs opened in the roll; a slide between chords; a Pick lane (down and up strokes, written);
+Saving to Guitar Pro 5, opening Guitar Pro 6 to 8 and TuxGuitar files, and an arrangement view; a slide between chords; a Pick lane (down and up strokes, written);
 more lanes under the roll
 (automation) and Feel curves recorded from your own playing; signatures in eighth notes; a classical guitar body;
 the guitar drawn as it is at each moment; custom tunings shared between projects; a strum and arpeggio editor;
@@ -417,8 +443,11 @@ a new look (light and dark); modulators; one network holding all the others (the
   long-range correlated timing, and what listeners prefer.
 - J. Wolfe, UNSW, "How does a guitar work?": the lowest air and top resonances.
 - ISO 226:2003, "Normal equal-loudness-level contours": Punch's balance.
+- [PyGuitarPro](https://github.com/Perlence/PyGuitarPro) (LGPL-3.0): how the Guitar Pro 3, 4 and 5 files are laid
+  out, and its test files.
 
 ## Credits
 
 - Icons: [Phosphor Icons](https://phosphoricons.com) (fill style), MIT license. The strum and arpeggio icons are
-  drawn for GRM Guitar on the same grid.
+  drawn for GRM Guitar on the same grid, as are the articulations' and the tablature's.
+- Typeface of the plugin's name: Michroma (SIL Open Font License).

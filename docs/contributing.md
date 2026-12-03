@@ -66,6 +66,14 @@ Projects saved before the setting existed open with its default: choose a defaul
 If the network ports one of `grm_guitar.py` (grm-core), add it to `tools/make_golden.py` and check it in
 `test_core` or `test_physics` against `tests/golden.hpp`: the C++ must give the Python's numbers.
 
+## Adding a tablature format
+
+1. Write its reader in `core/tab/` (no JUCE): bytes in, a `models::TabScore` out, what it cannot keep counted in the
+   `TabReport`; a file it cannot read throws `std::runtime_error` with the reason.
+2. Add its extension to the table of `core/tab/tab_file.hpp`: the file picker and the dialog follow.
+3. Test it on real files whose content is known, each read to its last byte (`test_gp_read.cpp` shows how); only
+   files whose license allows it go into `tests/fixtures/tabs`, with their origin in its README.
+
 ## Tests
 
 Every change comes with a test that fails without it. For a bug: reproduce it first (a small probe), find its
@@ -92,7 +100,10 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | `interface_dialogs` | `test_modal.cpp` | dialogs and the update check |
 | `interface_presets` | `test_presets.cpp` | factory and Custom presets, the save dialog without a key typed, the session |
 | `interface_feel_editing` | `test_feel_editing.cpp` | editing the Feel lanes with a simulated mouse (`tests/support/mouse.hpp`): lasso, moving a selection, undo, copy and paste |
-| `guitar_tracks` | `test_guitars.cpp` | duplicating and deleting a guitar from its mixer strip |
+| `guitar_tracks` | `test_guitars.cpp` | duplicating and deleting a guitar from its mixer strip, a guitar's arrangement |
+| `tab_import_export` | `test_tabs.cpp` | tablatures as guitars, patterns and arrangements, and back |
+| `gp_read` | `test_gp_read.cpp` | Guitar Pro 3 to 5 files (`tests/fixtures/tabs`, PyGuitarPro's, LGPL-3.0) |
+| `tab_open` | `test_tab_open.cpp` | a tab opened in the plugin: its dialog, guitars, tunings, patterns |
 | `output_punch` | `test_punch.cpp` | Punch: the ISO 226 contours, the stage's balance, the compressor and its tempo |
 | `timbre_probe_runs` | `timbre_probe.cpp` | every rendered sound is finite and audible |
 
