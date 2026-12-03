@@ -22,6 +22,7 @@
 #include "IconButton.h"
 #include "Modal.h"
 #include "PresetBar.h"
+#include "TablatureFile.h"
 #include "UpdateChecker.h"
 
 class GRMGuitarEditor : public juce::AudioProcessorEditor
@@ -31,6 +32,9 @@ public:
 	~GRMGuitarEditor() override;
 	void paint(juce::Graphics &) override;
 	void resized() override;
+
+	// a tablature file: read, then what opening it does asked in a dialog
+	void openTablatureFile(const juce::File &file);
 
 private:
 	GRMGuitarProcessor &processor;
@@ -57,6 +61,7 @@ private:
 
 	IconButton takeButton{Icon::arrowsClockwise, "New take: the player network plays the roll again, with new imprecisions"};
 	IconButton exportButton{Icon::exportFile, "Export WAV: render the whole roll with the body and the room to a WAV file"};
+	IconButton openTabButton{Icon::tablature, "Open a tablature (Guitar Pro): its guitars, their tunings and patterns take this session's place"};
 	std::unique_ptr<juce::FileChooser> chooser;
 	juce::Label status;
 

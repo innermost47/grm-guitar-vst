@@ -50,6 +50,7 @@ namespace ui
         {IconId::vibrato, "vibrato.svg"},
         {IconId::harmonic, "harmonic.svg"},
         {IconId::pinchHarmonic, "pinch-harmonic.svg"},
+        {IconId::tablature, "tablature.svg"},
     }};
 
     // ---- the roll's articulation palette, in the order of ArticulationTool::Tool. A click on a tool that is off
@@ -178,6 +179,12 @@ namespace ui
     inline juce::Font font(float size, bool bold = false)
     {
         return juce::Font(juce::FontOptions(size, bold ? juce::Font::bold : juce::Font::plain));
+    }
+
+    // the plugin's name, in its own typeface (Michroma)
+    inline juce::Font brandFont(float size)
+    {
+        return juce::Font(juce::FontOptions(theme::FontFamily::shared().michroma).withHeight(size));
     }
 
     // the names of a table of the engine (tunings, woods, rooms...), as the choices of a parameter

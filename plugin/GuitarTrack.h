@@ -17,6 +17,7 @@
 
 #include <JuceHeader.h>
 
+#include "../core/arrangement.hpp"
 #include "../core/engine.hpp"
 #include "../core/listener_path.hpp"
 #include "../core/output_punch.hpp"
@@ -49,7 +50,7 @@ struct SongClock
 class GuitarTrack
 {
 public:
-	static constexpr int MAX_PATTERNS = 24, PATTERN_KEY = 36; // C1 (middle C = C3) plays pattern 1
+	static constexpr int MAX_PATTERNS = grmg::MAX_PATTERNS, PATTERN_KEY = 36; // C1 (middle C = C3) plays pattern 1
 
 	GuitarTrack(juce::AudioProcessorValueTreeState &state, int index);
 
@@ -65,6 +66,7 @@ public:
 	models::Settings readSettings() const;
 	// the open strings' MIDI notes, low string to high: the tuning of the list, or the free one (Custom)
 	std::array<int, NUM_STRINGS> openNotes() const { return tuning.notes(); }
+	void tuneTo(const std::array<int, NUM_STRINGS> &notes) { tuning.set(notes); }
 	struct MixerValues
 	{
 		float gainDb, level, pan;
@@ -76,7 +78,9 @@ public:
 	grmg::Song getSong() const; // the pattern being edited
 	void setSong(const grmg::Song &s);
 	std::vector<grmg::Song> getPatterns() const;
-	void setPatterns(const std::vector<grmg::Song> &p, int editing);
+	grmg::Arrangement getArrangement() const; // the order the patterns play in through the song
+	// the patterns and their arrangement go together (what the arrangement names that `p` lacks is left out)
+	void setPatterns(const std::vector<grmg::Song> &p, int editing, const grmg::Arrangement &arrangement);
 	int getPatternCount() const;
 	int getEditingPattern() const { return editing.load(); }
 	void selectPattern(int k);
@@ -152,6 +156,7 @@ private:
 	// patterns, edited on the message thread, read by the solver
 	mutable std::mutex songLock;
 	std::vector<grmg::Song> patterns{grmg::Song::demo()};
+	grmg::Arrangement arrangement;
 	std::atomic<int> editing{0}, playing{-1};
 
 	// solver state

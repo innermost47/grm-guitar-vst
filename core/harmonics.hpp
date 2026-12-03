@@ -45,6 +45,18 @@ namespace grmg
 			return std::clamp(node - PINCH_OFFSET / leff, 0.02, 0.98);
 		}
 
+		// the harmonic a finger touching an open string over `fret` plays (fret 12: 2, the octave; 7 or 19: 3; 5 or 24:
+		// 4; 4, 9 or 16: 5...): the lowest one with a node there (tablatures write 3.2 or 2.7 for the fifth and sixth)
+		static int natural_n(double fret)
+		{
+			const double d = 1.0 - std::pow(2.0, -fret / 12.0); // from the nut, a share of the open string
+			for (int n = 2; n <= HARMONIC_MAX_N; ++n)
+				for (int k = 1; k < n; ++k)
+					if (std::abs(d - (double)k / n) < NATURAL_NODE_TOLERANCE)
+						return n;
+			return 2;
+		}
+
 		// the pitch harmonic n sounds over its string's note (semitones)
 		static double semitones(int n) { return 12.0 * std::log2((double)std::max(n, 1)); }
 	};

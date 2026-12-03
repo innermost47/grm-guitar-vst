@@ -13,6 +13,13 @@ namespace ui::theme
         juce::Typeface::Ptr notoRegular;
         juce::Typeface::Ptr michroma;
 
+        // the fonts, loaded once from the embedded files and shared by everything that draws text
+        static const FontFamily &shared()
+        {
+            static const FontFamily family = load();
+            return family;
+        }
+
         static FontFamily load()
         {
             return FontFamily{

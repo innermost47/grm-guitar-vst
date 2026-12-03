@@ -25,6 +25,7 @@ namespace grmg
     class Song
     {
     public:
+        std::string name; // the section it plays ("Verse", "Solo"...), empty: none
         int bars = 4;
         int beats_per_bar = 4;
         double tempo = 90.0; // used when the host gives none (standalone)
@@ -149,21 +150,21 @@ namespace grmg
         std::pair<std::array<int, 6>, std::string> shape_at(double beat) const
         {
             std::array<int, 6> f{{-1, -1, -1, -1, -1, -1}};
-            std::string name;
+            std::string chord;
             double since = -1e300;
             for (const auto &t : strums)
                 if (t.start <= beat + 1e-9 && beat < t.start + std::max(t.length, 0.25) - 1e-9 && t.start > since)
                 {
                     f = t.frets;
-                    name = t.chord;
+                    chord = t.chord;
                     since = t.start;
                 }
             if (since > -1e299)
-                return {f, name};
+                return {f, chord};
             for (const auto &n : notes)
                 if (n.start <= beat + 1e-9 && beat < n.start + n.length - 1e-9 && !n.dead)
                     f[(size_t)n.string] = n.fret;
-            return {f, name};
+            return {f, chord};
         }
 
         // A strum pattern from `from` to `to` (beats, any length). Where a chord is already written (a strum, or notes
@@ -352,6 +353,8 @@ namespace grmg
             o.precision(10);
             o << "grm-guitar-roll 1\n";
             o << "bars " << bars << " " << beats_per_bar << " " << tempo << "\n";
+            if (!name.empty())
+                o << "name " << name << "\n";
             if (loop_start > 0 || loop_end >= 0)
                 o << "loop " << loop_start << " " << loop_end << "\n";
             if (key != 0 || scale != 0)
@@ -419,6 +422,10 @@ namespace grmg
                 if (word == "bars")
                 {
                     in >> s.bars >> s.beats_per_bar >> s.tempo;
+                }
+                else if (word == "name")
+                {
+                    std::getline(in >> std::ws, s.name);
                 }
                 else if (word == "loop")
                 {

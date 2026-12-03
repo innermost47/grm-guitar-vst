@@ -51,6 +51,7 @@ namespace ui
         vibrato,
         harmonic,
         pinchHarmonic,
+        tablature,
         count
     };
 

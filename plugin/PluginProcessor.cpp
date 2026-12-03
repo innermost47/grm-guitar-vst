@@ -221,7 +221,7 @@ void GRMGuitarProcessor::addGuitar()
 	empty.bars = 4;
 	empty.key = getPersistentSongKey();
 	empty.scale = getPersistentSongScale();
-	tracks[(size_t)count]->setPatterns({empty}, 0);
+	tracks[(size_t)count]->setPatterns({empty}, 0, {});
 	setPresetName(count, {});
 	guitarCount.store(count + 1);
 	selected.store(count);
@@ -266,8 +266,34 @@ void GRMGuitarProcessor::copySlot(int from, int to)
 		auto *source = params.getParameter(GuitarTrack::paramId(from, id));
 		if (target && source)
 			target->setValueNotifyingHost(source->getValue()); });
-	tracks[(size_t)to]->setPatterns(tracks[(size_t)from]->getPatterns(), tracks[(size_t)from]->getEditingPattern());
+	tracks[(size_t)to]->setPatterns(tracks[(size_t)from]->getPatterns(), tracks[(size_t)from]->getEditingPattern(),
+									tracks[(size_t)from]->getArrangement());
 	setPresetName(to, getPresetName(from));
+}
+
+void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar> &guitars)
+{
+	const int wanted = juce::jmin((int)guitars.size(), MAX_GUITARS);
+	if (wanted == 0)
+		return;
+	while (guitarCount.load() < wanted)
+		addGuitar();
+	while (guitarCount.load() > wanted)
+		removeGuitar(guitarCount.load() - 1);
+	for (int g = 0; g < wanted; ++g)
+	{
+		const auto &tab = guitars[(size_t)g];
+		auto patterns = tab.patterns;
+		if (patterns.empty())
+			patterns.emplace_back();
+		if ((int)patterns.size() > MAX_PATTERNS)
+			patterns.resize((size_t)MAX_PATTERNS);
+		tracks[(size_t)g]->tuneTo(tab.open);
+		tracks[(size_t)g]->setPatterns(patterns, 0, grmg::Arrangement{tab.order});
+	}
+	selected.store(0);
+	guitarVersion.fetch_add(1);
+	solver.notify();
 }
 
 juce::String GRMGuitarProcessor::getGuitarName(int g) const { return "Guitar " + juce::String(g + 1); }
@@ -925,6 +951,7 @@ void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock &destData)
 		for (size_t k = 0; k < patterns.size(); ++k)
 			state.setProperty(key("pattern_" + juce::String((int)k)), juce::String(patterns[k].to_text()), nullptr);
 		state.setProperty(key("editing"), tracks[(size_t)g]->getEditingPattern(), nullptr);
+		state.setProperty(key("arrangement"), juce::String(tracks[(size_t)g]->getArrangement().to_text()), nullptr);
 		state.setProperty(key("preset"), getPresetName(g), nullptr);
 	}
 	state.setProperty("seed", (int)seed.load(), nullptr);
@@ -973,9 +1000,11 @@ void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
 			empty.bars = 4;
 			loaded.push_back(empty);
 		}
-		tracks[(size_t)g]->setPatterns(loaded, (int)tree.getProperty(key("editing"), 0));
+		const auto arrangement = grmg::Arrangement::from_text(tree.getProperty(key("arrangement")).toString().toStdString(), (int)loaded.size());
+		tracks[(size_t)g]->setPatterns(loaded, (int)tree.getProperty(key("editing"), 0), arrangement);
 		tree.removeProperty(key("pattern_count"), nullptr);
 		tree.removeProperty(key("editing"), nullptr);
+		tree.removeProperty(key("arrangement"), nullptr);
 		setPresetName(g, tree.getProperty(key("preset")).toString());
 		tree.removeProperty(key("preset"), nullptr);
 		for (int k = 0; k < n; ++k)

@@ -60,6 +60,19 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor &p)
 									 processor.exportSong(f.withFileExtension("wav"));
 							 });
 	};
+	addAndMakeVisible(openTabButton);
+	openTabButton.onClick = [this]
+	{
+		chooser = std::make_unique<juce::FileChooser>("Open a tablature", juce::File::getSpecialLocation(juce::File::userMusicDirectory),
+													  TablatureFile::patterns());
+		chooser->launchAsync(juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+							 [this](const juce::FileChooser &fc)
+							 {
+								 const auto f = fc.getResult();
+								 if (f != juce::File())
+									 openTablatureFile(f);
+							 });
+	};
 	status.setColour(juce::Label::textColourId, TEXT);
 	status.setFont(font(12.0f));
 	status.setJustificationType(juce::Justification::centredRight);
@@ -493,6 +506,23 @@ void GRMGuitarEditor::showUpdate(const grmg::models::Release &release)
 	openDialog(std::move(dialog));
 }
 
+void GRMGuitarEditor::openTablatureFile(const juce::File &file)
+{
+	const auto opened = TablatureFile::open(file);
+	auto dialog = std::make_unique<Modal>(opened.name);
+	dialog->setMessage(TablatureFile::summary(opened));
+	if (opened.error.isEmpty() && !opened.guitars.empty())
+	{
+		auto guitars = std::make_shared<std::vector<grmg::models::TabGuitar>>(opened.guitars);
+		dialog->addButton("Open", [this, guitars]
+						  { processor.openTablature(*guitars); });
+		dialog->addButton("Cancel");
+	}
+	else
+		dialog->addButton("Close");
+	openDialog(std::move(dialog));
+}
+
 void GRMGuitarEditor::openDialog(std::unique_ptr<Modal> dialog)
 {
 	retiredModal = std::move(modal); // its button may still be running
@@ -536,7 +566,7 @@ void GRMGuitarEditor::paint(juce::Graphics &g)
 	// the title, on the right of the top line
 	const auto title = getLocalBounds().removeFromTop(appTheme.dimensions.topLineHeight).removeFromRight(appTheme.dimensions.titleWidth).reduced(appTheme.spacing.lg, 0);
 	g.setColour(BRIGHT);
-	g.setFont(font(19.0f, true));
+	g.setFont(brandFont(appTheme.typography.xl));
 	g.drawText("GRM GUITAR", title.withTrimmedBottom(appTheme.dimensions.topLineHeight / 2 - 4), juce::Justification::bottomRight);
 	g.setColour(TEXT);
 	g.setFont(font(11.0f));
@@ -562,6 +592,8 @@ void GRMGuitarEditor::resized()
 		placeIcon(takeButton, line.removeFromLeft(iconSize));
 		line.removeFromLeft(iconGap);
 		placeIcon(exportButton, line.removeFromLeft(iconSize));
+		line.removeFromLeft(iconGap);
+		placeIcon(openTabButton, line.removeFromLeft(iconSize));
 		line.removeFromLeft(appTheme.spacing.xl);
 		presets.setBounds(line.withSizeKeepingCentre(line.getWidth(), iconSize));
 	}
