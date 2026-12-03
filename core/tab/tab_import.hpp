@@ -6,9 +6,10 @@
 // A tablature (models/tab.hpp) as a song of the plugin: each six-string track a guitar (its tuning; a capo raises
 // every fret), the score played through (its repeats unfolded, each pass taking its ending) and cut into sections
 // where a section, a signature, a tempo, a repeat or an ending starts. A section played again, or written out again
-// note for note, is the same pattern: the song keeps the order its patterns play in (the arrangement). Every guitar
+// note for note, is the same pattern: the song keeps the order its patterns play in. Every guitar
 // gets the same patterns, so that a key plays the same section on all of them. Patterns count quarters: bars of odd
-// eighths are joined in pairs (two bars of 7/8 are one of 7 quarters). What cannot be kept is said in the report.
+// eighths are joined in pairs (two bars of 7/8 are one of 7 quarters). Each guitar takes the song's order as its
+// arrangement. What cannot be kept is said in the report.
 #pragma once
 
 #include <algorithm>
@@ -30,10 +31,11 @@ namespace grmg
 	class TabImport
 	{
 	public:
-		static models::TabSong song(const models::TabScore &score, models::TabReport &report)
+		static std::vector<models::TabGuitar> guitars(const models::TabScore &score, models::TabReport &report)
 		{
-			models::TabSong out;
-			const auto parts = cut(score, out.order, report);
+			std::vector<models::TabGuitar> out;
+			std::vector<int> order;
+			const auto parts = cut(score, order, report);
 			for (size_t t = 0; t < score.tracks.size(); ++t)
 			{
 				const auto &track = score.tracks[t];
@@ -48,13 +50,14 @@ namespace grmg
 					report.lines.push_back(name + ": " + std::to_string(track.tuning.size()) + " strings, left out (six-string guitars only)");
 					continue;
 				}
-				if ((int)out.guitars.size() == TAB_MAX_GUITARS)
+				if ((int)out.size() == MAX_GUITARS)
 				{
-					report.lines.push_back(name + ": left out (" + std::to_string(TAB_MAX_GUITARS) + " guitars at most)");
+					report.lines.push_back(name + ": left out (" + std::to_string(MAX_GUITARS) + " guitars at most)");
 					continue;
 				}
 				models::TabGuitar g;
 				g.name = name;
+				g.order = order;
 				for (int i = 0; i < NUM_STRINGS; ++i)
 					g.open[(size_t)i] = std::clamp(track.tuning[(size_t)i], OPEN_NOTE_LOWEST, OPEN_NOTE_HIGHEST);
 				int folded = 0;
@@ -63,13 +66,10 @@ namespace grmg
 				if (folded > 0)
 					report.lines.push_back(name + ": " + std::to_string(folded) + " notes past the " + std::to_string(NUM_FRETS - 1) +
 										   "th fret played an octave lower");
-				out.guitars.push_back(std::move(g));
+				out.push_back(std::move(g));
 			}
-			if (out.guitars.empty())
-			{
+			if (out.empty())
 				report.lines.push_back("No six-string guitar in this score");
-				out.order.clear();
-			}
 			return out;
 		}
 
@@ -144,7 +144,7 @@ namespace grmg
 				runs.back().key.push_back(classes[(size_t)i]);
 			}
 			const size_t before = distinct(runs);
-			while (distinct(runs) > (size_t)TAB_MAX_PATTERNS)
+			while (distinct(runs) > (size_t)MAX_PATTERNS)
 			{
 				const auto joined = join_best(score.bars, runs);
 				if (joined.size() == runs.size())
@@ -154,9 +154,9 @@ namespace grmg
 			const size_t after = distinct(runs);
 			if (after < before)
 				report.lines.push_back(std::to_string(before) + " sections joined into " + std::to_string(after) + " patterns (" +
-									   std::to_string(TAB_MAX_PATTERNS) + " at most)");
-			if (after > (size_t)TAB_MAX_PATTERNS)
-				report.lines.push_back(std::to_string(after) + " patterns: more than " + std::to_string(TAB_MAX_PATTERNS) + " (sections too long to join)");
+									   std::to_string(MAX_PATTERNS) + " at most)");
+			if (after > (size_t)MAX_PATTERNS)
+				report.lines.push_back(std::to_string(after) + " patterns: more than " + std::to_string(MAX_PATTERNS) + " (sections too long to join)");
 			std::map<std::vector<int>, int> ids;
 			std::vector<models::TabSection> parts;
 			for (const auto &r : runs)

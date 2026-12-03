@@ -105,14 +105,7 @@ namespace grmg
             std::string name;
             std::array<int, 6> open{{40, 45, 50, 55, 59, 64}};
             std::vector<Song> patterns;
-        };
-
-        // a song of the plugin: its guitars, and the order their patterns play in (pattern k of every guitar together;
-        // a pattern played again comes back in the order: the arrangement)
-        struct TabSong
-        {
-            std::vector<TabGuitar> guitars;
-            std::vector<int> order;
+            std::vector<int> order; // its arrangement: the order its patterns play in (core/arrangement.hpp)
         };
 
         // what an import or an export could not keep as it was, said to the user

@@ -202,8 +202,8 @@ namespace grmg
     constexpr double NATURAL_NODE_TOLERANCE = 0.012; // a natural harmonic's fret against its node (a share of the string)
 
     // ---- tablatures (Guitar Pro, TuxGuitar): a score's tracks as guitars, its sections as patterns
-    constexpr int TAB_MAX_GUITARS = 8;         // the plugin's guitars
-    constexpr int TAB_MAX_PATTERNS = 24;       // a guitar's patterns
+    constexpr int MAX_GUITARS = 8;             // the plugin's guitars
+    constexpr int MAX_PATTERNS = 24;           // a guitar's patterns (a key plays each)
     constexpr int TAB_MAX_UNFOLD = 16;         // a score played through, its repeats unfolded: its bars this many times at most
     constexpr int TAB_MAX_BAR_GROUP = 4;       // bars of odd eighths joined (7/8 + 7/8: a bar of 7 quarters)
     constexpr double TAB_QUANTUM = 1.0 / 48.0; // the smallest time a tablature writes, in quarters (64ths, triplets)

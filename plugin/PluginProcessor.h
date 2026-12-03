@@ -21,7 +21,7 @@
 class GRMGuitarProcessor : public juce::AudioProcessor
 {
 public:
-	static constexpr int MAX_GUITARS = 8;
+	static constexpr int MAX_GUITARS = grmg::MAX_GUITARS;
 	static constexpr int MAX_PATTERNS = GuitarTrack::MAX_PATTERNS, PATTERN_KEY = GuitarTrack::PATTERN_KEY;
 
 	GRMGuitarProcessor();

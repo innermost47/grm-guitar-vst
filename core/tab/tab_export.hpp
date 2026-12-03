@@ -3,11 +3,11 @@
 //
 // tab_export.hpp
 //
-// A song of the plugin as a tablature (models/tab.hpp): each guitar a track, its patterns in the order the song plays
-// them as the score's sections (pattern k of every guitar side by side, a shorter one repeated under a longer one, as
-// the plugin plays them; with no order, each pattern once in turn). A tablature gives all the notes of a beat one length: each bar is cut where a note starts or ends, a
-// note going on past a cut is tied, and its bend is shared out between its pieces. Strums are written as their
-// notes, with their stroke.
+// The plugin's guitars as a tablature (models/tab.hpp): each guitar a track, its patterns in the order its arrangement
+// plays them (with none, each pattern once in turn). Section j of the score is entry j of every guitar's arrangement,
+// side by side; a shorter pattern is repeated under a longer one, as the plugin plays them. A tablature gives all the
+// notes of a beat one length: each bar is cut where a note starts or ends, a note going on past a cut is tied, and its
+// bend is shared out between its pieces. Strums are written as their notes, with their stroke.
 #pragma once
 
 #include <algorithm>
@@ -25,27 +25,38 @@ namespace grmg
 	class TabExport
 	{
 	public:
-		static models::TabScore score(const models::TabSong &song, models::TabReport &report)
+		static models::TabScore score(const std::vector<models::TabGuitar> &guitars, models::TabReport &report)
 		{
-			const auto &guitars = song.guitars;
 			models::TabScore out;
+			std::vector<std::vector<int>> orders;
+			size_t sections = 0;
 			for (const auto &g : guitars)
 			{
 				models::TabTrack t;
 				t.name = g.name;
 				t.tuning.assign(g.open.begin(), g.open.end());
 				out.tracks.push_back(std::move(t));
+				std::vector<int> order = g.order;
+				if (order.empty())
+					for (int k = 0; k < (int)g.patterns.size(); ++k)
+						order.push_back(k);
+				sections = std::max(sections, order.size());
+				orders.push_back(std::move(order));
 			}
-			size_t patterns = 0;
-			for (const auto &g : guitars)
-				patterns = std::max(patterns, g.patterns.size());
-			if (song.order.empty())
-				for (size_t k = 0; k < patterns; ++k)
-					section(out, guitars, k, report);
 			models::TabReport said;
-			for (int k : song.order)
-				if (k >= 0 && (size_t)k < patterns)
-					section(out, guitars, (size_t)k, said);
+			for (size_t j = 0; j < sections; ++j)
+			{
+				std::vector<const Song *> played;
+				std::vector<int> numbers;
+				for (size_t g = 0; g < guitars.size(); ++g)
+				{
+					const int k = j < orders[g].size() ? orders[g][j] : -1;
+					const bool has = k >= 0 && (size_t)k < guitars[g].patterns.size();
+					played.push_back(has ? &guitars[g].patterns[(size_t)k] : nullptr);
+					numbers.push_back(k);
+				}
+				section(out, guitars, played, numbers, said);
+			}
 			for (const auto &line : said.lines) // a pattern played again says it once
 				if (std::find(report.lines.begin(), report.lines.end(), line) == report.lines.end())
 					report.lines.push_back(line);
@@ -55,18 +66,25 @@ namespace grmg
 	private:
 		using Sounding = models::TabSounding;
 
-		// pattern k of every guitar, as bars of the score
-		static void section(models::TabScore &out, const std::vector<models::TabGuitar> &guitars, size_t k, models::TabReport &report)
+		// one pattern of each guitar (none: it rests), side by side, as bars of the score
+		static void section(models::TabScore &out, const std::vector<models::TabGuitar> &guitars, const std::vector<const Song *> &played,
+							const std::vector<int> &numbers, models::TabReport &report)
 		{
 			const Song *lead = nullptr;
+			int leadNumber = 0;
 			double length = 0.0;
-			for (const auto &g : guitars)
-				if (k < g.patterns.size())
+			for (size_t g = 0; g < played.size(); ++g)
+				if (played[g])
 				{
 					if (!lead)
-						lead = &g.patterns[k];
-					length = std::max(length, g.patterns[k].length_beats());
+					{
+						lead = played[g];
+						leadNumber = numbers[g];
+					}
+					length = std::max(length, played[g]->length_beats());
 				}
+			if (!lead)
+				return;
 			const int bpb = lead->beats_per_bar;
 			const int count = std::max(1, (int)std::ceil(length / bpb - 1e-9));
 			for (int b = 0; b < count; ++b)
@@ -76,15 +94,15 @@ namespace grmg
 				bar.denominator = 4;
 				bar.tempo = lead->tempo;
 				if (b == 0)
-					bar.marker = lead->name.empty() ? "Pattern " + std::to_string(k + 1) : lead->name;
+					bar.marker = lead->name.empty() ? "Pattern " + std::to_string(leadNumber + 1) : lead->name;
 				out.bars.push_back(bar);
 			}
 			for (size_t g = 0; g < guitars.size(); ++g)
 			{
 				auto &track = out.tracks[g];
-				const Song *song = k < guitars[g].patterns.size() ? &guitars[g].patterns[k] : nullptr;
+				const Song *song = played[g];
 				if (song && song->beats_per_bar != bpb)
-					report.lines.push_back(guitars[g].name + ", pattern " + std::to_string(k + 1) + ": " +
+					report.lines.push_back(guitars[g].name + ", pattern " + std::to_string(numbers[g] + 1) + ": " +
 										   std::to_string(song->beats_per_bar) + " beats a bar, written in " + std::to_string(bpb));
 				const auto notes = song ? sounding(*song, length) : std::vector<Sounding>{};
 				for (int b = 0; b < count; ++b)
