@@ -112,7 +112,7 @@ private:
 
     static juce::TextLayout layoutTooltipText(const juce::String &text, juce::Colour colour);
 
-    ui::theme::FontFamily fontFamily = ui::theme::FontFamily::load();
+    const ui::theme::FontFamily &fontFamily = ui::theme::FontFamily::shared();
     ui::theme::Palette palette{};
     ui::theme::Opacity opacity{};
     ui::theme::AppTheme appTheme = ui::theme::AppTheme::fromScale(1.0f);

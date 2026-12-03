@@ -221,7 +221,8 @@ static void effects()
             "a plain note");
         check(count(s, [](const TabNote &t, const TabBeat &) { return t.harmonic == RollNote::pinch; }) == 1, n + ": a pinch harmonic");
         check(count(s, [](const TabNote &, const TabBeat &b) { return b.stroke == TabBeat::down; }) == 2, n + ": a stroke down (two strings)");
-        check(says(r, "grace") && says(r, "tremolo-picked") && says(r, "trills") && says(r, "whammy"), n + ": what is left out is said");
+        check(says(r, "1 grace note: left out") && says(r, "2 tremolo-picked notes: played once") && says(r, "1 trill: played as") &&
+                  says(r, "1 whammy bar move: left out"), n + ": what is left out is said");
     }
 }
 

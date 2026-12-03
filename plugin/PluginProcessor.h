@@ -15,6 +15,7 @@
 #include "SolverThread.h"
 #include "../core/offline.hpp"
 #include "../models/preset.hpp"
+#include "../models/tab.hpp"
 
 // The plugin: several guitars (GuitarTrack), a mixer (each guitar's gain, level, pan, mute, solo and output),
 // a main stereo output and one stereo output per guitar slot (the host enables the ones it wants).
@@ -62,6 +63,9 @@ public:
 	void removeGuitar(int g); // never the last one
 	void duplicateGuitar(int g); // a copy of guitar g (sound, patterns, mixer strip) right after it, selected
 	juce::String getGuitarName(int g) const;
+	// a tablature's guitars in place of these: as many guitars as it has (the first ones keep their sound), each with
+	// its track's tuning, its patterns and their arrangement; the first one selected
+	void openTablature(const std::vector<grmg::models::TabGuitar> &guitars);
 
 	// presets: the sound of guitar g, every parameter but its mixer strip (applied: one the preset does not name goes
 	// to its default), and the name of the preset it was last given (empty: none)

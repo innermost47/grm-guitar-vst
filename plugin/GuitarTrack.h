@@ -66,6 +66,7 @@ public:
 	models::Settings readSettings() const;
 	// the open strings' MIDI notes, low string to high: the tuning of the list, or the free one (Custom)
 	std::array<int, NUM_STRINGS> openNotes() const { return tuning.notes(); }
+	void tuneTo(const std::array<int, NUM_STRINGS> &notes) { tuning.set(notes); }
 	struct MixerValues
 	{
 		float gainDb, level, pan;

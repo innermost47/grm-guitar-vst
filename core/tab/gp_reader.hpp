@@ -61,15 +61,15 @@ namespace grmg
 
 		void say(models::TabReport &report) const
 		{
-			auto count = [&](int n, const char *what)
+			auto count = [&](int n, const char *one, const char *many, const char *outcome)
 			{
 				if (n > 0)
-					report.lines.push_back(std::to_string(n) + " " + what + " left out");
+					report.lines.push_back(std::to_string(n) + " " + (n == 1 ? one : many) + ": " + outcome);
 			};
-			count(graces, "grace notes");
-			count(tremolos, "tremolo-picked notes (played once)");
-			count(trills, "trills (played as their note)");
-			count(whammies, "whammy bar moves");
+			count(graces, "grace note", "grace notes", "left out");
+			count(tremolos, "tremolo-picked note", "tremolo-picked notes", "played once");
+			count(trills, "trill", "trills", "played as the note trilled");
+			count(whammies, "whammy bar move", "whammy bar moves", "left out");
 		}
 
 		models::TabScore song()

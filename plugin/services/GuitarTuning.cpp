@@ -72,10 +72,25 @@ void GuitarTuning::copy(int from)
 {
     const auto notes = tuning_notes(from);
     for (size_t i = 0; i < openNotes.size(); ++i)
-    {
-        auto *p = openNotes[i];
-        p->beginChangeGesture();
-        p->setValueNotifyingHost(p->convertTo0to1((float)(notes[i] - OPEN_NOTE_LOWEST)));
-        p->endChangeGesture();
-    }
+        put(openNotes[i], notes[i] - OPEN_NOTE_LOWEST);
+}
+
+void GuitarTuning::set(const std::array<int, NUM_STRINGS> &target)
+{
+    int chosen = CUSTOM_TUNING;
+    for (int t = 0; t < NUM_TUNINGS && chosen == CUSTOM_TUNING; ++t)
+        if (tuning_notes(t) == target)
+            chosen = t;
+    if (chosen == CUSTOM_TUNING)
+        for (size_t i = 0; i < openNotes.size(); ++i)
+            put(openNotes[i], juce::jlimit(OPEN_NOTE_LOWEST, OPEN_NOTE_HIGHEST, target[i]) - OPEN_NOTE_LOWEST);
+    // not as a gesture: choosing Custom by hand would copy the list's tuning over the notes just given
+    tuning->setValueNotifyingHost(tuning->convertTo0to1((float)chosen));
+}
+
+void GuitarTuning::put(juce::RangedAudioParameter *p, int value)
+{
+    p->beginChangeGesture();
+    p->setValueNotifyingHost(p->convertTo0to1((float)value));
+    p->endChangeGesture();
 }

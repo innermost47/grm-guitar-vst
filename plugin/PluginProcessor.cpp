@@ -271,6 +271,31 @@ void GRMGuitarProcessor::copySlot(int from, int to)
 	setPresetName(to, getPresetName(from));
 }
 
+void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar> &guitars)
+{
+	const int wanted = juce::jmin((int)guitars.size(), MAX_GUITARS);
+	if (wanted == 0)
+		return;
+	while (guitarCount.load() < wanted)
+		addGuitar();
+	while (guitarCount.load() > wanted)
+		removeGuitar(guitarCount.load() - 1);
+	for (int g = 0; g < wanted; ++g)
+	{
+		const auto &tab = guitars[(size_t)g];
+		auto patterns = tab.patterns;
+		if (patterns.empty())
+			patterns.emplace_back();
+		if ((int)patterns.size() > MAX_PATTERNS)
+			patterns.resize((size_t)MAX_PATTERNS);
+		tracks[(size_t)g]->tuneTo(tab.open);
+		tracks[(size_t)g]->setPatterns(patterns, 0, grmg::Arrangement{tab.order});
+	}
+	selected.store(0);
+	guitarVersion.fetch_add(1);
+	solver.notify();
+}
+
 juce::String GRMGuitarProcessor::getGuitarName(int g) const { return "Guitar " + juce::String(g + 1); }
 
 // ================================================================== presets

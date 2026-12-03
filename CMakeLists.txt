@@ -165,6 +165,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/speaker-slash.svg
             assets/icons/stop.svg
             assets/icons/strum.svg
+            assets/icons/tablature.svg
             assets/icons/steps-clone.svg
             assets/icons/steps-vary.svg
             assets/icons/steps-dice.svg
@@ -188,6 +189,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/services/UpdateChecker.cpp
         plugin/services/GuitarTuning.cpp
         plugin/services/PresetLibrary.cpp
+        plugin/services/TablatureFile.cpp
         plugin/widgets/PresetBar.cpp
         plugin/widgets/TensionView.cpp
         plugin/widgets/VuMeter.cpp
@@ -275,6 +277,7 @@ if(GRMG_BUILD_PLUGIN)
         grmg_add_plugin_test(plugin_host_test)
         grmg_add_plugin_test(plugin_cpu_test)
         grmg_add_plugin_test(editor_snapshot)
+        target_compile_definitions(editor_snapshot PRIVATE GRMG_TAB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tabs")
         grmg_add_plugin_test(app_screenshot)
         grmg_add_plugin_test(test_icons)
         add_test(NAME interface_icons COMMAND test_icons)
@@ -292,5 +295,8 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME interface_roll_tools COMMAND test_roll_tools)
         grmg_add_plugin_test(test_guitars)
         add_test(NAME guitar_tracks COMMAND test_guitars)
+        grmg_add_plugin_test(test_tab_open)
+        target_compile_definitions(test_tab_open PRIVATE GRMG_TAB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tabs")
+        add_test(NAME tab_open COMMAND test_tab_open)
     endif()
 endif()
