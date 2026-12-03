@@ -3,9 +3,9 @@
 //
 // tab_export.hpp
 //
-// The plugin's guitars as a tablature (models/tab.hpp): each guitar a track, its patterns one after the other as the
-// score's sections (pattern k of every guitar side by side, a shorter one repeated under a longer one, as the plugin
-// plays them). A tablature gives all the notes of a beat one length: each bar is cut where a note starts or ends, a
+// A song of the plugin as a tablature (models/tab.hpp): each guitar a track, its patterns in the order the song plays
+// them as the score's sections (pattern k of every guitar side by side, a shorter one repeated under a longer one, as
+// the plugin plays them; with no order, each pattern once in turn). A tablature gives all the notes of a beat one length: each bar is cut where a note starts or ends, a
 // note going on past a cut is tied, and its bend is shared out between its pieces. Strums are written as their
 // notes, with their stroke.
 #pragma once
@@ -25,8 +25,9 @@ namespace grmg
 	class TabExport
 	{
 	public:
-		static models::TabScore score(const std::vector<models::TabGuitar> &guitars, models::TabReport &report)
+		static models::TabScore score(const models::TabSong &song, models::TabReport &report)
 		{
+			const auto &guitars = song.guitars;
 			models::TabScore out;
 			for (const auto &g : guitars)
 			{
@@ -38,8 +39,16 @@ namespace grmg
 			size_t patterns = 0;
 			for (const auto &g : guitars)
 				patterns = std::max(patterns, g.patterns.size());
-			for (size_t k = 0; k < patterns; ++k)
-				section(out, guitars, k, report);
+			if (song.order.empty())
+				for (size_t k = 0; k < patterns; ++k)
+					section(out, guitars, k, report);
+			models::TabReport said;
+			for (int k : song.order)
+				if (k >= 0 && (size_t)k < patterns)
+					section(out, guitars, (size_t)k, said);
+			for (const auto &line : said.lines) // a pattern played again says it once
+				if (std::find(report.lines.begin(), report.lines.end(), line) == report.lines.end())
+					report.lines.push_back(line);
 			return out;
 		}
 

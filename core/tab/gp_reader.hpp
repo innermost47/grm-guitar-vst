@@ -206,7 +206,7 @@ namespace grmg
 				bar.denominator = in.i8();
 			bar.repeat_open = (flags & 0x04) != 0;
 			if (flags & 0x08)
-				bar.repeat_close = std::max(1, (int)in.i8());
+				bar.repeat_close = std::max(2, in.i8() + (v5() ? 0 : 1)); // Guitar Pro 3 and 4 count the repeats, 5 the times
 			if (!v5())
 			{
 				if (flags & 0x10)

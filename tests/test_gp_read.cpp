@@ -103,7 +103,7 @@ static void dump(const TabScore &s, const TabReport &r)
     {
         const auto &m = s.bars[b];
         std::printf("bar %zu: %d/%d %.0f bpm%s%s%s", b + 1, m.numerator, m.denominator, m.tempo, m.repeat_open ? " |:" : "",
-                    m.repeat_close ? " :|" : "", m.marker.empty() ? "" : (" [" + m.marker + "]").c_str());
+                    m.repeat_close ? (" :| x" + std::to_string(m.repeat_close)).c_str() : "", m.marker.empty() ? "" : (" [" + m.marker + "]").c_str());
         if (m.alternate)
             std::printf(" ending %d", m.alternate);
         std::printf("\n");
@@ -333,11 +333,13 @@ static void headers_and_lengths()
 static void as_guitars()
 {
     TabReport r;
-    const auto g = TabImport::guitars(load("Measure Header.gp5"), r);
+    const auto song = TabImport::song(load("Measure Header.gp5"), r);
+    const auto &g = song.guitars;
+    check(song.order == std::vector<int>({0, 0, 1, 2}), "Measure Header.gp5: the first bar repeated, then the ending and the last bar");
     check(g.size() == 1 && g[0].patterns.size() == 3, "Measure Header.gp5: a guitar, a pattern at each change");
     check(g.size() == 1 && g[0].patterns[1].name == "Marker" && g[0].patterns[1].beats_per_bar == 3,
           "Measure Header.gp5: the section's pattern, its name and its 3/4");
-    const auto two = TabImport::guitars(load("RSE.gp5"), r);
+    const auto two = TabImport::song(load("RSE.gp5"), r).guitars;
     check(two.size() == 2 && two[1].name == "Track 2", "RSE.gp5: a guitar for each track");
 }
 

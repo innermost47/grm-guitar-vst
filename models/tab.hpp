@@ -9,6 +9,7 @@
 
 #include <array>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "core.hpp"
@@ -32,6 +33,12 @@ namespace grmg
             int harmonic = RollNote::no_harmonic;
             int harmonic_n = 0;      // touched or pinched: its rank (0: where the pick falls)
             bool natural = false;    // a natural harmonic: `fret` is where the finger touches an open string
+            auto tied() const
+            {
+                return std::tie(string, fret, velocity, tie, dead, palm, let_ring, staccato, attack, bend, vibrato, harmonic,
+                                harmonic_n, natural);
+            }
+            bool operator==(const TabNote &o) const { return tied() == o.tied(); }
         };
 
         struct TabBeat
@@ -45,6 +52,8 @@ namespace grmg
             };
             int stroke = no_stroke;
             std::vector<TabNote> notes; // none: a rest
+            auto tied() const { return std::tie(start, length, stroke, notes); }
+            bool operator==(const TabBeat &o) const { return tied() == o.tied(); }
         };
 
         // a bar of the score, shared by every track
@@ -83,10 +92,10 @@ namespace grmg
             int stroke = TabBeat::no_stroke;
         };
 
-        // bars of the score played as one pattern: from `first`, `count` of them
+        // bars of the score played as one pattern, in the order they play (a repeat unfolded)
         struct TabSection
         {
-            int first = 0, count = 0;
+            std::vector<int> bars;
             std::string name;
         };
 
@@ -96,6 +105,14 @@ namespace grmg
             std::string name;
             std::array<int, 6> open{{40, 45, 50, 55, 59, 64}};
             std::vector<Song> patterns;
+        };
+
+        // a song of the plugin: its guitars, and the order their patterns play in (pattern k of every guitar together;
+        // a pattern played again comes back in the order: the arrangement)
+        struct TabSong
+        {
+            std::vector<TabGuitar> guitars;
+            std::vector<int> order;
         };
 
         // what an import or an export could not keep as it was, said to the user

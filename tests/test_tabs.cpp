@@ -100,7 +100,8 @@ static void import()
     score.tracks = {lead, drums, bass, drop};
 
     TabReport report;
-    const auto guitars = TabImport::guitars(score, report);
+    const auto song = TabImport::song(score, report);
+    const auto &guitars = song.guitars;
     check(guitars.size() == 2 && guitars[0].name == "Lead" && guitars[1].name == "Rhythm", "the six-string tracks become guitars");
     check(says(report, "Drums: drums") && says(report, "Bass: 4 strings"), "the drums and the bass are said to be left out");
     check(guitars[1].open[0] == 38, "a track's tuning (drop D)");
@@ -124,13 +125,17 @@ static void import()
         check(near(n[4].length, 0.5) && n[4].end == RollNote::stop && n[4].bend.size() == 2, "staccato: half its value; its bend kept");
     }
     check(p.size() == 4 && p[2].notes.size() == 2 && near(p[2].notes[1].start, 6.5), "the second 7/8 bar starts 3.5 quarters later");
+    check(song.order == std::vector<int>({0, 1, 1, 2, 3}), "the song's order: the repeated verse comes back");
     // more sections than patterns: joined, the shortest of the same signature and tempo first
     TabScore many;
-    for (int k = 0; k < 30; ++k)
-        many.bars.push_back(bar(4, 4, k < 15 ? 100 : 120, ("S" + std::to_string(k)).c_str()));
     many.tracks = {guitar_track("G", 30)};
+    for (int k = 0; k < 30; ++k)
+    {
+        many.bars.push_back(bar(4, 4, k < 15 ? 100 : 120, ("S" + std::to_string(k)).c_str()));
+        many.tracks[0].bars[(size_t)k] = {beat(0, 1, {tab(0, k % 20)}), beat(1, 1, {tab(1, k / 20)})}; // each its own
+    }
     TabReport joined;
-    const auto fitted = TabImport::guitars(many, joined);
+    const auto fitted = TabImport::song(many, joined).guitars;
     int bars = 0;
     bool cut_at_change = false; // a pattern starts at bar 15, where the tempo changes
     for (const auto &s : fitted[0].patterns)
@@ -147,14 +152,14 @@ static void import()
     faster.bars = {bar(4, 4, 90), bar(4, 4, 90), bar(4, 4, 150)};
     faster.tracks = {guitar_track("G", 3)};
     TabReport f;
-    const auto tempos = TabImport::guitars(faster, f);
+    const auto tempos = TabImport::song(faster, f).guitars;
     check(tempos[0].patterns.size() == 2 && near(tempos[0].patterns[1].tempo, 150.0), "a tempo change alone starts a pattern");
     // a song longer than a pattern
     TabScore longer;
     longer.bars.assign(300, bar(4, 4, 90));
     longer.tracks = {guitar_track("G", 300)};
     TabReport r;
-    const auto split = TabImport::guitars(longer, r);
+    const auto split = TabImport::song(longer, r).guitars;
     check(split[0].patterns.size() == 2 && split[0].patterns[0].bars == Song::MAX_BARS && split[0].patterns[1].bars == 44,
           "300 bars: a pattern of 256, then the rest");
 }
@@ -208,7 +213,7 @@ static void export_and_back()
     a.patterns = {one};
     b.patterns = {two};
     TabReport report;
-    const auto score = TabExport::score({a, b}, report);
+    const auto score = TabExport::score({{a, b}, {}}, report);
     check(score.bars.size() == 2 && score.tracks.size() == 2 && score.bars[0].marker == "Riff" && near(score.bars[0].tempo, 132.0),
           "pattern 1 of both guitars: as long as the longest, named, its tempo");
     check(score.tracks[1].tuning[0] == 38, "a guitar's tuning");
@@ -239,7 +244,7 @@ static void export_and_back()
           "its bend reaches a tone at the bar line and holds there");
     // and back: the roll as it was
     TabReport back;
-    const auto again = TabImport::guitars(score, back);
+    const auto again = TabImport::song(score, back).guitars;
     check(again.size() == 2 && again[1].patterns.size() == 1, "read back: two guitars, one pattern");
     if (again.size() == 2 && !again[1].patterns.empty())
     {
@@ -252,6 +257,49 @@ static void export_and_back()
                   near(p.notes[1].vibrato, 0.5),
               "a harmonic, its vibrato, let ring");
     }
+}
+
+// ---- repeats played through, each pass taking its ending; a section played or written again is the same pattern
+static void arrangement()
+{
+    // |: A | B (1st ending) :| C (2nd ending) | D
+    std::vector<TabMasterBar> bars(4, bar(4, 4, 120));
+    bars[0].repeat_open = true;
+    bars[1].alternate = 1;
+    bars[1].repeat_close = 2;
+    bars[2].alternate = 2;
+    check(TabImport::unfold(bars) == std::vector<int>({0, 1, 0, 2, 3}), "two endings: the first, back, then the second");
+    // three times, the first two through the same ending
+    bars[1].alternate = 3;
+    bars[1].repeat_close = 3;
+    bars[2].alternate = 4;
+    check(TabImport::unfold(bars) == std::vector<int>({0, 1, 0, 1, 0, 2, 3}), "three times: endings 1-2, then 3");
+    // a repeat that never opened goes back to the start
+    std::vector<TabMasterBar> plain(2, bar(4, 4, 120));
+    plain[1].repeat_close = 2;
+    check(TabImport::unfold(plain) == std::vector<int>({0, 1, 0, 1}), "a repeat with no opening: from the start");
+
+    // verse, chorus, verse written out again, chorus again: two patterns played four times
+    TabScore score;
+    score.tracks = {guitar_track("G", 8)};
+    const char *names[] = {"Verse", "", "Chorus", "", "Verse 2", "", "Chorus", ""};
+    for (int k = 0; k < 8; ++k)
+    {
+        score.bars.push_back(bar(4, 4, 120, names[k]));
+        const bool chorus = (k / 2) % 2 == 1;
+        score.tracks[0].bars[(size_t)k] = {beat(0, 2, {tab(chorus ? 2 : 0, 3 + k % 2)})};
+    }
+    TabReport report;
+    const auto song = TabImport::song(score, report);
+    check(song.guitars.size() == 1 && song.guitars[0].patterns.size() == 2 && song.order == std::vector<int>({0, 1, 0, 1}),
+          "a section written out again note for note: the same pattern, played again");
+    check(song.guitars.size() == 1 && song.guitars[0].patterns[0].name == "Verse", "the pattern keeps the first name");
+    // written back in its order, and read again the same
+    TabReport out, in;
+    const auto again = TabImport::song(TabExport::score(song, out), in);
+    check(again.order == song.order && again.guitars.size() == 1 && again.guitars[0].patterns.size() == 2 &&
+              again.guitars[0].patterns[1].notes.size() == 2,
+          "exported in its order (each pass written out), read back: the same patterns and order");
 }
 
 // ---- a pattern's name is kept with the song
@@ -270,6 +318,7 @@ int main()
     import();
     naturals();
     export_and_back();
+    arrangement();
     names();
     std::printf("%d / %d checks passed\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;

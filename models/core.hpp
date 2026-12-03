@@ -453,6 +453,8 @@ namespace grmg::models
     struct BendPoint
     {
         double at = 0.0, semitones = 0.0;
+        auto tied() const { return std::tie(at, semitones); }
+        bool operator==(const BendPoint &o) const { return tied() == o.tied(); }
     };
 
     struct RollNote
