@@ -152,13 +152,21 @@ std::vector<grmg::Song> GuitarTrack::getPatterns() const
 	return patterns;
 }
 
-void GuitarTrack::setPatterns(const std::vector<grmg::Song> &p, int k)
+grmg::Arrangement GuitarTrack::getArrangement() const
+{
+	std::lock_guard<std::mutex> lock(songLock);
+	return arrangement;
+}
+
+void GuitarTrack::setPatterns(const std::vector<grmg::Song> &p, int k, const grmg::Arrangement &a)
 {
 	if (p.empty())
 		return;
 	{
 		std::lock_guard<std::mutex> lock(songLock);
 		patterns = p;
+		arrangement = a;
+		arrangement.fit((int)p.size());
 		editing.store(juce::jlimit(0, (int)p.size() - 1, k));
 	}
 	songVersion.fetch_add(1);
@@ -216,6 +224,7 @@ void GuitarTrack::insertPattern(const grmg::Song &s)
 			return;
 		k = editing.load() + 1;
 		patterns.insert(patterns.begin() + k, s);
+		arrangement.inserted(k);
 	}
 	editing.store(k);
 	patternVersion.fetch_add(1);
@@ -230,6 +239,7 @@ void GuitarTrack::deletePattern()
 			return;
 		const int k = editing.load();
 		patterns.erase(patterns.begin() + k);
+		arrangement.removed(k);
 		editing.store(juce::jmin(k, (int)patterns.size() - 1));
 	}
 	patternVersion.fetch_add(1);

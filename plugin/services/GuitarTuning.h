@@ -27,6 +27,8 @@ public:
 
     // the open strings' MIDI notes now, low string to high
     std::array<int, grmg::NUM_STRINGS> notes() const;
+    // tune to these notes (low string to high): the tuning of the list that has them, or Custom
+    void set(const std::array<int, grmg::NUM_STRINGS> &target);
 
 private:
     void parameterValueChanged(int, float) override;
@@ -34,6 +36,7 @@ private:
     void handleAsyncUpdate() override;
     void copy(int from);   // the six notes of the list's tuning `from` into the Custom notes
     int listIndex() const; // the tuning menu's entry (CUSTOM_TUNING: Custom)
+    static void put(juce::RangedAudioParameter *p, int value); // a value, as one gesture
 
     juce::RangedAudioParameter *tuning = nullptr;
     std::array<juce::RangedAudioParameter *, grmg::NUM_STRINGS> openNotes{};

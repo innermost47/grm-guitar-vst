@@ -101,7 +101,7 @@ static void interfaceIconButtonsAreDescribedAndSquare()
         std::unique_ptr<juce::AudioProcessorEditor> editor(plugin->createEditorIfNeeded());
         const auto theme = ui::theme::AppTheme::fromScale(1.0f);
         editor->setSize(theme.dimensions.editorMinWidth, theme.dimensions.editorMinHeight);
-        checkIconButtons(*editor, 36, "editor");
+        checkIconButtons(*editor, 37, "editor");
 
         // mute and solo on each guitar's strip
         MixerView mixer(processor);

@@ -108,6 +108,15 @@ int main(int argc, char** argv) {
     f.deleteFile();
     juce::FileOutputStream out(f);
     juce::PNGImageFormat().writeImageToStream(img, out);
+    {   // a tablature about to be opened: what it gives and leaves out, asked before
+        auto *withDialog = dynamic_cast<GRMGuitarEditor *>(editor.get());
+        withDialog->openTablatureFile(juce::File(GRMG_TAB_FIXTURES).getChildFile("Effects.gp5"));
+        auto t = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
+        juce::File tf(f.getSiblingFile(f.getFileNameWithoutExtension() + "_tab.png"));
+        tf.deleteFile();
+        juce::FileOutputStream to(tf);
+        juce::PNGImageFormat().writeImageToStream(t, to);
+    }
     {   // the mixer on its own
         MixerView mixer(*g);
         mixer.setSize(420, 230);

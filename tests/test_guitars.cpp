@@ -4,7 +4,9 @@
 // The guitars of the plugin (Anthony, 02/12/2026: duplicate a guitar from a right click on its mixer strip): a
 // duplicate is the same guitar (sound, patterns, mixer strip, preset) right after the original, selected, the guitars
 // after it one slot further; it is its own (editing it leaves the original); a deleted guitar takes the ones after it
-// down one slot; the strip's menu duplicates and deletes, never past the slots there are nor the last guitar.
+// down one slot; the strip's menu duplicates and deletes, never past the slots there are nor the last guitar. A
+// guitar's arrangement (03/12/2026: the order its patterns play in, brought by a tablature, for the arrangement view)
+// goes with its patterns: duplicated, moved, kept right when a pattern is inserted or deleted, saved with the session.
 #include <cstdio>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../plugin/PluginProcessor.h"
@@ -55,7 +57,7 @@ static bool same_guitar(GRMGuitarProcessor &p, int a, int b)
     bool patterns = pa.size() == pb.size();
     for (size_t k = 0; patterns && k < pa.size(); ++k)
         patterns = pa[k].to_text() == pb[k].to_text();
-    return patterns && plain(p, a, "force") == plain(p, b, "force") && plain(p, a, "mix_gain") == plain(p, b, "mix_gain") &&
+    return patterns && p.guitar(a).getArrangement() == p.guitar(b).getArrangement() && plain(p, a, "force") == plain(p, b, "force") && plain(p, a, "mix_gain") == plain(p, b, "mix_gain") &&
            plain(p, a, "mix_pan") == plain(p, b, "mix_pan") && p.getPresetName(a) == p.getPresetName(b);
 }
 
@@ -94,7 +96,7 @@ int main()
     {
         set(processor, g, "force", 1.0f + (float)g);
         set(processor, g, "mix_gain", -3.0f * (float)g);
-        processor.guitar(g).setPatterns({pattern(2, g), pattern(4, 5 + g)}, 1);
+        processor.guitar(g).setPatterns({pattern(2, g), pattern(4, 5 + g)}, 1, grmg::Arrangement{{0, 1, 1, g % 2}});
         processor.setPresetName(g, "preset " + juce::String(g));
     }
     set(processor, 0, "mix_pan", 0.4f);
@@ -110,9 +112,27 @@ int main()
 
     // ---- it is its own
     set(processor, 1, "force", 5.0f);
-    processor.guitar(1).setPatterns({pattern(1, 9)}, 0);
-    check(std::abs(plain(processor, 0, "force") - 1.0f) < 1e-4f && processor.guitar(0).getPatterns().size() == 2,
+    processor.guitar(1).setPatterns({pattern(1, 9)}, 0, grmg::Arrangement{{0, 1, 2}});
+    check(std::abs(plain(processor, 0, "force") - 1.0f) < 1e-4f && processor.guitar(0).getPatterns().size() == 2 &&
+              processor.guitar(0).getArrangement().order == std::vector<int>({0, 1, 1, 0}),
           "editing the duplicate leaves the original");
+    check(processor.guitar(1).getArrangement().order == std::vector<int>({0}), "an arrangement keeps only the patterns there are");
+
+    // ---- the arrangement follows its guitar's patterns, and is saved with the session
+    processor.selectGuitar(0);
+    processor.selectPattern(0);
+    processor.addPattern(false); // a new pattern 1: the old pattern 1 is now 2
+    check(processor.guitar(0).getArrangement().order == std::vector<int>({0, 2, 2, 0}), "a pattern inserted: the arrangement follows");
+    processor.selectPattern(0);
+    processor.deletePattern(); // pattern 0 leaves the song
+    check(processor.guitar(0).getArrangement().order == std::vector<int>({1, 1}), "a pattern deleted: it leaves the arrangement");
+    juce::MemoryBlock saved;
+    processor.getStateInformation(saved);
+    processor.guitar(0).setPatterns(processor.guitar(0).getPatterns(), 0, {});
+    processor.setStateInformation(saved.getData(), (int)saved.getSize());
+    check(processor.guitar(0).getArrangement().order == std::vector<int>({1, 1}) &&
+              processor.guitar(2).getArrangement().order == std::vector<int>({0, 1, 1, 1}),
+          "every guitar's arrangement saved with the session and read back");
 
     // ---- the strip's menu
     MixerView mixer(processor);

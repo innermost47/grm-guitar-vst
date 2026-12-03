@@ -55,6 +55,13 @@ measured without a host.
   keyswitches chose.
 - `core/engine.hpp`, `core/voice.hpp`, `core/magnetic_pickup.hpp`, `core/amp/*`: the real-time part.
 - `core/offline_renderer.hpp`: the engine without a host, for tools and tests.
+- `core/arrangement.hpp`: **`Arrangement`**, the order a guitar's patterns play in through a song; it follows the
+  patterns when one is inserted or deleted.
+- `core/tab/`: tablatures. `models/tab.hpp` holds a tab as every format gives it (**`TabScore`**: bars, tracks,
+  beats, notes and their articulations). `tab_file.hpp` picks the reader by extension (a new format is one line of
+  its table); `gp_reader.hpp` reads Guitar Pro 3 to 5 (on `gp_bytes.hpp`); `tab_import.hpp` turns a score into
+  guitars, patterns and their arrangement (repeats unfolded, identical sections shared); `tab_export.hpp` does the
+  reverse, for the writers to come.
 
 ## The solver thread
 
@@ -105,9 +112,13 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
 ## The plugin and its interface
 
 - `plugin/PluginProcessor.*`: the parameters (one set per guitar, prefixed by its index: `paramId`), the guitars,
-  the shared rooms, the state (the parameters, and each guitar's patterns as text, Feel lanes included).
+  the shared rooms, the state (the parameters, and each guitar's patterns as text, Feel lanes included, and its
+  arrangement). `openTablature` puts a tab's guitars in place of the session's.
 - `plugin/GuitarTrack.*`: one guitar: reads its parameters into a `models::Settings` (`readSettings`), owns its
-  patterns, its engine and its mailboxes. Another GRM instrument would plug in here.
+  patterns and their arrangement, its engine and its mailboxes. Another GRM instrument would plug in here.
+- `plugin/services/`: what the interface asks of the outside world: `UpdateChecker`, `PresetLibrary`,
+  `GuitarTuning` (a guitar's tuning, from the list or Custom), `TablatureFile` (a tab opened and the summary its
+  dialog shows).
 - `plugin/PluginEditor.*`: the layout. On the left the settings of the selected guitar (`SideTabs`, `ParamPanel`)
   and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
   `MasterStrip`) and the neck (`NeckView`); below, the roll (`RollView`) with its Feel lanes (`StepLane`).

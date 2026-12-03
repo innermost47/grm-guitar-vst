@@ -199,6 +199,20 @@ namespace grmg
     constexpr double PINCH_DAMP = 3000.0, PINCH_HOLD_S = 0.004, PINCH_OFFSET = 0.005;
     constexpr double TOUCH_LAND_S = 0.001, TOUCH_LIFT_S = 0.005;
     constexpr int PINCH_MAX_N = 8, HARMONIC_MAX_N = 12;
+    constexpr double NATURAL_NODE_TOLERANCE = 0.012; // a natural harmonic's fret against its node (a share of the string)
+
+    // ---- tablatures (Guitar Pro, TuxGuitar): a score's tracks as guitars, its sections as patterns
+    constexpr int MAX_GUITARS = 8;             // the plugin's guitars
+    constexpr int MAX_PATTERNS = 24;           // a guitar's patterns (a key plays each)
+    constexpr int TAB_MAX_UNFOLD = 16;         // a score played through, its repeats unfolded: its bars this many times at most
+    constexpr int TAB_MAX_BAR_GROUP = 4;       // bars of odd eighths joined (7/8 + 7/8: a bar of 7 quarters)
+    constexpr double TAB_QUANTUM = 1.0 / 48.0; // the smallest time a tablature writes, in quarters (64ths, triplets)
+    constexpr double TAB_STACCATO = 0.5;       // a staccato note sounds half its value
+    constexpr double TAB_GHOST_VELOCITY = 0.35, TAB_ACCENT_GAIN = 1.2;
+    // a tablature's vibrato has no depth: a usual one, and a wide one (semitones)
+    constexpr double TAB_VIBRATO = 0.3, TAB_WIDE_VIBRATO = 0.75;
+    // the dynamics of a score, ppp to fff, as the roll's velocities
+    constexpr double TAB_DYNAMICS[8] = {0.25, 0.35, 0.45, 0.55, 0.65, 0.8, 0.9, 1.0};
 
     // ---- the live player (MIDI keys): LiveHand
     // the keyswitches start at C-1 (MIDI 12, below any guitar): Sustain, Palm mute, Dead, Legato, Slide, Pinched

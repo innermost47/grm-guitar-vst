@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.5.0 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.6.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -70,6 +70,13 @@ if(GRMG_BUILD_TESTS)
     add_executable(test_harmonics tests/test_harmonics.cpp)
     target_link_libraries(test_harmonics PRIVATE grm_core)
     add_test(NAME guitar_harmonics COMMAND test_harmonics)
+    add_executable(test_tabs tests/test_tabs.cpp)
+    target_link_libraries(test_tabs PRIVATE grm_core)
+    add_test(NAME tab_import_export COMMAND test_tabs)
+    add_executable(test_gp_read tests/test_gp_read.cpp)
+    target_link_libraries(test_gp_read PRIVATE grm_core)
+    target_compile_definitions(test_gp_read PRIVATE GRMG_TAB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tabs")
+    add_test(NAME gp_read COMMAND test_gp_read)
     add_executable(test_live_expression tests/test_live_expression.cpp)
     target_link_libraries(test_live_expression PRIVATE grm_core)
     add_test(NAME guitar_live_expression COMMAND test_live_expression)
@@ -158,6 +165,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/speaker-slash.svg
             assets/icons/stop.svg
             assets/icons/strum.svg
+            assets/icons/tablature.svg
             assets/icons/steps-clone.svg
             assets/icons/steps-vary.svg
             assets/icons/steps-dice.svg
@@ -181,6 +189,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/services/UpdateChecker.cpp
         plugin/services/GuitarTuning.cpp
         plugin/services/PresetLibrary.cpp
+        plugin/services/TablatureFile.cpp
         plugin/widgets/PresetBar.cpp
         plugin/widgets/TensionView.cpp
         plugin/widgets/VuMeter.cpp
@@ -268,6 +277,7 @@ if(GRMG_BUILD_PLUGIN)
         grmg_add_plugin_test(plugin_host_test)
         grmg_add_plugin_test(plugin_cpu_test)
         grmg_add_plugin_test(editor_snapshot)
+        target_compile_definitions(editor_snapshot PRIVATE GRMG_TAB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tabs")
         grmg_add_plugin_test(app_screenshot)
         grmg_add_plugin_test(test_icons)
         add_test(NAME interface_icons COMMAND test_icons)
@@ -285,5 +295,8 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME interface_roll_tools COMMAND test_roll_tools)
         grmg_add_plugin_test(test_guitars)
         add_test(NAME guitar_tracks COMMAND test_guitars)
+        grmg_add_plugin_test(test_tab_open)
+        target_compile_definitions(test_tab_open PRIVATE GRMG_TAB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tabs")
+        add_test(NAME tab_open COMMAND test_tab_open)
     endif()
 endif()

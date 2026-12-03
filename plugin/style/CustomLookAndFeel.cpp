@@ -78,7 +78,7 @@ juce::TextLayout CustomLookAndFeel::layoutTooltipText(const juce::String &text, 
     juce::AttributedString s;
     s.setJustification(juce::Justification::centredLeft);
 
-    s.append(text, juce::Font(juce::FontOptions(theme::FontFamily::load().notoRegular).withHeight(tooltipFontSize)), colour);
+    s.append(text, juce::Font(juce::FontOptions(theme::FontFamily::shared().notoRegular).withHeight(tooltipFontSize)), colour);
 
     juce::TextLayout tl;
     tl.createLayoutWithBalancedLineLengths(s, (float)maxToolTipWidth);
@@ -146,7 +146,7 @@ void CustomLookAndFeel::drawButtonText(juce::Graphics &g, juce::TextButton &butt
         textColour = textColour.withAlpha(0.5f);
 
     g.setColour(textColour);
-    g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::load().notoBold).withHeight(appTheme.typography.regular)));
+    g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::shared().notoBold).withHeight(appTheme.typography.regular)));
 
     g.drawFittedText(button.getButtonText(), button.getLocalBounds(), juce::Justification::centred, 2, 0.8f);
 }
@@ -206,7 +206,7 @@ void CustomLookAndFeel::drawToggleButton(juce::Graphics &g, juce::ToggleButton &
         textColour = juce::Colour(palette.warmWhite);
 
     g.setColour(textColour.withMultipliedAlpha(alpha));
-    g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::load().notoRegular).withHeight(appTheme.typography.regular)));
+    g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::shared().notoRegular).withHeight(appTheme.typography.regular)));
     g.drawFittedText(button.getButtonText(), textBounds.toNearestInt(), juce::Justification::centredLeft, 1, 0.85f);
 }
 
@@ -263,17 +263,17 @@ void CustomLookAndFeel::drawAlertBox(juce::Graphics &g, juce::AlertWindow &alert
 
 juce::Font CustomLookAndFeel::getAlertWindowTitleFont()
 {
-    return juce::Font(juce::FontOptions(theme::FontFamily::load().michroma).withHeight(appTheme.typography.subtitle));
+    return juce::Font(juce::FontOptions(theme::FontFamily::shared().michroma).withHeight(appTheme.typography.subtitle));
 }
 
 juce::Font CustomLookAndFeel::getAlertWindowMessageFont()
 {
-    return juce::Font(juce::FontOptions(theme::FontFamily::load().notoBold).withHeight(appTheme.typography.regular));
+    return juce::Font(juce::FontOptions(theme::FontFamily::shared().notoBold).withHeight(appTheme.typography.regular));
 }
 
 juce::Font CustomLookAndFeel::getAlertWindowFont()
 {
-    return juce::Font(juce::FontOptions(theme::FontFamily::load().notoRegular).withHeight(appTheme.typography.regular));
+    return juce::Font(juce::FontOptions(theme::FontFamily::shared().notoRegular).withHeight(appTheme.typography.regular));
 }
 
 void CustomLookAndFeel::drawComboBox(juce::Graphics &g, int width, int height, bool isButtonDown, int buttonX,
@@ -317,7 +317,7 @@ void CustomLookAndFeel::drawComboBox(juce::Graphics &g, int width, int height, b
 juce::Font CustomLookAndFeel::getComboBoxFont(juce::ComboBox & /*box*/)
 {
     auto fontSize = appTheme.typography.regular;
-    return juce::Font(juce::FontOptions(theme::FontFamily::load().notoRegular).withHeight(fontSize));
+    return juce::Font(juce::FontOptions(theme::FontFamily::shared().notoRegular).withHeight(fontSize));
 }
 
 void CustomLookAndFeel::positionComboBoxText(juce::ComboBox &box, juce::Label &label)
@@ -351,23 +351,23 @@ void CustomLookAndFeel::drawLabel(juce::Graphics &g, juce::Label &label)
     auto currentFont = label.getFont();
     auto fontName = currentFont.getTypefaceName();
 
-    if (fontName == theme::FontFamily::load().michroma->getName())
+    if (fontName == theme::FontFamily::shared().michroma->getName())
     {
-        g.setFont(juce::FontOptions(theme::FontFamily::load().michroma).withHeight(currentSize));
+        g.setFont(juce::FontOptions(theme::FontFamily::shared().michroma).withHeight(currentSize));
     }
     else
     {
         if (label.getFont().isBold())
         {
-            g.setFont(juce::FontOptions(theme::FontFamily::load().notoBold).withHeight(currentSize));
+            g.setFont(juce::FontOptions(theme::FontFamily::shared().notoBold).withHeight(currentSize));
         }
         else if (label.getFont().isItalic())
         {
-            g.setFont(juce::FontOptions(theme::FontFamily::load().notoItalic).withHeight(currentSize));
+            g.setFont(juce::FontOptions(theme::FontFamily::shared().notoItalic).withHeight(currentSize));
         }
         else
         {
-            g.setFont(juce::FontOptions(theme::FontFamily::load().notoRegular).withHeight(currentSize));
+            g.setFont(juce::FontOptions(theme::FontFamily::shared().notoRegular).withHeight(currentSize));
         }
     }
 
@@ -731,7 +731,7 @@ void CustomLookAndFeel::drawPopupMenuItem(juce::Graphics &g, const juce::Rectang
     if (!isActive)
         textColour = textColour.withAlpha(0.4f);
 
-    g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::load().notoRegular).withHeight(appTheme.typography.regular)));
+    g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::shared().notoRegular).withHeight(appTheme.typography.regular)));
 
     auto itemBounds = area.reduced(10, 0);
     if (isTicked)
@@ -841,7 +841,7 @@ void CustomLookAndFeel::drawProgressBar(juce::Graphics &g, juce::ProgressBar &ba
 
     if (textToShow.isNotEmpty() && progress >= 0.0)
     {
-        g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::load().notoBold).withHeight(appTheme.typography.regular)));
+        g.setFont(juce::Font(juce::FontOptions(theme::FontFamily::shared().notoBold).withHeight(appTheme.typography.regular)));
 
         const auto textArea = juce::Rectangle<int>(0, 0, width, height);
         const auto filledInt = filled.getSmallestIntegerContainer();
