@@ -496,6 +496,27 @@ namespace grmg::models
         int harmonic_n = 0;
     };
 
+    // What the roll's articulation tools give a note: the attack, and each of the left hand's effects on or off with
+    // how much of it (an amount stays when its effect is off, for the next time it is switched on)
+    struct ArticulationBrush
+    {
+        enum BendShape
+        {
+            bend_up = 0,        // the finger pushes the string up early in the note and holds it
+            bend_release = 1,   // ... then lets it back down before the note ends
+            prebend_release = 2 // struck already bent, then let down
+        };
+        int attack = RollNote::picked;
+        bool bend = false;
+        int bend_shape = bend_up;
+        double bend_semitones = 2.0; // a whole tone
+        bool vibrato = false;
+        double vibrato_semitones = 0.5;
+        int harmonic = RollNote::no_harmonic;
+        int touched_n = 2; // the octave, over the 12th fret
+        int pinch_n = 0;   // the harmonic nearest where the pick falls
+    };
+
     // The Feel lanes of a pattern: one step per sixteenth from its start, written in notches, played as a smooth curve
     // through them. force: -1 .. 1 (0 the player's own), timing: -1 (ahead) .. 1 (behind), palm: 0 (lifted) .. 1 (a
     // light palm, never a full palm mute: the note's Palm mute is that). Empty: the pattern's Feel preset.

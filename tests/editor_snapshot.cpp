@@ -6,6 +6,7 @@
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/PluginEditor.h"
 #include "../plugin/views/MixerView.h"
+#include "../core/articulation_tool.hpp"
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
@@ -42,6 +43,28 @@ int main(int argc, char** argv) {
         n.length = 1.5;
         lead.notes.push_back(n);
     }
+    // one of each articulation along the melody (the roll's palette): hammer-on, slide, bend, pull-off with a
+    // vibrato, pinched harmonic, touched harmonic, slide down
+    using grmg::ArticulationTool;
+    grmg::models::ArticulationBrush brush;
+    auto with = [&](int k, ArticulationTool::Tool tool, double amount = -1.0)
+    {
+        if (amount < 0.0)
+            ArticulationTool::set(brush, tool, true);
+        else
+            ArticulationTool::choose(brush, tool, amount);
+        ArticulationTool::apply(brush, tool, lead.notes[(size_t)k]);
+    };
+    with(1, ArticulationTool::legato);
+    with(2, ArticulationTool::slide);
+    with(3, ArticulationTool::pick);
+    with(3, ArticulationTool::bend, 2.0);
+    with(4, ArticulationTool::legato);
+    with(4, ArticulationTool::vibrato, 0.5);
+    with(5, ArticulationTool::pick);
+    with(5, ArticulationTool::pinch, 0.0);
+    with(6, ArticulationTool::harmonic, 2.0);
+    with(7, ArticulationTool::slide);
     grmg::models::RollNote dead;
     dead.string = 2;
     dead.fret = 5;
