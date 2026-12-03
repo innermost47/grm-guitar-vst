@@ -389,7 +389,8 @@ int main()
         s.amp.lead.gain = 8.0;
         auto model = std::make_shared<Model>();
         model->solve(s, SR, nullptr, false);
-        Engine engine;
+        auto owned = std::make_unique<Engine>(); // on the heap: an engine is too large for a thread's stack
+        Engine &engine = *owned;
         engine.prepare(SR);
         engine.set_model(model.get());
         for (int i = 0; i < 6; ++i)

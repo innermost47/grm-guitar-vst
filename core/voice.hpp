@@ -10,7 +10,8 @@
 //     exponentials); the palm's pressure drops while the pick goes through and comes back (PALM_RECOVER);
 //   - the onset is the release itself, softened by the release time of the attack network, after the pick's push
 //     (it slips and scrapes on the string);
-//   - a hard attack: the string bounces off the last fret, its tension rises with its vibration (pitch glide).
+//   - a hard attack: the string bounces off the last fret, its tension rises with its vibration (pitch glide);
+//   - the fretting finger pushes the string aside (a bend) or rocks it (a vibrato): every mode follows the tension.
 // And one string answering the others through the bridge (sympathetic strings): each mode a resonator
 // driven by the velocity of the bridge, V = Y(f_n) F_others (sympathetic_response in grm_guitar.py).
 #pragma once
@@ -108,6 +109,8 @@ namespace grmg
 			if (carry && carry->active)
 				for (int k = 0; k < carry->count_; ++k)
 					carried[(size_t)carry->plane_[(size_t)k]][(size_t)carry->n_[(size_t)k] - 1] = carry->sounding(k);
+			// the finger that bends or rocks the string goes on doing it when another lands or leaves
+			pitch_ = (carry && carry->active) ? carry->pitch_ : Pitch{};
 			what = p;
 			++starts;
 			sr_ = sr;
@@ -212,6 +215,7 @@ namespace grmg
 						z_[m] = scale * a * cplx(1.0, -sg / wd) + kept;
 						step_[m] = std::exp(cplx(-sg, wd) / sr_);
 						rate_[m] = cplx(-sg, wd);
+						ratio_[m] = 1.0;
 						free_w_[m] = 2 * PI * f_free;
 						free_sg_[m] = sg_free;
 						hand_ratio_[m] = p.palm ? p.palm->ratio_at((size_t)k) : 1.0;
@@ -270,8 +274,35 @@ namespace grmg
 			hand_ = hand_to_ = p.palm ? 1.0 : 0.0;
 			moving_ = false;
 			start_tension(pl, voicing);
+			applied_cents_ = 0.0;
+			follow_pitch();
 			active = count_ + over_ > 0;
 		}
+
+		// the fretting finger pushes the string aside: its pitch glides to `cents` over the fret in `seconds` (the
+		// finger speeds up and slows down), from where it is now
+		void bend(double cents, double seconds)
+		{
+			pitch_.from = pitch_.path();
+			pitch_.to = cents;
+			pitch_.t = 0;
+			pitch_.len = std::max<long>(1, (long)(seconds * sr_));
+			follow_pitch();
+		}
+
+		// the finger rocks the string: `cents` from the lowest to the highest pitch, `rate` times a second, reached in
+		// VIBRATO_ONSET_S (0 cents: it settles). Across the string (a steel string pushed aside) the pitch only rises
+		// above the note; along it (`axial`, a classical player's) it goes around the note.
+		void vibrato(double cents, double rate, bool axial)
+		{
+			pitch_.depth_to = std::max(cents, 0.0);
+			pitch_.rate = rate;
+			pitch_.axial = axial;
+			follow_pitch();
+		}
+
+		// the pitch the fretting hand gives now (cents over the fret)
+		double cents() const { return pitch_.cents(); }
 
 		// a hand lands on the string (a finger relaxing, a flat hand, the palm): skin on a string takes more from the
 		// fast modes than from the fundamental, so each mode loses extra * (1 + sqrt(f / f1)) / 2 more per second (at
@@ -361,12 +392,16 @@ namespace grmg
 				int end = palm ? (int)std::min<long>(samples, t + (regain_end_ - t_)) : samples;
 				if (moving_)
 					end = std::min(end, t + MOVE_STEP);
+				if (pitch_.moving())
+					end = std::min(end, t + PITCH_STEP);
 				const int from = t;
 				t = (this->*ring_for(palm, contact, tension))(b, t, end);
 				if (t < 0)
 					return;
 				if (moving_)
 					advance_move(t - from);
+				if (pitch_.moving())
+					advance_pitch(t - from);
 			}
 			if (b.peak < 1e-7 && t_ > (long)(0.05 * sr_))
 				active = false;
@@ -428,14 +463,78 @@ namespace grmg
 				const double w = free_w_[m] * (1.0 + hand_ * (hand_ratio_[m] - 1.0));
 				const double sg = free_sg_[m] + hand_ * hand_sigma_[m] + extra_[m];
 				const double wd = sg < w ? std::sqrt(w * w - sg * sg) : 1e-3; // past critical: it only creeps to rest
-				rate_[m] = cplx(-sg, wd);
-				step_[m] = std::exp(cplx(-sg, wd * (1.0 + glide_)) / sr_);
+				rate_[m] = cplx(-sg, wd * ratio_[m]);
+				step_[m] = std::exp(cplx(-sg, wd * ratio_[m] * (1.0 + glide_)) / sr_);
 				for (int c = 0; c < coils_; ++c)
 					coil_vel_[(size_t)c][m] = rate_[m] * coil_disp_[(size_t)c][m];
 				fret_rate_[m] = rate_[m] * at_fret_[m];
 			}
 			if (u >= 1.0)
 				moving_ = false;
+		}
+
+		// what the fretting hand does to the pitch: a bend gliding from `from` to `to` (cents) over len samples, a
+		// vibrato of depth `depth` (cents, peak to peak) gliding to depth_to, at `rate` Hz, at `phase`
+		struct Pitch
+		{
+			double from = 0.0, to = 0.0;
+			long t = 1, len = 1; // t = len: the bend reached
+			double depth = 0.0, depth_to = 0.0, rate = 0.0, phase = 0.0;
+			bool axial = false;
+
+			double path() const
+			{
+				const double u = std::min(1.0, (double)t / (double)len), s = u * u * (3.0 - 2.0 * u);
+				return from + s * (to - from);
+			}
+			double cents() const
+			{
+				if (depth <= 0.0)
+					return path();
+				return path() + 0.5 * depth * (axial ? std::sin(phase) : 1.0 - std::cos(phase));
+			}
+			bool moving() const { return t < len || depth > 0.0 || depth_to > 0.0; }
+		};
+		Pitch pitch_;
+		double applied_cents_ = 0.0;				 // the pitch the modes were last tuned to
+		std::array<double, SLOTS> ratio_{};		 // each slot's frequency over the unbent one's
+
+		// the pitch moves on by `samples`
+		void advance_pitch(int samples)
+		{
+			pitch_.t = std::min(pitch_.len, pitch_.t + samples);
+			pitch_.phase = std::fmod(pitch_.phase + 2 * PI * pitch_.rate * samples / sr_, 2 * PI);
+			const double follow = 1.0 - std::exp(-3.0 * samples / (VIBRATO_ONSET_S * sr_));
+			pitch_.depth += (pitch_.depth_to - pitch_.depth) * follow;
+			if (pitch_.depth_to <= 0.0 && pitch_.depth < 0.05)
+				pitch_.depth = 0.0; // settled: the last twentieth of a cent goes at once
+			follow_pitch();
+		}
+
+		// the modes tuned to the pitch the hand gives: the tension k times the string's, each mode n of a stiff string
+		// at sqrt((k + B n^2) / (1 + B n^2)) of its frequency (f1 follows sqrt(k), the stiffness does not). Each slot
+		// turns by the change, a rotation of modulus exactly 1 (as the tension's own glide, retune)
+		void follow_pitch()
+		{
+			const double cents = pitch_.cents();
+			if (std::abs(cents - applied_cents_) < 0.01)
+				return;
+			applied_cents_ = cents;
+			const double k = std::pow(2.0, cents / 600.0);
+			for (int m = 0; m < count_; ++m)
+			{
+				const size_t s = (size_t)m;
+				const double bn2 = what.place.B * n_[s] * n_[s];
+				const double r = std::sqrt((k + bn2) / (1.0 + bn2));
+				const double wd = rate_[s].imag() / ratio_[s];
+				const double th = wd * (r - ratio_[s]) * (1.0 + glide_) / sr_, q = 0.25 * th * th, inv = 1.0 / (1.0 + q);
+				step_[s] = cmul(step_[s], cplx((1.0 - q) * inv, th * inv));
+				rate_[s] = cplx(rate_[s].real(), wd * r);
+				ratio_[s] = r;
+				for (int c = 0; c < coils_; ++c)
+					coil_vel_[(size_t)c][s] = rate_[s] * coil_disp_[(size_t)c][s];
+				fret_rate_[s] = rate_[s] * at_fret_[s];
+			}
 		}
 		int coils_ = 0;
 		std::array<int, MAX_COILS> coil_pickup_{}, coil_index_{};

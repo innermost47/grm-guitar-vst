@@ -315,6 +315,28 @@ namespace grmg
         }
 
         // ------------------------------------------------------------ text form (plugin state)
+        // a note's articulation after its other fields, when it has one: attack, vibrato, bend points (at, semitones)
+        static void read_articulation(std::istream &in, models::RollNote &n)
+        {
+            int attack = 0;
+            size_t points = 0;
+            if (!(in >> attack >> n.vibrato >> points))
+            {
+                in.clear();
+                n.vibrato = 0.0;
+                return;
+            }
+            n.attack = std::clamp(attack, (int)models::RollNote::picked, (int)models::RollNote::slide);
+            n.vibrato = std::clamp(n.vibrato, 0.0, VIBRATO_MAX_SEMITONES);
+            for (size_t k = 0; k < std::min(points, MAX_BEND_POINTS); ++k)
+            {
+                models::BendPoint p;
+                if (!(in >> p.at >> p.semitones))
+                    break;
+                n.bend.push_back({std::clamp(p.at, 0.0, 1.0), std::clamp(p.semitones, 0.0, BEND_MAX_SEMITONES)});
+            }
+        }
+
         std::string to_text() const
         {
             std::ostringstream o;
@@ -350,8 +372,18 @@ namespace grmg
                 lane("feel_palm", feel.palm);
             }
             for (const auto &n : notes)
+            {
                 o << "note " << n.string << " " << n.fret << " " << n.start << " " << n.length << " " << n.velocity << " "
-                  << (n.palm ? 1 : 0) << " " << n.end << " " << (n.dead ? 1 : 0) << "\n";
+                  << (n.palm ? 1 : 0) << " " << n.end << " " << (n.dead ? 1 : 0);
+                // its articulation, only when it has one (an older version skips the rest of the line)
+                if (n.attack != models::RollNote::picked || n.vibrato > 0.0 || !n.bend.empty())
+                {
+                    o << " " << n.attack << " " << n.vibrato << " " << n.bend.size();
+                    for (const auto &p : n.bend)
+                        o << " " << p.at << " " << p.semitones;
+                }
+                o << "\n";
+            }
             for (const auto &s : strums)
             {
                 o << "strum " << s.start << " " << s.length << " " << (s.up ? 1 : 0) << " " << s.velocity << " "
@@ -425,7 +457,10 @@ namespace grmg
                         n.end = std::min(std::max(end, 0), 2); // older songs: no ending written (it rings)
                         int dead = 0;
                         if (in >> dead)
+                        {
                             n.dead = dead != 0;
+                            read_articulation(in, n);
+                        }
                         else
                             in.clear();
                     }

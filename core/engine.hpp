@@ -458,6 +458,12 @@ namespace grmg
 						break;
 					}
 				break;
+			case models::EventType::bend:
+				voices_[(size_t)e.string].bend(e.cents, e.seconds);
+				break;
+			case models::EventType::vibrato:
+				voices_[(size_t)e.string].vibrato(e.cents, e.rate, e.axial);
+				break;
 			case models::EventType::palm_on:
 			case models::EventType::palm_off:
 				song_palm_ = e.type == models::EventType::palm_on;

@@ -85,7 +85,9 @@ namespace grmg::models
         damp,
         squeak,
         palm_on,
-        palm_off
+        palm_off,
+        bend,   // the fretting finger pushes the string aside: its pitch glides to `cents` in `seconds`
+        vibrato // the finger rocks: `cents` from the lowest to the highest pitch, `rate` times a second (0 cents: it stops)
     };
 
     struct CompileOptions
@@ -314,6 +316,9 @@ namespace grmg::models
         // a damp: the hand that lands (its palm network: the modes move under it; none: it only takes) and how fast
         const Palm *contact = nullptr;
         double land_s = 0.0; // 0: a hand's ordinary landing
+        // a bend or a vibrato: the pitch (cents over the fret), the time to reach it, the vibrato's rate (Hz)
+        double cents = 0.0, seconds = 0.0, rate = 0.0;
+        bool axial = false; // a vibrato along the string (a classical player's): around the note, not only above it
     };
 
     struct Stroke
@@ -340,6 +345,8 @@ namespace grmg::models
         int chord_order;
         bool hand_lifts = false; // it ends when the hand leaves for a new chord shape: it stops ahead of that stroke
         bool up = false;         // struck by an upstroke
+        int note = -1;           // the roll's note it plays (its bend, its vibrato), -1: a strum's string
+        int attack = 0;          // models::RollNote::Attack: born from the fretting hand when not picked
     };
 
     struct Body
@@ -440,6 +447,12 @@ namespace grmg::models
         double hollow = 1.0;
     };
 
+    // One point of a note's bend: where (a share of the note's length) and how far up (semitones over the fret)
+    struct BendPoint
+    {
+        double at = 0.0, semitones = 0.0;
+    };
+
     struct RollNote
     {
         int string = 0;
@@ -456,6 +469,17 @@ namespace grmg::models
         int end = ring;
         bool dead = false;
         bool selected = false;
+        // how the note starts: struck (the pick or a finger of the right hand), or born from the fretting hand on the
+        // note before it on its string (legato: a finger hammers on or pulls off; slide: the finger slides there)
+        enum Attack
+        {
+            picked = 0,
+            legato = 1,
+            slide = 2
+        };
+        int attack = picked;
+        std::vector<BendPoint> bend; // its pitch curve over its length, by `at` (empty: not bent)
+        double vibrato = 0.0;        // the finger's vibrato, semitones from its lowest to its highest pitch (0: none)
     };
 
     // The Feel lanes of a pattern: one step per sixteenth from its start, written in notches, played as a smooth curve
@@ -708,6 +732,7 @@ namespace grmg::models
         double ring;
         int end;
         bool dead;
+        int note = -1; // the roll's note it plays
     };
 
     struct Moment

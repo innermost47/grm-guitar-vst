@@ -163,6 +163,33 @@ namespace grmg
     constexpr int HAND_SPAN_FRETS = 4;
     constexpr double FINGER_LEAD_SHARE = 0.03, FINGER_LEAD_MIN = 0.004, FINGER_LEAD_MAX = 0.012, FINGER_LEAD_JITTER = 0.002;
     constexpr double SHIFT_TOUCH_DELAY = 0.002;
+
+    // ---- the fretting hand's articulations (a note born from the left hand, a slide, a bend, a vibrato)
+    // a legato or slide note takes over the note its string rings, if that one rings up to it (within this, s: a
+    // player does not damp a string so short a time before playing it again, the note is held to the next);
+    // otherwise a legato note is a tap (the finger hammers a still string) and a slide comes from below
+    constexpr double LEGATO_GAP_S = 0.06;
+    constexpr double LEGATO_TIMING_SD = 0.004; // the fretting hand's own timing error (s, Looseness 1)
+    // a hammer-on: the finger slams the string onto its fret from the action's height there (times the velocity
+    // over 0.8); a pull-off: the finger drags the string aside by this (m) before it slips off and plucks it
+    constexpr double HAMMER_SHARE = 1.0, PULL_OFF_DEPTH = 0.0015;
+    // a slide: the finger travels at this speed along the neck (m/s), the string stopped by each fret wire it
+    // passes, at least SLIDE_MIN_S, at most SLIDE_SHARE_MAX of the note it leaves; from below, SLIDE_IN_FRETS lower
+    constexpr double SLIDE_SPEED = 0.8, SLIDE_MIN_S = 0.03, SLIDE_SHARE_MAX = 0.5;
+    constexpr int SLIDE_IN_FRETS = 3;
+    // a bend (the string held at the nut and the saddle, Grimes, PLOS ONE 2014): what the fingers hold sideways (N:
+    // about 2 kg, three fingers and the wrist; a tone on a 10 at the 12th fret takes 11 N) and the room across the
+    // fingerboard (m, the high E pushed past the G: two and a half string spacings). On 10s: a tone and a half on the
+    // high E at the 12th fret; an acoustic's wound G hardly a tone. The roll's limits: two tones (the usual extreme),
+    // vibrato depth, bend points per note
+    constexpr double BEND_FINGER_FORCE = 20.0, BEND_ROOM = 0.025;
+    constexpr double BEND_MAX_SEMITONES = 4.0, VIBRATO_MAX_SEMITONES = 2.0;
+    constexpr size_t MAX_BEND_POINTS = 16;
+    // a vibrato: its rate (Hz; players 4.5 to 7, Fletcher & Rossing ch. 9 for the voice, the same order on the guitar),
+    // how long it takes to reach its depth, its rate's wander from note to note (share, Looseness 1)
+    constexpr double VIBRATO_HZ = 5.5, VIBRATO_ONSET_S = 0.15, VIBRATO_RATE_SD = 0.06;
+    // the voice follows a moving pitch every this many samples
+    constexpr int PITCH_STEP = 32;
     constexpr double LONG_COUPLING = 0.3, LONG_TAU = 0.04, V_REF = 0.3, PAD_EDGE = 0.001, FRET_CROWN = 0.002, FRET_BUMP = 0.3;
     constexpr double SENSOR_SCALE[3] = {1.0, PICKUP_LEVEL, PIEZO_LEVEL};
 

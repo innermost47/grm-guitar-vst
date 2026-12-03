@@ -37,6 +37,8 @@ namespace grmg
 		std::array<std::array<double, NUM_FRETS>, NUM_STRINGS> y0{}, tau{};
 		std::array<std::array<std::shared_ptr<const models::Palm>, NUM_FRETS>, NUM_STRINGS> palm{};
 		std::array<models::Action, NUM_FRETS> action{};
+		// how far a finger can bend each string at each fret (semitones, bend_network)
+		std::array<std::array<double, NUM_FRETS>, NUM_STRINGS> bend_reach{};
 		models::Body body;
 		std::vector<float> body_ir;
 		std::array<std::vector<float>, 2> room_ir;
@@ -59,6 +61,12 @@ namespace grmg
 
 		int open_midi(int i) const { return s.open_midi[(size_t)i]; }
 		const models::GuitarString &string(int i) const { return strings[(size_t)i]; }
+		// a nylon string (a classical guitar's: its player's vibrato rolls along the string)
+		bool nylon(int i) const
+		{
+			const auto *m = strings[(size_t)i].material;
+			return m == &STRING_MATERIALS[NYLON_PLAIN] || m == &STRING_MATERIALS[NYLON_WOUND];
+		}
 		// the core against the diameter of an all-steel string of the same mass (the squeak network's measure)
 		double core_fraction(int i) const { return strings[(size_t)i].bending / steel_equivalent_diameter(strings[(size_t)i].mu); }
 
@@ -180,6 +188,7 @@ namespace grmg
 				tension = previous->tension;
 				place = previous->place;
 				action = previous->action;
+				bend_reach = previous->bend_reach;
 			}
 			else
 			{
@@ -190,6 +199,7 @@ namespace grmg
 					// the tension the note asks (it does not depend on the stiffness), then the core's modulus under it
 					tension[(size_t)i] = tune_string_model(g.L, g.mu, midi_hz(open_midi(i)), bend, g.material->E)["T"];
 					const double E = string_modulus(g, tension[(size_t)i]);
+					const double EA = E * PI * g.bending * g.bending / 4.0; // the core carries the stretch
 					for (int f = 0; f < NUM_FRETS; ++f)
 					{
 						const auto r = play_string_model(g.L, g.mu, tension[(size_t)i], f, bend, E);
@@ -204,6 +214,7 @@ namespace grmg
 						p.E = E;
 						p.magnetic = g.magnetic;
 						p.wound = g.wound;
+						bend_reach[(size_t)i][(size_t)f] = grmg::bend_reach(g.L, f, tension[(size_t)i], EA);
 					}
 				}
 				for (int f = 0; f < NUM_FRETS; ++f)
