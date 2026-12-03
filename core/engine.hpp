@@ -208,11 +208,14 @@ namespace grmg
 					}
 				}
 			}
+			// a harmonic of the octave: the note an octave below, touched over its 12th fret
+			const bool octave = !legato && hand_.style == LiveHand::Style::harmonic;
+			const int stopped = octave ? midi - 12 : midi;
 			if (string < 0)
-				string = choose_string(midi, channel);
+				string = choose_string(stopped, channel);
 			if (string < 0)
 				return;
-			const int fret = midi - m.open_midi(string);
+			const int fret = stopped - m.open_midi(string);
 			if (fret < 0 || fret >= NUM_FRETS)
 				return;
 			auto &voice = voices_[(size_t)string];
@@ -221,7 +224,7 @@ namespace grmg
 			else
 			{
 				hand_.clear_string(string); // struck again, the string forgets the keys it had
-				pluck_string(string, fret, velocity);
+				strike_harmonic(string, fret, velocity);
 				if (hand_.style == LiveHand::Style::dead)
 					schedule(DEAD_TOUCH, string, nullptr);
 			}
@@ -314,13 +317,15 @@ namespace grmg
 				s.on = false;
 			sym_set_ = false;
 		}
-		void pluck_string(int i, int fret, double velocity)
+		// string i struck at `fret`, the pick at `at` (a share of the vibrating length; < 0: where the player strikes)
+		void pluck_string(int i, int fret, double velocity, double at = -1.0)
 		{
 			if (!model_)
 				return;
 			const Model &m = *model_;
 			const double gain = m.y0[(size_t)i][(size_t)fret] / Y_REF * std::pow(std::max(velocity, 0.0) / 0.8, live_velocity_curve);
-			models::Pluck p = FrettingHand::pluck(m, i, fret, gain, m.tau[(size_t)i][(size_t)fret], m.s.pluck, models::Kind::strike, live_palm_at(i, fret));
+			models::Pluck p = FrettingHand::pluck(m, i, fret, gain, m.tau[(size_t)i][(size_t)fret], at < 0.0 ? m.s.pluck : at,
+												  models::Kind::strike, live_palm_at(i, fret));
 			++string_gen_[(size_t)i]; // what the fretting hand was still to do on it is forgotten
 			start(p);
 		}
@@ -410,6 +415,25 @@ namespace grmg
 				}
 			}
 			return best;
+		}
+
+		// string i struck in the live style: a pinched harmonic (the pick on the node of the harmonic nearest the
+		// player's pluck point, the thumb on it just after) or a touched octave (a finger over the 12th fret)
+		void strike_harmonic(int i, int fret, double velocity)
+		{
+			const Model &m = *model_;
+			if (hand_.style == LiveHand::Style::pinch)
+			{
+				const double node = Harmonics::node(Harmonics::nearest(m.s.pluck, PINCH_MAX_N), m.s.pluck);
+				pluck_string(i, fret, velocity, Harmonics::pinch_pick(node, m.place[(size_t)i][(size_t)fret].Leff));
+				voices_[(size_t)i].touch(node, PINCH_DAMP, PINCH_HOLD_S);
+			}
+			else
+			{
+				pluck_string(i, fret, velocity);
+				if (hand_.style == LiveHand::Style::harmonic)
+					voices_[(size_t)i].touch(0.5, TOUCH_DAMP, TOUCH_HOLD_S);
+			}
 		}
 
 		// the finger takes string i from `from` to `to` without the pick: up, it hammers on; down, it pulls off; with
@@ -657,6 +681,9 @@ namespace grmg
 				break;
 			case models::EventType::vibrato:
 				voices_[(size_t)e.string].vibrato(e.cents, e.rate, e.axial);
+				break;
+			case models::EventType::touch:
+				voices_[(size_t)e.string].touch(e.at, e.extra, e.seconds);
 				break;
 			case models::EventType::palm_on:
 			case models::EventType::palm_off:

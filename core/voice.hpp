@@ -11,7 +11,8 @@
 //   - the onset is the release itself, softened by the release time of the attack network, after the pick's push
 //     (it slips and scrapes on the string);
 //   - a hard attack: the string bounces off the last fret, its tension rises with its vibration (pitch glide);
-//   - the fretting finger pushes the string aside (a bend) or rocks it (a vibrato): every mode follows the tension.
+//   - the fretting finger pushes the string aside (a bend) or rocks it (a vibrato): every mode follows the tension;
+//   - a finger lightly on the string (a harmonic) takes the modes that move there, those with a node there ring on.
 // And one string answering the others through the bridge (sympathetic strings): each mode a resonator
 // driven by the velocity of the bridge, V = Y(f_n) F_others (sympathetic_response in grm_guitar.py).
 #pragma once
@@ -276,7 +277,23 @@ namespace grmg
 			start_tension(pl, voicing);
 			applied_cents_ = 0.0;
 			follow_pitch();
+			touch_left_ = 0;
 			active = count_ + over_ > 0;
+		}
+
+		// a finger lightly on the string at x (a share of its vibrating length), for `seconds`: each mode n loses
+		// `sigma` sin^2(n pi x) a second more while it is there (it lands and leaves in a few milliseconds). The modes
+		// with a node under it ring on: a harmonic.
+		void touch(double x, double sigma, double seconds)
+		{
+			if (touch_left_ > 0)
+				untouch();
+			touch_x_ = x;
+			touch_sigma_ = sigma;
+			begin_move(TOUCH_LAND_S);
+			for (int k = 0; k < count_; ++k)
+				extra_to_[(size_t)k] += touch_loss(k);
+			touch_left_ = std::max<long>(1, (long)(seconds * sr_));
 		}
 
 		// the fretting finger pushes the string aside: its pitch glides to `cents` over the fret in `seconds` (the
@@ -394,6 +411,8 @@ namespace grmg
 					end = std::min(end, t + MOVE_STEP);
 				if (pitch_.moving())
 					end = std::min(end, t + PITCH_STEP);
+				if (touch_left_ > 0)
+					end = (int)std::min<long>(end, t + touch_left_);
 				const int from = t;
 				t = (this->*ring_for(palm, contact, tension))(b, t, end);
 				if (t < 0)
@@ -402,6 +421,8 @@ namespace grmg
 					advance_move(t - from);
 				if (pitch_.moving())
 					advance_pitch(t - from);
+				if (touch_left_ > 0 && (touch_left_ -= t - from) <= 0)
+					untouch();
 			}
 			if (b.peak < 1e-7 && t_ > (long)(0.05 * sr_))
 				active = false;
@@ -471,6 +492,23 @@ namespace grmg
 			}
 			if (u >= 1.0)
 				moving_ = false;
+		}
+
+		// the finger touching the string (a harmonic): where, how hard, how long it stays (samples)
+		double touch_x_ = 0.0, touch_sigma_ = 0.0;
+		long touch_left_ = 0;
+		double touch_loss(int k) const
+		{
+			const double s = std::sin(n_[(size_t)k] * PI * touch_x_);
+			return touch_sigma_ * s * s;
+		}
+		// the finger leaves: what it took from each mode stays taken, the modes ring free again
+		void untouch()
+		{
+			begin_move(TOUCH_LIFT_S);
+			for (int k = 0; k < count_; ++k)
+				extra_to_[(size_t)k] = std::max(0.0, extra_to_[(size_t)k] - touch_loss(k));
+			touch_left_ = 0;
 		}
 
 		// what the fretting hand does to the pitch: a bend gliding from `from` to `to` (cents) over len samples, a

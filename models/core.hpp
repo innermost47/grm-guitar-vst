@@ -87,7 +87,8 @@ namespace grmg::models
         palm_on,
         palm_off,
         bend,   // the fretting finger pushes the string aside: its pitch glides to `cents` in `seconds`
-        vibrato // the finger rocks: `cents` from the lowest to the highest pitch, `rate` times a second (0 cents: it stops)
+        vibrato, // the finger rocks: `cents` from the lowest to the highest pitch, `rate` times a second (0 cents: it stops)
+        touch    // a finger touches the string at `at` (a harmonic): each mode loses `extra` sin^2(n pi at) a second, for `seconds`
     };
 
     struct CompileOptions
@@ -319,6 +320,7 @@ namespace grmg::models
         // a bend or a vibrato: the pitch (cents over the fret), the time to reach it, the vibrato's rate (Hz)
         double cents = 0.0, seconds = 0.0, rate = 0.0;
         bool axial = false; // a vibrato along the string (a classical player's): around the note, not only above it
+        double at = 0.0;    // a touch: where, a share of the vibrating length
     };
 
     struct Stroke
@@ -480,6 +482,18 @@ namespace grmg::models
         int attack = picked;
         std::vector<BendPoint> bend; // its pitch curve over its length, by `at` (empty: not bent)
         double vibrato = 0.0;        // the finger's vibrato, semitones from its lowest to its highest pitch (0: none)
+        // a harmonic: a finger lightly on a node of the vibrating length as it is struck (touched: natural on an open
+        // string, artificial on a fretted note; harmonic_n 2 is the octave, over the 12th fret), or the thumb touching
+        // the string just after the pick (pinch: the pick placed on a node of harmonic_n, 0: the one nearest the
+        // player's pluck point)
+        enum Harmonic
+        {
+            no_harmonic = 0,
+            touched = 1,
+            pinch = 2
+        };
+        int harmonic = no_harmonic;
+        int harmonic_n = 0;
     };
 
     // The Feel lanes of a pattern: one step per sixteenth from its start, written in notches, played as a smooth curve

@@ -31,6 +31,7 @@
 
 #include "../constants/core.hpp"
 #include "fretting_hand.hpp"
+#include "harmonics.hpp"
 #include "model.hpp"
 #include "player_feel.hpp"
 #include "ringing.hpp"
@@ -510,12 +511,16 @@ namespace grmg
 							held = p.fret;
 						}
 						settle(p.t);
-						// the stroke itself: attack network at the stroke's force and pluck point
+						// the stroke itself: attack network at the stroke's force and pluck point (a pinched harmonic: the
+						// pick on its node, the thumb on it just after)
+						const auto touch = harmonic_touch(m, song, p);
 						const double force = s.force * std::max(p.factor, 0.02);
-						const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, p.pluck, force, s.pick, s.pick_mm);
-						models::Pluck pl = FrettingHand::pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], p.pluck, models::Kind::strike, p.palm);
+						const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, touch.pluck, force, s.pick, s.pick_mm);
+						models::Pluck pl = FrettingHand::pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], touch.pluck, models::Kind::strike, p.palm);
 						pl.up = p.up;
 						add_pluck(*perf, to_beat(p.t), pl);
+						if (touch.sigma > 0.0)
+							add_touch(*perf, i, to_beat(p.t), touch);
 						bent = rocking = false; // struck again, the string starts from the fret
 						// a slide from below: struck lower, the finger slides up to the note at once
 						const int to = final_fret(p);
@@ -792,7 +797,51 @@ namespace grmg
 			return latest > -1e299 && !dead && until >= n.start - LEGATO_GAP_S / spb;
 		}
 
+		// a harmonic on the struck note p: where the pick strikes, where a finger touches the string, how hard and how
+		// long (sigma 0: no harmonic, the pick where the player strikes)
+		struct Touch
+		{
+			double pluck = 0.22, at = 0.0, sigma = 0.0, seconds = 0.0;
+		};
+		static Touch harmonic_touch(const Model &m, const Song &song, const models::Played &p)
+		{
+			Touch t;
+			t.pluck = p.pluck;
+			if (p.note < 0)
+				return t;
+			const auto &n = song.notes[(size_t)p.note];
+			if (n.harmonic == models::RollNote::touched)
+			{
+				const int h = std::clamp(n.harmonic_n > 0 ? n.harmonic_n : 2, 2, HARMONIC_MAX_N);
+				t.at = 1.0 / h; // the node nearest the stopping fret (over the 12th fret for the octave)
+				t.sigma = TOUCH_DAMP;
+				t.seconds = TOUCH_HOLD_S;
+			}
+			else if (n.harmonic == models::RollNote::pinch)
+			{
+				const int h = n.harmonic_n > 0 ? std::clamp(n.harmonic_n, 2, HARMONIC_MAX_N) : Harmonics::nearest(p.pluck, PINCH_MAX_N);
+				const double leff = m.place[(size_t)p.string][(size_t)p.fret].Leff;
+				t.at = Harmonics::node(h, p.pluck);
+				t.pluck = Harmonics::pinch_pick(t.at, leff);
+				t.sigma = PINCH_DAMP;
+				t.seconds = PINCH_HOLD_S;
+			}
+			return t;
+		}
+
 	private:
+		static void add_touch(Performance &perf, int i, double beat, const Touch &t)
+		{
+			models::Event e;
+			e.type = models::EventType::touch;
+			e.beat = beat;
+			e.string = i;
+			e.at = t.at;
+			e.extra = t.sigma;
+			e.seconds = t.seconds;
+			perf.events.push_back(e);
+		}
+
 		// the fretting finger on the note p plays (string i): its bend, point by point (each glide the finger's, up to
 		// what it can reach there), and its vibrato. A note born from the hand starts from the fret: what the note
 		// before it bent or rocked settles (`bent`, `rocking`: what the finger does on the string now).

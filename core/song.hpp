@@ -315,7 +315,8 @@ namespace grmg
         }
 
         // ------------------------------------------------------------ text form (plugin state)
-        // a note's articulation after its other fields, when it has one: attack, vibrato, bend points (at, semitones)
+        // a note's articulation after its other fields, when it has one: attack, vibrato, bend points (at, semitones),
+        // harmonic and its number
         static void read_articulation(std::istream &in, models::RollNote &n)
         {
             int attack = 0;
@@ -335,6 +336,14 @@ namespace grmg
                     break;
                 n.bend.push_back({std::clamp(p.at, 0.0, 1.0), std::clamp(p.semitones, 0.0, BEND_MAX_SEMITONES)});
             }
+            int harmonic = 0, harmonic_n = 0;
+            if (in >> harmonic >> harmonic_n)
+            {
+                n.harmonic = std::clamp(harmonic, (int)models::RollNote::no_harmonic, (int)models::RollNote::pinch);
+                n.harmonic_n = std::clamp(harmonic_n, 0, HARMONIC_MAX_N);
+            }
+            else
+                in.clear(); // written before harmonics
         }
 
         std::string to_text() const
@@ -376,11 +385,13 @@ namespace grmg
                 o << "note " << n.string << " " << n.fret << " " << n.start << " " << n.length << " " << n.velocity << " "
                   << (n.palm ? 1 : 0) << " " << n.end << " " << (n.dead ? 1 : 0);
                 // its articulation, only when it has one (an older version skips the rest of the line)
-                if (n.attack != models::RollNote::picked || n.vibrato > 0.0 || !n.bend.empty())
+                if (n.attack != models::RollNote::picked || n.vibrato > 0.0 || !n.bend.empty() ||
+                    n.harmonic != models::RollNote::no_harmonic)
                 {
                     o << " " << n.attack << " " << n.vibrato << " " << n.bend.size();
                     for (const auto &p : n.bend)
                         o << " " << p.at << " " << p.semitones;
+                    o << " " << n.harmonic << " " << n.harmonic_n;
                 }
                 o << "\n";
             }

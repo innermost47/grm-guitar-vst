@@ -4,7 +4,7 @@
 // live_hand.hpp
 //
 // The fretting hand of the live player (MIDI keys): the keys held on each string, in the order they came, and the
-// style of playing the keyswitches chose (notes below any guitar, C-1 and up). It says what a key does:
+// style of playing the keyswitches chose (notes below any guitar, C-1 to F#-1). It says what a key does:
 //   - a key struck: the pick (or a finger) strikes its string;
 //   - a key that comes while one note is held alone (a line, not a chord: held at least LIVE_LEGATO_MIN_S), played
 //     softly (at or under the legato velocity) or in the Legato or Slide style: the finger takes over the string that
@@ -30,9 +30,11 @@ namespace grmg
 			palm,	 // struck under the palm
 			dead,	 // struck while the fretting hand damps it (a dead note)
 			legato,	 // a key over a held note: hammer-on or pull-off
-			slide	 // a key over a held note: the finger slides there
+			slide,	 // a key over a held note: the finger slides there
+			pinch,	 // struck with the thumb touching the string just after the pick: a pinched harmonic
+			harmonic // a finger lightly over the 12th fret of the note an octave below the key: the key's pitch, a harmonic
 		};
-		static constexpr int STYLES = 5;
+		static constexpr int STYLES = 7;
 
 		struct Key
 		{

@@ -191,8 +191,18 @@ namespace grmg
     // the voice follows a moving pitch every this many samples
     constexpr int PITCH_STEP = 32;
 
+    // ---- harmonics: a finger lightly on the string as it is struck takes from each mode TOUCH_DAMP sin^2(n pi x) a
+    // second (x where it touches): the modes with a node there ring on. Touched (natural, artificial): a light finger
+    // on a node, for TOUCH_HOLD_S; pinched: the thumb touches the string PINCH_OFFSET (m) from the pick, firmly and
+    // briefly. The finger lands and leaves in TOUCH_LAND_S, TOUCH_LIFT_S; a pinch aims at harmonics up to PINCH_MAX_N
+    constexpr double TOUCH_DAMP = 600.0, TOUCH_HOLD_S = 0.06;
+    constexpr double PINCH_DAMP = 3000.0, PINCH_HOLD_S = 0.004, PINCH_OFFSET = 0.005;
+    constexpr double TOUCH_LAND_S = 0.001, TOUCH_LIFT_S = 0.005;
+    constexpr int PINCH_MAX_N = 8, HARMONIC_MAX_N = 12;
+
     // ---- the live player (MIDI keys): LiveHand
-    // the keyswitches start at C-1 (MIDI 12, below any guitar): Sustain, Palm mute, Dead, Legato, Slide
+    // the keyswitches start at C-1 (MIDI 12, below any guitar): Sustain, Palm mute, Dead, Legato, Slide, Pinched
+    // harmonic, Harmonic
     constexpr int KEYSWITCH_FIRST = 12;
     // a key that comes this long after the one note held (s) continues a line; sooner, it is a chord
     constexpr double LIVE_LEGATO_MIN_S = 0.03;
