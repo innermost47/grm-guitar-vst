@@ -208,6 +208,8 @@ namespace grmg
     constexpr double TAB_QUANTUM = 1.0 / 48.0; // the smallest time a tablature writes, in quarters (64ths, triplets)
     constexpr double TAB_STACCATO = 0.5;       // a staccato note sounds half its value
     constexpr double TAB_GHOST_VELOCITY = 0.35, TAB_ACCENT_GAIN = 1.2;
+    // a tablature's vibrato has no depth: a usual one, and a wide one (semitones)
+    constexpr double TAB_VIBRATO = 0.3, TAB_WIDE_VIBRATO = 0.75;
     // the dynamics of a score, ppp to fff, as the roll's velocities
     constexpr double TAB_DYNAMICS[8] = {0.25, 0.35, 0.45, 0.55, 0.65, 0.8, 0.9, 1.0};
 
