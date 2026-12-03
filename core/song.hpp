@@ -25,6 +25,7 @@ namespace grmg
     class Song
     {
     public:
+        std::string name; // the section it plays ("Verse", "Solo"...), empty: none
         int bars = 4;
         int beats_per_bar = 4;
         double tempo = 90.0; // used when the host gives none (standalone)
@@ -352,6 +353,8 @@ namespace grmg
             o.precision(10);
             o << "grm-guitar-roll 1\n";
             o << "bars " << bars << " " << beats_per_bar << " " << tempo << "\n";
+            if (!name.empty())
+                o << "name " << name << "\n";
             if (loop_start > 0 || loop_end >= 0)
                 o << "loop " << loop_start << " " << loop_end << "\n";
             if (key != 0 || scale != 0)
@@ -419,6 +422,10 @@ namespace grmg
                 if (word == "bars")
                 {
                     in >> s.bars >> s.beats_per_bar >> s.tempo;
+                }
+                else if (word == "name")
+                {
+                    std::getline(in >> std::ws, s.name);
                 }
                 else if (word == "loop")
                 {
