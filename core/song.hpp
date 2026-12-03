@@ -150,21 +150,21 @@ namespace grmg
         std::pair<std::array<int, 6>, std::string> shape_at(double beat) const
         {
             std::array<int, 6> f{{-1, -1, -1, -1, -1, -1}};
-            std::string name;
+            std::string chord;
             double since = -1e300;
             for (const auto &t : strums)
                 if (t.start <= beat + 1e-9 && beat < t.start + std::max(t.length, 0.25) - 1e-9 && t.start > since)
                 {
                     f = t.frets;
-                    name = t.chord;
+                    chord = t.chord;
                     since = t.start;
                 }
             if (since > -1e299)
-                return {f, name};
+                return {f, chord};
             for (const auto &n : notes)
                 if (n.start <= beat + 1e-9 && beat < n.start + n.length - 1e-9 && !n.dead)
                     f[(size_t)n.string] = n.fret;
-            return {f, name};
+            return {f, chord};
         }
 
         // A strum pattern from `from` to `to` (beats, any length). Where a chord is already written (a strum, or notes
