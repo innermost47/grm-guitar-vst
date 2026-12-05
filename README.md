@@ -21,6 +21,7 @@ Thank you to all three for taking the time to try it and write about it.
 
 ## Tracks composed with GRM Guitar
 
+- [Eternal Gazes](https://anthony-charretier.fr/post.php?slug=eternal-gazes) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [Leave That Place](https://anthony-charretier.fr/post.php?slug=leave-that-place)
 - [Mind In The Machine](https://anthony-charretier.fr/post.php?slug=mind-in-the-machine)
 - [Behind The Curtains](https://anthony-charretier.fr/post.php?slug=behind-the-curtains)
