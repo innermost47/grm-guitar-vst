@@ -28,19 +28,23 @@ pack() {
 case "$platform" in
     windows)
         pack "$artefacts/VST3" "$name.vst3" "$prefix-vst3.zip"
+        pack "$artefacts/CLAP" "$name.clap" "$prefix-clap.zip"
         cp "$artefacts/Standalone/$name.exe" "$out/$prefix-standalone.exe"
         ;;
     linux)
         pack "$artefacts/VST3" "$name.vst3" "$prefix-vst3.zip"
+        pack "$artefacts/LV2" "$name.lv2" "$prefix-lv2.zip"
+        pack "$artefacts/CLAP" "$name.clap" "$prefix-clap.zip"
         pack "$artefacts/Standalone" "$name" "$prefix-standalone.zip"
         ;;
     macos)
         # not notarized: an ad hoc signature lets Apple silicon load it once the quarantine is lifted
-        for bundle in "$artefacts/VST3/$name.vst3" "$artefacts/AU/$name.component" "$artefacts/Standalone/$name.app"; do
+        for bundle in "$artefacts/VST3/$name.vst3" "$artefacts/AU/$name.component" "$artefacts/CLAP/$name.clap" "$artefacts/Standalone/$name.app"; do
             codesign --force --deep --sign - "$bundle"
         done
         pack "$artefacts/VST3" "$name.vst3" "$prefix-vst3.zip"
         pack "$artefacts/AU" "$name.component" "$prefix-au.zip"
+        pack "$artefacts/CLAP" "$name.clap" "$prefix-clap.zip"
         pack "$artefacts/Standalone" "$name.app" "$prefix-standalone.zip"
         ;;
     *)

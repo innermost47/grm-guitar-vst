@@ -48,17 +48,17 @@ jobs:
           - platform: windows
             os: windows-latest
             configure: -A x64
-            targets: GRMGuitar_VST3 GRMGuitar_Standalone
+            targets: GRMGuitar_VST3 GRMGuitar_CLAP GRMGuitar_Standalone
           - platform: linux
             os: ubuntu-latest
             # built on Ubuntu 22.04: its glibc is old enough for the binaries to load on older distributions
             container: ubuntu:22.04
             configure: -G Ninja -DCMAKE_BUILD_TYPE=Release
-            targets: GRMGuitar_VST3 GRMGuitar_Standalone
+            targets: GRMGuitar_VST3 GRMGuitar_LV2 GRMGuitar_CLAP GRMGuitar_Standalone
           - platform: macos
             os: macos-latest
             configure: -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
-            targets: GRMGuitar_VST3 GRMGuitar_AU GRMGuitar_Standalone
+            targets: GRMGuitar_VST3 GRMGuitar_AU GRMGuitar_CLAP GRMGuitar_Standalone
     runs-on: ${{ matrix.os }}
     container: ${{ matrix.container }}
     defaults:
@@ -72,7 +72,7 @@ jobs:
         run: |
           apt-get update
           # GCC 12: GCC 11 crashes in the link-time optimisation of the standalone
-          apt-get install -y git cmake ninja-build g++-12 zip pkg-config libasound2-dev libx11-dev libxext-dev \
+          apt-get install -y git cmake ninja-build g++-12 zip libxml2-utils lv2-dev pkg-config libasound2-dev libx11-dev libxext-dev \
             libxrandr-dev libxinerama-dev libxcursor-dev libxcomposite-dev libfreetype6-dev libfontconfig1-dev \
             libgl1-mesa-dev
           echo "CC=gcc-12" >> "$GITHUB_ENV"
