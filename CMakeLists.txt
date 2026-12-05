@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.6.0 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.6.1 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -95,23 +95,41 @@ if(GRMG_BUILD_PLUGIN)
         GIT_SHALLOW ON)
     FetchContent_MakeAvailable(JUCE)
 
+    FetchContent_Declare(
+        clap-juce-extensions
+        GIT_REPOSITORY https://github.com/free-audio/clap-juce-extensions.git
+        GIT_TAG main
+    )
+    FetchContent_MakeAvailable(clap-juce-extensions)
+
     set(PROJECT_VENDOR "InnerMost47")
     set(GRMG_FORMATS VST3 Standalone)
+
     if(APPLE)
         list(APPEND GRMG_FORMATS AU)
+    elseif(UNIX AND NOT APPLE)
+        list(APPEND GRMG_FORMATS LV2)
     endif()
+
     juce_add_plugin(GRMGuitar
         COMPANY_NAME ${PROJECT_VENDOR}
         BUNDLE_ID "com.innermost47.grm-guitar"
         PLUGIN_MANUFACTURER_CODE Grmc
         PLUGIN_CODE Grmg
         FORMATS ${GRMG_FORMATS}
+        LV2URI "https://github.com/innermost47/grm-guitar-vst"
+        LV2_SHARED_LIBRARY_NAME "grm_guitar"
         PRODUCT_NAME "GRM Guitar"
         IS_SYNTH TRUE
         NEEDS_MIDI_INPUT TRUE
         NEEDS_MIDI_OUTPUT FALSE
         IS_MIDI_EFFECT FALSE
         COPY_PLUGIN_AFTER_BUILD FALSE)
+
+    clap_juce_extensions_plugin(TARGET GRMGuitar
+        CLAP_ID "com.innermost47.grm-guitar"
+        CLAP_FEATURES "instrument" "synthesizer"
+    )
 
     juce_add_binary_data(GRMGuitarBinaryData
         SOURCES
