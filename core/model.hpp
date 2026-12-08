@@ -39,6 +39,9 @@ namespace grmg
 		std::array<models::Action, NUM_FRETS> action{};
 		// how far a finger can bend each string at each fret (semitones, bend_network)
 		std::array<std::array<double, NUM_FRETS>, NUM_STRINGS> bend_reach{};
+		// how each string's tension answers a stretch: the tension added per unit of relative stretch, over the
+		// tension (its core's EA / T, times the share kept between nut and saddle: FrettedIntonation)
+		std::array<double, NUM_STRINGS> stretch_gain{};
 		models::Body body;
 		std::vector<float> body_ir;
 		std::array<std::vector<float>, 2> room_ir;
@@ -189,6 +192,7 @@ namespace grmg
 				place = previous->place;
 				action = previous->action;
 				bend_reach = previous->bend_reach;
+				stretch_gain = previous->stretch_gain;
 			}
 			else
 			{
@@ -200,6 +204,7 @@ namespace grmg
 					tension[(size_t)i] = tune_string_model(g.L, g.mu, midi_hz(open_midi(i)), bend, g.material->E)["T"];
 					const double E = string_modulus(g, tension[(size_t)i]);
 					const double EA = E * PI * g.bending * g.bending / 4.0; // the core carries the stretch
+					stretch_gain[(size_t)i] = STRETCH_SHARE * EA / tension[(size_t)i];
 					for (int f = 0; f < NUM_FRETS; ++f)
 					{
 						const auto r = play_string_model(g.L, g.mu, tension[(size_t)i], f, bend, E);

@@ -264,6 +264,7 @@ namespace grmg::models
         const Palm *palm = nullptr;
         bool up = false;  // an upstroke (the pick comes back from the treble side)
         bool pick = true; // struck with a pick (it slips and scrapes on the string), not with a finger
+        double press = 1.0; // the fretting finger's force over the usual one (FrettedIntonation): harder, sharper
     };
 
     // How a string answers the attack. Set live from the sliders of the Attack tab.
@@ -282,6 +283,7 @@ namespace grmg::models
         double h_coupling = 0.15;  // the bridge's admittance along the top, over its admittance across it
         double h_radiation = 0.3;  // the share of the along-the-top force that reaches the body and the room
         double split_cents = 0.0;  // an extra distance between the two planes (beats everywhere: a chorus, by choice)
+        double body_pull = 1.0;    // the share of the bridge's reactance that pulls each plane from its fret's pitch
 
         double action_mm = 1.8;    // the string's height over the 12th fret (0: no fret under it)
         double fret_bounce = 0.6;  // the share of its speed the string keeps when it bounces off a fret
@@ -302,6 +304,7 @@ namespace grmg::models
             v.push_ms = 0.0;
             v.slip_stick = v.scrape = 0.0;
             v.glide = v.longitudinal = 0.0;
+            v.body_pull = 0.0;
             return v;
         }
     };
@@ -733,6 +736,7 @@ namespace grmg::models
         double swing_cm = 7.0; // the arm's swing: 7 cm gives Freire et al.'s strums (8-11 ms a string at 64 bpm)
         bool finger_noises = true;
         double finger_force = 0.6;
+        double fretting_pressure = 1.0; // the fretting finger's force over the usual one: heavier, sharper notes
         double hand_mute = 150.0; // 1/s: how fast the hand leaving a chord shape (or travelling) stops the strings
 
         double feedback_amount = 0.0;

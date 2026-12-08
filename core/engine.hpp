@@ -24,6 +24,7 @@
 
 #include "amp/amp_rig.hpp"
 #include "feedback.hpp"
+#include "fretted_intonation.hpp"
 #include "live_hand.hpp"
 #include "performance.hpp"
 #include "voice.hpp"
@@ -632,6 +633,11 @@ namespace grmg
 			models::Pluck p = p0;
 			if (palm_live() && !p.palm && p.kind == models::Kind::strike && m.palm_ready)
 				p.palm = m.palm[(size_t)p.string][(size_t)p.fret].get();
+			// the finger stretches the string over its fret: the note is that much sharper (a few cents: every mode moves
+			// alike, the stiffness's own share of so small a change is far below what can be heard)
+			const double sharp = FrettedIntonation::cents(p.place.L, p.fret, p.place.T, m.stretch_gain[(size_t)p.string],
+														  voicing.action_mm / 1000.0, p.press);
+			p.place.f1 *= std::pow(2.0, sharp / 1200.0);
 			auto &v = voices_[(size_t)p.string];
 			auto &previous = fading_[(size_t)p.string];
 			// struck again, the string forgets its note (it fades out); a finger landing or leaving only changes the

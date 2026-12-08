@@ -37,6 +37,7 @@ namespace grmg
 			p.kind = kind;
 			p.palm = palm;
 			p.pick = m.s.pick;
+			p.press = m.s.fretting_pressure;
 			return p;
 		}
 
