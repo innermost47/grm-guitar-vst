@@ -21,6 +21,7 @@ Thank you to all three for taking the time to try it and write about it.
 
 ## Tracks composed with GRM Guitar
 
+- [Sacred Places](https://anthony-charretier.fr/post.php?slug=sacred-places) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [First Snow](https://anthony-charretier.fr/post.php?slug=first-snow) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [Eternal Gazes](https://anthony-charretier.fr/post.php?slug=eternal-gazes) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [Leave That Place](https://anthony-charretier.fr/post.php?slug=leave-that-place)
