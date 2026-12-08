@@ -69,14 +69,14 @@ namespace grmg
 			return L * (1.0 - r) / (2.0 * r - 1.0);
 		}
 
-		// a note at `fret` on a guitar set up for FRET_FINGER_FORCE with `action` (m), the finger pressing with
-		// `press` times that force: how far it is from the tempered note (cents). An open string, or no frets: 0.
+		// a note at `fret` on a guitar with `action` (m), set up for the usual player's force, the finger pressing with
+		// `press` times FRET_FINGER_FORCE: how far it is from the tempered note (cents). An open string, or no frets: 0.
 		static double cents(double L, int fret, double T, double gain, double action, double press)
 		{
 			if (fret <= 0 || action <= 0.0 || T <= 0.0 || gain <= 0.0)
 				return 0.0;
 			const Setup g = setup(action);
-			const double s = setback(L, T, gain, FRET_FINGER_FORCE, g);
+			const double s = setback(L, T, gain, FRET_USUAL_PRESS * FRET_FINGER_FORCE, g);
 			const double shift = 1200.0 * std::log2((L + s) / (L + s * std::pow(2.0, fret / 12.0)));
 			return shift + cents_of(stretch(L, fret, T, press * FRET_FINGER_FORCE, FINGER_BEHIND, g), gain);
 		}

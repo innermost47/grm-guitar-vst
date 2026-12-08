@@ -736,7 +736,7 @@ namespace grmg::models
         double swing_cm = 7.0; // the arm's swing: 7 cm gives Freire et al.'s strums (8-11 ms a string at 64 bpm)
         bool finger_noises = true;
         double finger_force = 0.6;
-        double fretting_pressure = 1.0; // the fretting finger's force over the usual one: heavier, sharper notes
+        double fretting_pressure = 0.5; // the fretting finger's force (x FRET_FINGER_FORCE; FRET_USUAL_PRESS): heavier, sharper notes
         double hand_mute = 150.0; // 1/s: how fast the hand leaving a chord shape (or travelling) stops the strings
 
         double feedback_amount = 0.0;

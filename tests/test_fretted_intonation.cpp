@@ -56,13 +56,16 @@ static void set_up()
 {
     // a 10s high E (EA of a 0.254 mm core over its tension) on a 648 mm scale, 1.8 mm over the 12th fret
     const double L = 0.648, T = 72.0, gain = STRETCH_SHARE * E_STEEL * PI * 0.254e-3 * 0.254e-3 / 4.0 / T, action = 1.8e-3;
-    const double f1 = FrettedIntonation::cents(L, 1, T, gain, action, 1.0), f3 = FrettedIntonation::cents(L, 3, T, gain, action, 1.0);
-    const double f12 = FrettedIntonation::cents(L, 12, T, gain, action, 1.0), f19 = FrettedIntonation::cents(L, 19, T, gain, action, 1.0);
+    // the usual player (the default hand): the guitar is set up for that force, not for Varieschi & Gower's rig
+    const double usual = models::Settings().fretting_pressure;
+    ok("the default hand presses with the usual force", usual == FRET_USUAL_PRESS);
+    const double f1 = FrettedIntonation::cents(L, 1, T, gain, action, usual), f3 = FrettedIntonation::cents(L, 3, T, gain, action, usual);
+    const double f12 = FrettedIntonation::cents(L, 12, T, gain, action, usual), f19 = FrettedIntonation::cents(L, 19, T, gain, action, usual);
     std::printf("  high E set up: fret 1 %+.1f, 3 %+.1f, 12 %+.1f, 19 %+.1f cents\n", f1, f3, f12, f19);
-    ok("the luthier's setback puts the 12th fret in tune", std::abs(f12) < 0.1);
+    ok("the luthier's setback puts the 12th fret in tune under the usual force", std::abs(f12) < 0.1);
     ok("the first frets stay a little sharp (the nut is not compensated)", f1 > 1.0 && f1 < 20.0 && f3 > 0.0 && f3 < f1);
     ok("no fret is far out of tune on a set-up guitar", std::abs(f19) < 10.0);
-    const double hard = FrettedIntonation::cents(L, 5, T, gain, action, 1.5), soft = FrettedIntonation::cents(L, 5, T, gain, action, 0.6);
+    const double hard = FrettedIntonation::cents(L, 5, T, gain, action, 1.5 * usual), soft = FrettedIntonation::cents(L, 5, T, gain, action, 0.6 * usual);
     std::printf("  fret 5: soft squeeze %+.1f, hard %+.1f cents\n", soft, hard);
     ok("a harder squeeze is sharper", hard > soft + 1.0);
     ok("an open string is not touched", FrettedIntonation::cents(L, 0, T, gain, action, 2.0) == 0.0);
@@ -122,10 +125,11 @@ static void engine()
     const auto s = rigs::named("acoustic");
     OfflineRenderer renderer(s, SR);
     const Model &m = renderer.model();
-    const auto &pl = m.place[3][3];
-    const double expected = FrettedIntonation::cents(pl.L, 3, pl.T, m.stretch_gain[3], voicing_action / 1000.0, 1.0);
-    const double heard = sounding_cents(3, 3, voicing_action), flat = sounding_cents(3, 3, 0.0);
-    std::printf("  G string, fret 3: the model says %+.2f cents, the engine sounds %+.2f (no frets: %+.2f)\n", expected, heard, flat);
+    // the first fret: the nut is not compensated, the stretch is left whole
+    const auto &pl = m.place[3][1];
+    const double expected = FrettedIntonation::cents(pl.L, 1, pl.T, m.stretch_gain[3], voicing_action / 1000.0, s.fretting_pressure);
+    const double heard = sounding_cents(3, 1, voicing_action), flat = sounding_cents(3, 1, 0.0);
+    std::printf("  G string, fret 1: the model says %+.2f cents, the engine sounds %+.2f (no frets: %+.2f)\n", expected, heard, flat);
     ok("the engine sounds a fretted note where the model says", std::abs(heard - flat - expected) < 0.5);
     ok("the stretch is heard", expected > 0.5);
 }
@@ -150,23 +154,23 @@ static void squeeze()
     sd = std::sqrt(sd);
     std::printf("  human squeeze over %zu fretted notes: mean %+.3f dex, spread %.3f dex\n", presses.size(), mean, sd);
     ok("the human finger squeezes each note differently", presses.size() > 20 && sd > 0.5 * FRET_FORCE_SD && sd < 1.5 * FRET_FORCE_SD);
-    ok("around the usual force", std::abs(mean) < 0.05);
+    ok("around the player's force", std::abs(mean - std::log10(s.fretting_pressure)) < 0.05);
     s.human = false;
     OfflineRenderer exact(s, SR);
     exact.render_song(Song::demo(), 7, 0.0);
     bool alike = true;
     for (const auto &e : exact.performance()->events)
         if (e.type == models::EventType::pluck)
-            alike &= e.pluck.press == 1.0;
+            alike &= e.pluck.press == s.fretting_pressure;
     ok("the exact player squeezes every note alike", alike);
     // a heavy hand (Fretting pressure): every fretted note pressed that much harder, the open strings untouched
-    s.fretting_pressure = 2.0;
+    s.fretting_pressure = 2.0 * FRET_USUAL_PRESS;
     OfflineRenderer heavy(s, SR);
     heavy.render_song(Song::demo(), 7, 0.0);
     bool harder = true;
     for (const auto &e : heavy.performance()->events)
         if (e.type == models::EventType::pluck && e.pluck.fret > 0)
-            harder &= e.pluck.press == 2.0;
+            harder &= e.pluck.press == 2.0 * FRET_USUAL_PRESS;
     ok("a heavy hand presses every fretted note harder", harder);
 }
 
