@@ -89,8 +89,8 @@ namespace grmg
 		// motion over it in both planes, and its voltage is MagneticPickup's (the window, the flux curve, the distance)
 		// voicing: how the string answers the attack (models::Voicing).
 		//   - Its two planes: each mode n rings twice, across the top, with the losses into the body (body.loss), and
-		//     along it, where the bridge hardly gives (h_coupling of those losses), a little detuned (the reactive
-		//     part of the same coupling, and the split). The attack's angle shares the pluck between them (sin across,
+		//     along it, where the bridge hardly gives (h_coupling of those losses); each pulled from the string's own
+		//     frequency by the reactive part of its coupling (and the plane along the top by the split). The attack's angle shares the pluck between them (sin across,
 		//     cos along); what reaches the bridge, the body and the room from the plane along the top is h_radiation
 		//     of its force. A magnetic pickup hears the plane across the top towards its poles, the other one only
 		//     through the distance it adds (MagneticPickup::voltage).
@@ -180,8 +180,10 @@ namespace grmg
 					const int n = k + 1;
 					const double f0 = n * pl.f1 * std::sqrt(1.0 + pl.B * n * n);
 					const double into_body = body.loss(f0, pl.c, pl.Leff, pl.Zs);
-					// the plane along the top: what the body's reactance pulls the plane across it away from (it stays put)
-					const double detune = (1.0 - voicing.h_coupling) * body.detune(f0, pl.c, pl.Leff, pl.Zs) / (2 * PI);
+					// the body's reactance pulls each plane as its losses take from it: all of it across the top, h_coupling of
+					// it along. The frets set the string's own frequency (f0): the bridge moves each plane from there (the
+					// plane along the top hardly moved, the one across it pulled away), it is never the other way round
+					const double detune = voicing.body_pull * coupling[(size_t)plane] * body.detune(f0, pl.c, pl.Leff, pl.Zs) / (2 * PI);
 					// mode n's displacement per newton on the bridge (F = T n pi / L y), where the coils and the fret are
 					const double per_newton = pl.Leff / (pl.T * n * PI);
 					std::array<double, MAX_COILS> at_coil{};
@@ -192,7 +194,7 @@ namespace grmg
 					const cplx kept = carried[(size_t)plane][(size_t)k];
 					if (std::abs(a) < 1e-4 * peak && kept == cplx(0.0, 0.0))
 						continue; // inaudible (a node at the pluck point, a plane not plucked, nothing ringing on it)
-					double f = plane == 0 ? f0 : (f0 - detune) * split;
+					double f = (f0 + detune) * (plane == 0 ? 1.0 : split);
 					double sg = losses.sigma(f0, n, pl.B) + coupling[(size_t)plane] * into_body + body.neck_loss(pl, f0, (int)plane);
 					const double f_free = f, sg_free = sg;
 					double sp = 0.0;

@@ -189,6 +189,19 @@ namespace grmg
     // vibrato depth, bend points per note
     constexpr double BEND_FINGER_FORCE = 20.0, BEND_ROOM = 0.025;
     constexpr double BEND_MAX_SEMITONES = 4.0, VIBRATO_MAX_SEMITONES = 2.0;
+    // a fretted note is sharp (FrettedIntonation, Varieschi & Gower, Am. J. Phys. 78, 2010): the frets rise
+    // FRET_HEIGHT over the fingerboard (they give 1.0 to 1.5 mm and used 1.3), the string runs NUT_HEIGHT over the
+    // first fret's top at the nut (a usual setup, not measured here), the finger presses with FRET_FINGER_FORCE (N:
+    // the one force that fits their 20 measured frets within 3.7 cents; a force-sensing fretboard was built for 0 to
+    // 25 N, Ren et al. 2023), varying from note to note by FRET_FORCE_SD (dex, the player's own squeeze, a choice).
+    // Of the tension the stretch adds, the string between nut and saddle keeps STRETCH_SHARE: the rest goes to the
+    // string past them (Varieschi & Gower, Table I: measured R against EA / 2T, 0.33 to 0.80, mean 0.6)
+    constexpr double FRET_HEIGHT = 1.3e-3, NUT_HEIGHT = 0.5e-3;
+    constexpr double FRET_FINGER_FORCE = 9.2, FRET_FORCE_SD = 0.15, STRETCH_SHARE = 0.6;
+    // the usual player presses lighter than Varieschi & Gower's rig, which pushed the string down to the wood: half
+    // its force (by ear, 09/12/2026). The guitar is set up for it (its saddle's setback) and it is the default of
+    // Settings::fretting_pressure (in units of FRET_FINGER_FORCE)
+    constexpr double FRET_USUAL_PRESS = 0.5;
     constexpr size_t MAX_BEND_POINTS = 16;
     // a vibrato: its rate (Hz; players 4.5 to 7, Fletcher & Rossing ch. 9 for the voice, the same order on the guitar),
     // how long it takes to reach its depth, its rate's wander from note to note (share, Looseness 1)
@@ -622,6 +635,7 @@ namespace grmg
     // the sliders of the hand (Player tab): they change how the roll is played, not the networks of the sound
     inline constexpr models::Tunable<models::Settings> HAND_TUNABLES[] = {
         {"hand_mute", "Hand mute (1/s)", 20.0f, 600.0f, 150.0f, &models::Settings::hand_mute},
+        {"fretting_pressure", "Fretting pressure", 0.15f, 1.5f, (float)FRET_USUAL_PRESS,&models::Settings::fretting_pressure},
     };
 
     // the sliders of the strings' two planes of vibration (Attack tab): live, nothing to solve or compile again
