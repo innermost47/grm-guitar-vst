@@ -131,12 +131,17 @@ namespace grmg
     constexpr int NUM_WOODS = (int)(sizeof(WOODS) / sizeof(WOODS[0]));
     constexpr double SLAB_M = 0.0445;
 
-    // the circuits: a 70s Strat single coil, a hot humbucker (Lemme's average). How they sense the string: their poles
-    // (about 5 mm across), a humbucker's two rows of poles about 18 mm apart, and the flux curves Novak et al. measured
-    // (DAFx 2018, Fig. 9) on a Seymour Duncan SSL-5 single coil and an SH-2N humbucker
+    // the circuits: a 70s Strat single coil; a hot humbucker as a Seymour Duncan JB (16.4 kohm, the maker's sheet;
+    // 8.0 to 8.5 H measured on JBs, hot humbuckers sit near 8 H); a vintage humbucker as a '59 (8.13 kohm, the maker's
+    // sheet; PAF-style humbuckers measure 2.8 to 4.6 H). The inductance sets the loaded resonance: 4 H into a cable
+    // rang near 3.1 kHz, too bright against a real hot humbucker's DI. Appended in this order: a session stores the
+    // index. How they sense the string: their poles (about 5 mm across), a humbucker's two rows of poles about 18 mm
+    // apart, and the flux curves Novak et al. measured (DAFx 2018, Fig. 9) on a Seymour Duncan SSL-5 single coil and
+    // an SH-2N humbucker (both humbuckers share it: same bobbins, same magnet)
     constexpr models::PickupType PICKUP_TYPES[] = {
         {"Single coil (Strat 70s)", 2.2, 6.5e3, 110e-12, 1, 0.0, 2.5e-3, 21.51e-3, 12.98, 2.77},
-        {"Humbucker, hot (Lemme average)", 4.1, 12e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34}};
+        {"Humbucker, hot (JB)", 8.1, 16.4e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34},
+        {"Humbucker, vintage (PAF)", 4.1, 8.13e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34}};
     // the height a single coil's level is the engine's unit at (Novak et al. measured from 3 to 10 mm)
     constexpr double PICKUP_HEIGHT_REF_MM = 3.0;
     constexpr double PICKUP_HEIGHT_MIN_MM = 1.0; // the string never comes closer to a pole than this
