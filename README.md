@@ -21,6 +21,7 @@ Thank you to all three for taking the time to try it and write about it.
 
 ## Tracks composed with GRM Guitar
 
+- [Sacred Places](https://anthony-charretier.fr/post.php?slug=sacred-places) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [First Snow](https://anthony-charretier.fr/post.php?slug=first-snow) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [Eternal Gazes](https://anthony-charretier.fr/post.php?slug=eternal-gazes) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
 - [Leave That Place](https://anthony-charretier.fr/post.php?slug=leave-that-place)
@@ -31,6 +32,8 @@ Thank you to all three for taking the time to try it and write about it.
 - [His Own Story](https://anthony-charretier.fr/post.php?slug=his-own-story)
 
 ## Videos demos
+
+[![Tornado Of Souls - Megadeth cover with the GRM Guitar VST](https://img.youtube.com/vi/37J0cTczl-M/maxresdefault.jpg)](https://www.youtube.com/watch?v=37J0cTczl-M)
 
 [![Watch the GRM Guitar with NeuralAmpModeler](https://img.youtube.com/vi/c4lyW9m45z0/maxresdefault.jpg)](https://www.youtube.com/watch?v=c4lyW9m45z0) 
 
@@ -160,7 +163,10 @@ preset does not name goes to its default.
 - **The hand on a ringing string.** A palm or a hand lands on a string over a few milliseconds instead of cutting
   it: a palm keeps the bass and takes the middle (its thud); when it leaves, the note opens up again. Palm-muted
   strokes in a row keep the palm down between them.
-- **The fingers on the frets** lift, land and slide on wound strings (finger noises).
+- **The fingers on the frets** lift, land and slide on wound strings (finger noises). A fretted note is a little
+  sharp, as on a real guitar: the finger stretches the string down behind its fret (Varieschi & Gower's measurements),
+  on a guitar set up with its 12th fret in tune; the human player squeezes each note a little differently, and
+  **Fretting pressure** (Player tab) sets how hard the hand presses.
 - **The left hand plays too.** A **hammer-on** slams a finger onto the string while the note before rings, a
   **pull-off** plucks it as the finger leaves, a **tap** hammers a silent string; none of them is a stroke of the
   pick. A **slide** goes fret by fret, each fret wire stopping the string in turn, with its squeak on wound strings.
@@ -279,7 +285,7 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-five:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-seven:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
@@ -294,8 +300,14 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-five:
   held for 25 s, with and without the amplifier.
 - `test_punch`: 10 checks of Punch (the ISO 226 contours, the stage's balance, untouched at 0, the peaks kept and
   the body raised, the release following the tempo).
-- `test_pickup`: 38 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against
-  the string's distance, what a string's material gives them).
+- `test_pickup`: 44 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against
+  the string's distance, what a string's material gives them, each pickup's circuit in its published range).
+- `test_guitar_circuit`: 12 checks of the guitar's circuit (the sampled circuit against the same circuit solved by
+  hand, knobs turned and two pickups in parallel; what the volume and tone knobs do; no ringing with a pot at its
+  end stop; the tone knob heard through the pickup).
+- `test_fretted_intonation`: 15 checks of fretted notes (Varieschi & Gower's measured sharpening, a guitar set up
+  with its 12th fret in tune, a harder squeeze sharper, the engine sounding the model's pitch, the body never
+  pulling a ringing note far from its fret, the human finger squeezing each note differently).
 - `test_strings`: 18 checks of the string sets (tensions against the maker's chart, scale lengths, Automatic, the
   losses of each material against Paté's measured Q, the neck's dead spots, nylon).
 - `test_tuning`: 18 checks of the tunings (the list, Custom and its notes, set by a host, each guitar its own,
