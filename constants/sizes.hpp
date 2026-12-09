@@ -83,6 +83,7 @@ namespace ui::theme
         int minSmallBtnWidth = 24;
         int minSmallBtnHeight = 24;
         int iconButton = 24;
+        int mixerToggleHeight = 20; // the mute and solo of a mixer strip: as wide as an icon button, lower on purpose
         int iconButtonPadding = 5;
         int sampleDetailHeightVst = 122;
         int sampleDetailHeightStandalone = 94;
@@ -183,6 +184,7 @@ namespace ui::theme
             theme.dimensions.minSmallBtnWidth = static_cast<int>(24 * uiScale);
             theme.dimensions.minSmallBtnHeight = static_cast<int>(24 * uiScale);
             theme.dimensions.iconButton = static_cast<int>(24 * uiScale);
+            theme.dimensions.mixerToggleHeight = static_cast<int>(20 * uiScale);
             theme.dimensions.iconButtonPadding = static_cast<int>(5 * uiScale);
             theme.dimensions.sampleDetailHeightVst = static_cast<int>(122 * uiScale);
             theme.dimensions.sampleDetailHeightStandalone = static_cast<int>(94 * uiScale);

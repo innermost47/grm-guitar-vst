@@ -124,7 +124,7 @@ void MixerView::paint(juce::Graphics &g)
 void MixerView::resized()
 {
     const int w = appTheme.dimensions.mixerStripWidth, iconSize = appTheme.dimensions.iconButton;
-    const int muteSoloHeight = juce::jmax(14, iconSize - 4);
+    const int muteSoloHeight = appTheme.dimensions.mixerToggleHeight;
     for (size_t k = 0; k < strips.size(); ++k)
     {
         auto a = juce::Rectangle<int>((int)k * w, 0, w, getHeight()).reduced(appTheme.spacing.md);
