@@ -99,6 +99,11 @@ cause, write the test, then check that the test fails when the fix is removed, a
 | `interface_icons` | `test_icons.cpp` | icons, tooltips, sizes, the mixer following the guitars |
 | `interface_dialogs` | `test_modal.cpp` | dialogs and the update check |
 | `interface_presets` | `test_presets.cpp` | factory and Custom presets, the save dialog without a key typed, the session |
+| `guitar_performance_stability` | `test_performance_stability.cpp` | one note's change never changes how the others are played |
+| `interface_note_overlap` | `test_note_overlap.cpp` | no two notes overlapping on a string, however they are written |
+| `interface_global_undo` | `test_global_undo.cpp` | the one history: the roll's edits, the guitar and pattern they go back to |
+| `interface_parameter_undo` | `test_parameter_undo.cpp` | settings as steps (gestures, groups, presets), never the host's automation |
+| `interface_structure_undo` | `test_structure_undo.cpp` | patterns, guitars and tablatures as steps |
 | `interface_feel_editing` | `test_feel_editing.cpp` | editing the Feel lanes with a simulated mouse (`tests/support/mouse.hpp`): lasso, moving a selection, undo, copy and paste |
 | `guitar_tracks` | `test_guitars.cpp` | duplicating and deleting a guitar from its mixer strip, a guitar's arrangement |
 | `tab_import_export` | `test_tabs.cpp` | tablatures as guitars, patterns and arrangements, and back |
