@@ -24,12 +24,12 @@
 #include <map>
 #include <optional>
 #include <memory>
-#include <random>
 #include <tuple>
 #include <utility>
 #include <vector>
 
 #include "../constants/core.hpp"
+#include "dice.hpp"
 #include "fretting_hand.hpp"
 #include "harmonics.hpp"
 #include "model.hpp"
@@ -112,21 +112,19 @@ namespace grmg
 			perf->tempo = o.tempo;
 			const double spb = 60.0 / o.tempo; // seconds per beat
 			const double step = spb / 4.0;	   // a sixteenth: the half swing of the arm
-			std::mt19937 rng(o.seed);
-			// the strokes' accidents (Imperfection), drawn apart: the rest of the performance stays as it was
-			std::mt19937 accidents(o.seed ^ 0x9E3779B9u);
-			const Accidents imperfect{s.human ? &accidents : nullptr, s.imperfection};
-			std::normal_distribution<double> normal(0.0, 1.0);
-			auto jitter = [&](double sd)
-			{ return s.human ? s.human_amount * sd * normal(rng) : 0.0; };
+			// the player's luck is drawn by what it is for (the seed, the purpose, the beat the roll writes and the string),
+			// never in sequence: a note added or changed leaves every other note played as it was
+			const Dice dice(o.seed);
+			auto key = [](double beat)
+			{ return std::lround(beat * 960.0); };
+			auto jitter = [&](Dice::Purpose why, long beat, int string, double sd)
+			{ return s.human ? s.human_amount * sd * dice.normal(why, beat, string) : 0.0; };
 
 			// ---------------------------------------------------------------- 1) the strokes of the right hand
 			// how long each note and strum string rings (as long as the hands let it, see ringing.hpp)
 			const models::Ringing rings = ringing(song, perf->length_beats, o.loop);
 
 			std::map<long, models::Moment> moments; // by start, to the 1/960 beat
-			auto key = [](double beat)
-			{ return std::lround(beat * 960.0); };
 			// the notes born from the fretting hand: no stroke of the right hand
 			std::vector<models::Played> fingered;
 			for (size_t q = 0; q < song.notes.size(); ++q)
@@ -141,9 +139,9 @@ namespace grmg
 					// which otherwise is struck a few frets lower and slides up (from the first fret: only struck)
 					if (n.attack == models::RollNote::legato || rings_into(song, rings, q, perf->length_beats, o.loop, spb))
 					{
-						const double t = n.start * spb + jitter(LEGATO_TIMING_SD);
+						const double t = n.start * spb + jitter(Dice::Purpose::legato_timing, key(n.start), n.string, LEGATO_TIMING_SD);
 						fingered.push_back({t, n.string, n.fret, n.velocity / 0.8, 0.0, (rings.note_end[q] - n.start) * spb, nullptr,
-											models::Stroke{}, false, -1, false, false, (int)q, n.attack});
+											models::Stroke{}, false, -1, false, false, (int)q, n.attack, key(n.start)});
 						continue;
 					}
 					if (fret >= 2)
@@ -166,7 +164,7 @@ namespace grmg
 			std::vector<models::Moment> order;
 			for (auto &[k, mo] : moments)
 				order.push_back(mo);
-			std::vector<models::Stroke> strokes = run_player(order, step, spb, song, s, rng);
+			std::vector<models::Stroke> strokes = run_player(order, step, spb, song, s, (unsigned)dice.bits(Dice::Purpose::player, 0, 0));
 			const FeelCurve feel = song.feel_curve();
 			muscle(strokes, step);
 
@@ -228,6 +226,9 @@ namespace grmg
 					const double press = share * std::pow(std::max(stroke.force, 0.2), PALM_FORCE_FOLLOW);
 					return keep(*perf, palms.get(m, i, fret, stroke.palm_x, stroke.palm_N * press));
 				};
+				// what can go wrong in this stroke (Imperfection): one draw for the notes, one for the strum
+				const Accidents note_slips{s.human ? &dice : nullptr, s.imperfection, key(mo.beat), 0};
+				const Accidents strum_slips{s.human ? &dice : nullptr, s.imperfection, key(mo.beat), 1};
 				std::vector<bool> struck(NUM_STRINGS, false);
 				// a stroke the player starts before the song's start (no loop to take it from): it starts at 0, its
 				// strings keep their spacing in time instead of all landing on 0
@@ -268,8 +269,8 @@ namespace grmg
 						velocity.push_back(st->velocity);
 						aim += st->string / (double)by_string.size();
 					}
-					const auto contacts = s.pick ? across(m, strings, frets, velocity, stroke, up, aim, imperfect)
-												 : pinch(strings, shares(velocity), (s.human && k > 0) ? &rng : nullptr, s.human_amount);
+					const auto contacts = s.pick ? across(m, strings, frets, velocity, stroke, up, aim, note_slips)
+												 : pinch(strings, shares(velocity), (s.human && mo.beat > 1e-4) ? &dice : nullptr, key(mo.beat), s.human_amount);
 					keep_after_start(contacts);
 					for (const auto &c : contacts)
 					{
@@ -278,14 +279,14 @@ namespace grmg
 						const double t = stroke.t + early + c.delay;
 						if (it == by_string.end())
 						{ // a string brushed beside the ones asked: the fretting hand mutes it
-							played.push_back({t, c.string, 0, stroke.force * c.share, stroke.p, DEAD_TOUCH, nullptr, stroke, false, -1, false, up});
+							played.push_back({t, c.string, 0, stroke.force * c.share, stroke.p, DEAD_TOUCH, nullptr, stroke, false, -1, false, up, -1, 0, key(mo.beat)});
 							deaden(t, c.string);
 							continue;
 						}
 						const auto *st = *it;
 						played.push_back({t, st->string, st->fret, stroke.force * c.share, stroke.p, st->ring * spb, palm_for(st->string, st->fret),
 										  stroke, palm_share(st->string) > 0, contacts.size() > 1 ? (int)(it - by_string.begin()) : -1, false, up,
-										  st->note});
+										  st->note, 0, key(st->beat)});
 						struck[(size_t)st->string] = true;
 						if (st->dead || c.muted)
 							deaden(t, st->string);
@@ -309,7 +310,7 @@ namespace grmg
 						continue;
 					for (int i : crossing)
 						frets.push_back(st.frets[(size_t)i]);
-					const auto contacts = across(m, crossing, frets, std::vector<double>(crossing.size(), st.velocity), stroke, st.up, -1.0, imperfect);
+					const auto contacts = across(m, crossing, frets, std::vector<double>(crossing.size(), st.velocity), stroke, st.up, -1.0, strum_slips);
 					keep_after_start(contacts);
 					for (size_t q = 0; q < contacts.size(); ++q)
 					{
@@ -318,14 +319,14 @@ namespace grmg
 						const auto at = std::find(crossing.begin(), crossing.end(), c.string);
 						if (at == crossing.end())
 						{ // a string brushed beside the chord: the fretting hand mutes it
-							played.push_back({t, c.string, 0, stroke.force * c.share, stroke.p, DEAD_TOUCH, nullptr, stroke, false, -1, false, st.up});
+							played.push_back({t, c.string, 0, stroke.force * c.share, stroke.p, DEAD_TOUCH, nullptr, stroke, false, -1, false, st.up, -1, 0, key(st.start)});
 							deaden(t, c.string);
 							continue;
 						}
 						const int i = c.string, fret = frets[(size_t)(at - crossing.begin())];
 						const double ring = rings.strum_end[(size_t)mo.strum][(size_t)i] - st.start;
 						played.push_back({t, i, fret, stroke.force * c.share, stroke.p, std::max(ring, st.length) * spb, palm_for(i, fret), stroke,
-										  palm_share(i) > 0, (int)q, rings.strum_lifted[(size_t)mo.strum][(size_t)i], st.up});
+										  palm_share(i) > 0, (int)q, rings.strum_lifted[(size_t)mo.strum][(size_t)i], st.up, -1, 0, key(st.start)});
 						struck[(size_t)i] = true;
 						if (c.muted)
 							deaden(t, i);
@@ -368,16 +369,16 @@ namespace grmg
 				return false;
 			};
 			// how long before a stroke the whole hand leaves its shape (gap: the time since the string's last stroke)
-			auto hand_lead = [&](double gap)
-			{ return std::max(0.025, std::min(0.09, 0.35 * gap)) + std::abs(jitter(0.006)); };
+			auto hand_lead = [&](Dice::Purpose why, const models::Played &p, double gap)
+			{ return std::max(0.025, std::min(0.09, 0.35 * gap)) + std::abs(jitter(why, p.written, p.string, 0.006)); };
 			// how a note ends: the finger relaxes (fretted) or a hand touches the string (open); the strings of a
 			// chord are left one after the other, a few milliseconds apart. Left for a new chord shape, the hand
 			// touches it as it lifts, ahead of that chord's stroke.
 			auto release = [&](const models::Played &p, double t)
 			{
-				const double spread = p.chord_order >= 0 ? p.chord_order * RELEASE_SPREAD + std::abs(jitter(0.004)) : 0.0;
+				const double spread = p.chord_order >= 0 ? p.chord_order * RELEASE_SPREAD + std::abs(jitter(Dice::Purpose::release_spread, p.written, p.string, 0.004)) : 0.0;
 				if (p.hand_lifts)
-					return std::make_pair(t - hand_lead(t - p.t) + spread, s.hand_mute);
+					return std::make_pair(t - hand_lead(Dice::Purpose::release_before, p, t - p.t) + spread, s.hand_mute);
 				return std::make_pair(t + spread, p.fret > 0 ? RELEASE_FRETTED : RELEASE_OPEN);
 			};
 			for (int i = 0; i < NUM_STRINGS; ++i)
@@ -478,7 +479,7 @@ namespace grmg
 								// the neck a finger lands in front of the one holding; down the neck the finger behind was
 								// already resting there and the one in front leaves; from or to the open string a single
 								// finger moves.
-								const double lead = std::clamp(FINGER_LEAD_SHARE * gap, FINGER_LEAD_MIN, FINGER_LEAD_MAX) + std::abs(jitter(FINGER_LEAD_JITTER));
+								const double lead = std::clamp(FINGER_LEAD_SHARE * gap, FINGER_LEAD_MIN, FINGER_LEAD_MAX) + std::abs(jitter(Dice::Purpose::finger_lead, p.written, p.string, FINGER_LEAD_JITTER));
 								const double t_change = p.t - lead;
 								settle(t_change);
 								if (p.fret > held)
@@ -491,10 +492,10 @@ namespace grmg
 								// the hand lifts (a new chord shape, or a travel along the neck): it leaves the old fret,
 								// touches the string on its way (the old note stops: the strum is heard string by string
 								// on quiet strings) and lands on the new one, ahead of the stroke
-								const double lead = hand_lead(gap);
+								const double lead = hand_lead(Dice::Purpose::lift_before, p, gap);
 								const double t_change = p.t - lead;
-								const double t_lift = t_change + std::max(0.0, 0.1 * lead + jitter(0.006));
-								const double t_land = t_change + std::max(0.3 * lead, 0.65 * lead + jitter(0.006));
+								const double t_lift = t_change + std::max(0.0, 0.1 * lead + jitter(Dice::Purpose::lift_time, p.written, p.string, 0.006));
+								const double t_land = t_change + std::max(0.3 * lead, 0.65 * lead + jitter(Dice::Purpose::land_time, p.written, p.string, 0.006));
 								settle(std::min(t_lift, t_land));
 								if (held > 0)
 								{
@@ -527,7 +528,9 @@ namespace grmg
 						if (to != p.fret)
 							slide(p.t, slide_time(p.fret, to, p.length), to);
 					}
-					articulate(*perf, m, song, p, i, to_beat, jitter, bent, rocking);
+					articulate(*perf, m, song, p, i, to_beat, [&](double sd)
+							   { return jitter(Dice::Purpose::vibrato_rate, p.written, p.string, sd); },
+							   bent, rocking);
 					ringing_until = p.t + p.length;
 					last_t = p.t;
 					std::tie(end_of_note, end_extra) = release(p, p.t + p.length);
@@ -567,7 +570,7 @@ namespace grmg
 							 {
 				if (std::abs(x.beat - y.beat) > 1e-12) return x.beat < y.beat;
 				return (x.type == models::EventType::damp) && (y.type != models::EventType::damp); });
-			squeeze(*perf, s, o.seed);
+			squeeze(*perf, s, dice);
 			return perf;
 		}
 
@@ -632,18 +635,21 @@ namespace grmg
 			return out;
 		}
 
-		// what can go wrong in a stroke (Imperfection): the rng to draw from (none: nothing goes wrong), how often
+		// what can go wrong in a stroke (Imperfection): the dice to draw from (none: nothing goes wrong), how often, and
+		// the stroke (the beat the roll writes it at, and which of its two gestures at that beat: notes or strum)
 		struct Accidents
 		{
-			std::mt19937 *rng = nullptr;
+			const Dice *dice = nullptr;
 			double amount = 0.0;
-			bool happens(double chance) const
+			long beat = 0;
+			int slot = 0;
+			bool happens(Dice::Purpose why, double chance) const
 			{
-				return rng && amount > 0 && std::uniform_real_distribution<double>(0.0, 1.0)(*rng) < chance * amount;
+				return dice && amount > 0 && dice->uniform(why, beat, slot) < chance * amount;
 			}
 			size_t pick(size_t count) const // one of `count` (only drawn when an accident happens)
 			{
-				return std::uniform_int_distribution<size_t>(0, count - 1)(*rng);
+				return dice->pick(Dice::Purpose::choke_pick, beat, slot, count);
 			}
 		};
 
@@ -671,9 +677,9 @@ namespace grmg
 			auto contacts = sweep(m, strings, base, reached_frets, stroke, reach.front().delay);
 			if (contacts.size() < 2)
 				return contacts;
-			if (contacts.size() >= 3 && accidents.happens(MISS_CHANCE))
+			if (contacts.size() >= 3 && accidents.happens(Dice::Purpose::miss, MISS_CHANCE))
 				contacts.pop_back();
-			if (accidents.happens(BRUSH_CHANCE))
+			if (accidents.happens(Dice::Purpose::brush, BRUSH_CHANCE))
 			{
 				const auto &last = contacts.back();
 				const int next = last.string + (up ? -1 : 1);
@@ -681,7 +687,7 @@ namespace grmg
 					contacts.push_back({next, last.delay + STRING_SPACING / std::max(stroke.v, 0.05), last.share * BRUSH_SHARE});
 			}
 			// a fretting finger that slips or presses too little: one string of the chord chokes (never the whole stroke)
-			if (accidents.happens(CHOKE_CHANCE))
+			if (accidents.happens(Dice::Purpose::choke, CHOKE_CHANCE))
 				contacts[accidents.pick(contacts.size())].muted = true;
 			// the beat: the player lands it on the strings around B and G, not on the first string met (Freire et al.
 			// 2018): a downstroke starts before the beat, an upstroke reaches it at once
@@ -695,24 +701,22 @@ namespace grmg
 
 		// fingers plucking together (a pinch): each finger its own force and timing; the thumb (the bass) a little
 		// ahead of the others
-		template <class Rng>
-		static std::vector<models::Contact> pinch(const std::vector<int> &strings, const std::vector<double> &base, Rng *rng,
-												  double amount = 1.0)
+		static std::vector<models::Contact> pinch(const std::vector<int> &strings, const std::vector<double> &base, const Dice *dice,
+												  long beat, double amount = 1.0)
 		{
 			std::vector<models::Contact> out;
 			if (strings.empty())
 				return out;
 			const int bass = *std::min_element(strings.begin(), strings.end());
-			std::normal_distribution<double> normal(0.0, 1.0);
 			for (size_t j = 0; j < strings.size(); ++j)
 			{
 				const bool thumb = strings.size() > 1 && strings[j] == bass;
 				double delay = thumb ? 0.0 : THUMB_LEAD * (strings.size() > 1);
 				double share = base[j];
-				if (rng)
+				if (dice)
 				{
-					delay += std::abs(amount * PINCH_SPREAD * normal(*rng));
-					share *= std::pow(10.0, amount * PINCH_FORCE_SIGMA * normal(*rng));
+					delay += std::abs(amount * PINCH_SPREAD * dice->normal(Dice::Purpose::pinch_delay, beat, strings[j]));
+					share *= std::pow(10.0, amount * PINCH_FORCE_SIGMA * dice->normal(Dice::Purpose::pinch_force, beat, strings[j]));
 				}
 				out.push_back({strings[j], delay, share});
 			}
@@ -908,15 +912,13 @@ namespace grmg
 		// the fretting finger never squeezes twice alike: each fretted note's force (FrettedIntonation) around the
 		// player's own (fretting_pressure, set by FrettingHand::pluck), drawn from its own generator so the rest of the
 		// performance stays as it was. Without the human player: the player's force on every note.
-		static void squeeze(Performance &perf, const models::Settings &s, unsigned seed)
+		static void squeeze(Performance &perf, const models::Settings &s, const Dice &dice)
 		{
 			if (!s.human || s.human_amount <= 0.0)
 				return;
-			std::mt19937 fingers(seed ^ 0x85EBCA6Bu);
-			std::normal_distribution<double> normal(0.0, 1.0);
 			for (auto &e : perf.events)
 				if (e.type == models::EventType::pluck && e.pluck.fret > 0)
-					e.pluck.press *= std::pow(10.0, s.human_amount * FRET_FORCE_SD * normal(fingers));
+					e.pluck.press *= std::pow(10.0, s.human_amount * FRET_FORCE_SD * dice.normal(Dice::Purpose::squeeze, std::lround(e.beat * 960.0), e.string));
 		}
 
 		static void add_pluck(Performance &perf, double beat, const models::Pluck &p)
@@ -975,11 +977,11 @@ namespace grmg
 
 		// the player network over the moments, in windows (one network per window; the live player, PlayerFeel, goes
 		// on from one window to the next): what the arm does at one stroke depends on the strokes around it
-		template <class Moments, class Rng>
+		template <class Moments>
 		static std::vector<models::Stroke> run_player(const Moments &order, double step, double spb, const Song &song,
-													  const models::Settings &s, Rng &rng)
+													  const models::Settings &s, unsigned seed)
 		{
-			PlayerFeel player(s, song.meter(), song.feel_curve(), (unsigned)rng());
+			PlayerFeel player(s, song.meter(), song.feel_curve(), seed);
 			std::vector<std::pair<double, int>> grid;
 			std::vector<models::StrokeFeel> feel;
 			for (const auto &mo : order)

@@ -174,7 +174,7 @@ int main() {
 
     // ---- the pinch: the thumb leads the fingers
     {
-        const auto p = Compiler::pinch<std::mt19937>({0, 3, 4}, {1, 1, 1}, nullptr);
+        const auto p = Compiler::pinch({0, 3, 4}, {1, 1, 1}, nullptr, 0);
         ok("pinch: the thumb first", p[0].delay < p[1].delay && std::abs(p[1].delay - p[2].delay) < 1e-12);
     }
 
