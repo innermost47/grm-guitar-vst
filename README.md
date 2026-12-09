@@ -87,12 +87,15 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
 - **Sensor.** A **microphone** (body and room), a **magnetic pickup** (it listens to a short stretch of string over
   its poles, a humbucker through its two coils; the closer the string to the poles, the more it pulls the sound, from
   the measured flux of a real magnet; it hears only what is magnetic in a string: nylon is silent under it, a
-  bronze-wound string much quieter than a nickel one; then the coil, the cable and the volume pot: a 1970s single
-  coil or a hotter one, measured values; **pickup height** from 1.5 to 8 mm), **three
+  bronze-wound string much quieter than a nickel one; a 1970s single coil, a hot humbucker or a vintage one, measured
+  values; **pickup height** from 1.5 to 8 mm), **three
   magnetic pickups (HSS)** — bridge, middle and neck, each with its own on/off switch, the bridge splittable from
-  humbucker to single coil, the cable shared by all three, each through its own coil and load then mixed: every
-  classic selector position, from the bridge alone to the neck alone and back through the in-between combinations
-  — or a **piezo** under the saddle (the force on the bridge).
+  humbucker to single coil: every classic selector position, from the bridge alone to the neck alone and back through
+  the in-between combinations, the pickups joined in parallel as a real selector does — or a **piezo** under the
+  saddle (the force on the bridge). Then the guitar's own circuit: the **volume** and **tone** knobs (250 k pots
+  for single coils, 500 k for humbuckers, a 22 nF tone capacitor), the cable and the amplifier's input, solved as
+  the real circuit: the volume rolled back loses the pickup's presence before its level and cleans up a crunching
+  amplifier, the tone rolled off darkens it down to a low, vocal resonance.
 - **Room.** Reverberation by band, critical distance, image sources, a tail per ear. Guitars in the same room
   going to the same output share one room (it costs as much as the strings), each one standing where it wants in
   it: the **listener's distance** moves the direct sound (its way to the ears) and the level of the room against

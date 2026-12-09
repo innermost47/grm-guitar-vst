@@ -40,6 +40,8 @@ namespace grmg
             model_ = full;
         }
 
+        models::GuitarKnobs knobs; // the guitar's volume and tone for the next renders
+
         const Model &model() const { return *model_; }
         double sample_rate() const { return sr_; }
         double quick_ms() const { return quick_ms_; }
@@ -117,6 +119,7 @@ namespace grmg
         std::unique_ptr<Engine> make_engine(const models::Voicing &voicing) const
         {
             auto engine = std::make_unique<Engine>();
+            engine->knobs = knobs;
             engine->prepare(sr_);
             engine->voicing = voicing;
             engine->set_model(model_.get());

@@ -152,6 +152,7 @@ private:
 	const std::atomic<float> *const bodyAmount;
 	const std::atomic<float> *const roomOn, *const roomDistance;
 	std::array<const std::atomic<float> *, std::size(VOICE_TUNABLES)> voiceParams{}; // read at every block
+	std::array<const std::atomic<float> *, std::size(KNOB_TUNABLES)> knobParams{};	 // read at every block
 
 	// patterns, edited on the message thread, read by the solver
 	mutable std::mutex songLock;

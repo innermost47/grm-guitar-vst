@@ -137,11 +137,13 @@ namespace grmg
     // rang near 3.1 kHz, too bright against a real hot humbucker's DI. Appended in this order: a session stores the
     // index. How they sense the string: their poles (about 5 mm across), a humbucker's two rows of poles about 18 mm
     // apart, and the flux curves Novak et al. measured (DAFx 2018, Fig. 9) on a Seymour Duncan SSL-5 single coil and
-    // an SH-2N humbucker (both humbuckers share it: same bobbins, same magnet)
+    // an SH-2N humbucker (both humbuckers share it: same bobbins, same magnet). The pots of a guitar built around them:
+    // 250 kohm for single coils (Fender), 500 kohm for humbuckers (Gibson); the tone capacitor 22 nF on both (Gibson's
+    // value, and the one Fender ships with its American series tone pots)
     constexpr models::PickupType PICKUP_TYPES[] = {
-        {"Single coil (Strat 70s)", 2.2, 6.5e3, 110e-12, 1, 0.0, 2.5e-3, 21.51e-3, 12.98, 2.77},
-        {"Humbucker, hot (JB)", 8.1, 16.4e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34},
-        {"Humbucker, vintage (PAF)", 4.1, 8.13e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34}};
+        {"Single coil (Strat 70s)", 2.2, 6.5e3, 110e-12, 1, 0.0, 2.5e-3, 21.51e-3, 12.98, 2.77, 250e3, 22e-9},
+        {"Humbucker, hot (JB)", 8.1, 16.4e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34, 500e3, 22e-9},
+        {"Humbucker, vintage (PAF)", 4.1, 8.13e3, 130e-12, 2, 18e-3, 2.4e-3, 40.67e-3, 9.86, 1.34, 500e3, 22e-9}};
     // the height a single coil's level is the engine's unit at (Novak et al. measured from 3 to 10 mm)
     constexpr double PICKUP_HEIGHT_REF_MM = 3.0;
     constexpr double PICKUP_HEIGHT_MIN_MM = 1.0; // the string never comes closer to a pole than this
@@ -149,7 +151,13 @@ namespace grmg
     constexpr int PICKUP_SLOPE_POINTS = 256;
     constexpr double PICKUP_SLOPE_SPAN_MM = 16.0;
 
-    constexpr double PICKUP_LOAD = 1.0 / (1.0 / 250e3 + 1.0 / 1e6);
+    // the guitar's circuit (GuitarCircuit): a tube amplifier's input (1 Mohm); a pot's resistance left at its end stop
+    // (ohm, the makers' end-resistance spec is under 20); an audio taper pot (A) passes POT_TAPER_HALF of its
+    // resistance at half its rotation; a selector switching pickups crossfades the two circuits over PICKUP_SWITCH_S;
+    // the knobs glide over KNOB_GLIDE_S (a hand turns them, they never jump)
+    constexpr double AMP_INPUT_OHM = 1e6, POT_END_OHM = 10.0, POT_TAPER_HALF = 0.1;
+    // (a move under KNOB_STEP, on the 0 to 10 scale, leaves the circuit as it is)
+    constexpr double PICKUP_SWITCH_S = 0.005, KNOB_GLIDE_S = 0.02, KNOB_STEP = 0.005;
     constexpr double PICKUP_LEVEL = 1.0, PIEZO_LEVEL = 2.8;
     constexpr double PICKUP_POS_MM[3] = {65.0, 160.0, 255.0};
     constexpr int NUM_PICKUP_TYPES = (int)(sizeof(PICKUP_TYPES) / sizeof(PICKUP_TYPES[0]));
@@ -656,6 +664,12 @@ namespace grmg
         {"tension_pull", "Tension pull on bridge", 0.0f, 2.0f, 0.5f, &models::Voicing::longitudinal},
     };
 
+    // the guitar's knobs (Sensor tab, with the pickups): live, nothing to solve or compile again
+    inline constexpr models::Tunable<models::GuitarKnobs> KNOB_TUNABLES[] = {
+        {"guitar_volume", "Guitar volume", 0.0f, 10.0f, 0.0f, &models::GuitarKnobs::volume},
+        {"guitar_tone", "Guitar tone", 0.0f, 10.0f, 0.0f, &models::GuitarKnobs::tone},
+    };
+
     // the knobs of the amplifier (Amp tab): each channel has the same, its id and name prefixed (amp_clean_gain)
     inline constexpr models::Tunable<models::AmpChannelSettings> AMP_CHANNEL_TUNABLES[] = {
         {"gain", "Gain", 0.0f, 10.0f, 0.0f, &models::AmpChannelSettings::gain},
@@ -701,6 +715,8 @@ namespace grmg
         for (const auto &t : HAND_TUNABLES)
             visit(std::string(t.id));
         for (const auto &t : VOICE_TUNABLES)
+            visit(std::string(t.id));
+        for (const auto &t : KNOB_TUNABLES)
             visit(std::string(t.id));
         for (const auto &channel : AMP_CHANNELS)
             for (const auto &t : AMP_CHANNEL_TUNABLES)
