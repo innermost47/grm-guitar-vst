@@ -4,6 +4,7 @@
 #include "ParameterEdit.h"
 #include "PatternEdit.h"
 #include "PresetNameEdit.h"
+#include "StructureEdit.h"
 #include "../../constants/ui.hpp"
 
 // about 64 MB of text, and always the last 200 steps
@@ -41,6 +42,12 @@ void EditHistory::recordPresetName(int guitar, juce::String before, juce::String
     if (before == after)
         return;
     manager.perform(new PresetNameEdit(processor, guitar, std::move(before), std::move(after), true));
+}
+
+void EditHistory::recordStructure(grmg::models::Structure before, grmg::models::Structure after)
+{
+    dropIfStale();
+    manager.perform(new StructureEdit(processor, std::move(before), std::move(after), true));
 }
 
 bool EditHistory::undo()

@@ -3,6 +3,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 #include "audio/CheckedWavStream.h"
+#include "history/StructureStep.h"
 
 using namespace grmg;
 
@@ -214,6 +215,7 @@ void GRMGuitarProcessor::addGuitar()
 	const int count = guitarCount.load();
 	if (count >= MAX_GUITARS)
 		return;
+	StructureStep step(*this); // the slot's reset, its pattern and the guitar shown: one step of the history
 	// a fresh slot: its parameters at their defaults, one empty pattern
 	for_each_guitar_param([&](const std::string &id)
 						  {
@@ -225,7 +227,6 @@ void GRMGuitarProcessor::addGuitar()
 	empty.scale = getPersistentSongScale();
 	tracks[(size_t)count]->setPatterns({empty}, 0, {});
 	setPresetName(count, {});
-	history.invalidate(); // the slots of the guitars are the history's addresses
 	guitarCount.store(count + 1);
 	selected.store(count);
 	guitarVersion.fetch_add(1);
@@ -237,10 +238,10 @@ void GRMGuitarProcessor::removeGuitar(int g)
 	const int count = guitarCount.load();
 	if (count <= 1 || g < 0 || g >= count)
 		return;
+	StructureStep step(*this);
 	// the guitars after it move down one slot: their settings and patterns with them
 	for (int k = g; k + 1 < count; ++k)
 		copySlot(k + 1, k);
-	history.invalidate();
 	guitarCount.store(count - 1);
 	selected.store(juce::jmin(selected.load(), count - 2));
 	guitarVersion.fetch_add(1);
@@ -252,11 +253,11 @@ void GRMGuitarProcessor::duplicateGuitar(int g)
 	const int count = guitarCount.load();
 	if (count >= MAX_GUITARS || g < 0 || g >= count)
 		return;
+	StructureStep step(*this);
 	// the guitars after it move up one slot, the copy goes right after it
 	for (int k = count; k > g + 1; --k)
 		copySlot(k - 1, k);
 	copySlot(g, g + 1);
-	history.invalidate();
 	guitarCount.store(count + 1);
 	selected.store(g + 1);
 	guitarVersion.fetch_add(1);
@@ -281,6 +282,7 @@ void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar
 	const int wanted = juce::jmin((int)guitars.size(), MAX_GUITARS);
 	if (wanted == 0)
 		return;
+	StructureStep step(*this); // the guitars it adds and removes, their patterns and tunings: one step
 	while (guitarCount.load() < wanted)
 		addGuitar();
 	while (guitarCount.load() > wanted)
@@ -296,7 +298,6 @@ void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar
 		tracks[(size_t)g]->tuneTo(tab.open);
 		tracks[(size_t)g]->setPatterns(patterns, 0, grmg::Arrangement{tab.order});
 	}
-	history.invalidate();
 	selected.store(0);
 	guitarVersion.fetch_add(1);
 	solver.notify();
@@ -368,14 +369,14 @@ void GRMGuitarProcessor::setSong(const grmg::Song &s)
 
 void GRMGuitarProcessor::addPattern(bool duplicate)
 {
-	history.invalidate(); // the numbers of the patterns after the new one change
+	StructureStep step(*this);
 	current().addPattern(duplicate);
 	solver.notify();
 }
 
 void GRMGuitarProcessor::deletePattern()
 {
-	history.invalidate();
+	StructureStep step(*this);
 	current().deletePattern();
 	solver.notify();
 }
@@ -404,6 +405,58 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song &items)
 	history.beginStep();
 	history.recordPatternEdit(g, t.getEditingPattern(), before, song.to_text());
 	solver.notify();
+}
+
+// what the guitars and patterns are now (the history keeps it, to give it back)
+grmg::models::Structure GRMGuitarProcessor::captureStructure() const
+{
+	grmg::models::Structure structure;
+	structure.guitars = guitarCount.load();
+	structure.selected = selected.load();
+	for (int g = 0; g < structure.guitars; ++g)
+	{
+		grmg::models::GuitarShape shape;
+		for (const auto &song : tracks[(size_t)g]->getPatterns())
+			shape.patterns.push_back(song.to_text());
+		shape.editing = tracks[(size_t)g]->getEditingPattern();
+		shape.arrangement = tracks[(size_t)g]->getArrangement().to_text();
+		shape.preset = getPresetName(g).toStdString();
+		structure.shapes.push_back(std::move(shape));
+	}
+	return structure;
+}
+
+// false when it cannot be read back: nothing is written then
+bool GRMGuitarProcessor::restoreStructure(const grmg::models::Structure &structure)
+{
+	if (structure.guitars < 1 || structure.guitars > MAX_GUITARS || (int)structure.shapes.size() != structure.guitars)
+		return false;
+	std::vector<std::vector<grmg::Song>> songs;
+	for (const auto &shape : structure.shapes)
+	{
+		std::vector<grmg::Song> patterns;
+		for (const auto &text : shape.patterns)
+		{
+			grmg::Song song;
+			if (!song.from_text(text))
+				return false;
+			patterns.push_back(std::move(song));
+		}
+		if (patterns.empty())
+			return false;
+		songs.push_back(std::move(patterns));
+	}
+	for (int g = 0; g < structure.guitars; ++g)
+	{
+		const auto &shape = structure.shapes[(size_t)g];
+		tracks[(size_t)g]->setPatterns(songs[(size_t)g], shape.editing, grmg::Arrangement::from_text(shape.arrangement, (int)songs[(size_t)g].size()));
+		setPresetName(g, juce::String(shape.preset));
+	}
+	guitarCount.store(structure.guitars);
+	selected.store(juce::jlimit(0, structure.guitars - 1, structure.selected));
+	guitarVersion.fetch_add(1);
+	solver.notify();
+	return true;
 }
 
 bool GRMGuitarProcessor::restorePattern(int g, int k, const grmg::Song &s)
@@ -446,7 +499,7 @@ bool GRMGuitarProcessor::pastePattern()
 		s.key = cur.key;
 	if (s.scale == 0 && cur.scale != 0)
 		s.scale = cur.scale;
-	history.invalidate();
+	StructureStep step(*this);
 	current().insertPattern(s);
 	solver.notify();
 	return true;
