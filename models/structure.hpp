@@ -21,11 +21,10 @@ namespace grmg::models
         std::string arrangement; // Arrangement::to_text
         std::string preset;
 
+        // declared before the operators: a deduced return type must be known where it is used (GCC)
+        auto tied() const { return std::tie(patterns, editing, arrangement, preset); }
         bool operator==(const GuitarShape &o) const { return tied() == o.tied(); }
         bool operator!=(const GuitarShape &o) const { return !(*this == o); }
-
-    private:
-        auto tied() const { return std::tie(patterns, editing, arrangement, preset); }
     };
 
     struct Structure
