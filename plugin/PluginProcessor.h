@@ -12,6 +12,7 @@
 #include <JuceHeader.h>
 
 #include "GuitarTrack.h"
+#include "history/EditHistory.h"
 #include "SolverThread.h"
 #include "../core/offline.hpp"
 #include "../models/preset.hpp"
@@ -83,6 +84,14 @@ public:
 	// ------------------------------------------------------------ the guitar roll of the selected guitar
 	grmg::Song getSong() const { return current().getSong(); }
 	void setSong(const grmg::Song &s);
+	// pattern k of guitar g written back by the history (an undo or a redo), and shown: false if it is not there
+	bool restorePattern(int g, int k, const grmg::Song &s);
+	EditHistory &getHistory() { return history; }
+	// the guitars and patterns as they are (the history keeps them) and written back by an undo or a redo: false if they
+	// cannot be read back
+	grmg::models::Structure captureStructure() const;
+	bool restoreStructure(const grmg::models::Structure &structure);
+	int getSongVersion() const { return current().songVersion.load(); } // changes whenever the pattern being edited is written
 	void newTake();
 	unsigned getSeed() const { return seed.load(); }
 	int getStateVersion() const { return stateVersion.load(); } // changes when the host loads a state
@@ -160,6 +169,7 @@ private:
 	std::array<std::unique_ptr<GuitarTrack>, MAX_GUITARS> tracks;
 	std::atomic<int> guitarCount{1}, selected{0}, guitarVersion{0};
 	SolverThread solver{*this};
+	EditHistory history{*this};
 
 	std::atomic<unsigned> seed{7};
 	std::atomic<int> stateVersion{0};

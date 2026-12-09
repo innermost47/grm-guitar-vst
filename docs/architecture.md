@@ -46,6 +46,8 @@ measured without a host.
   hand can play, how long notes ring.
 - `core/meter.hpp`, `feel_curve.hpp`, `feel_generator.hpp`, `player_feel.hpp`: the groove: the bar's accents, the
   Feel lanes, what the player aims at on each stroke.
+- `core/dice.hpp`: **`Dice`**, the player's chances drawn by key (seed, purpose, written beat, string) and not in
+  sequence, so that editing one note never changes how the others are played.
 - `core/performance.hpp`: **`Compiler`**, from the roll to a **`Performance`**: a list of events in beats (strikes
   with their shape and force, palms landing and lifting, fingers, endings, bends, vibratos, harmonics' touches),
   computed by the player, sweep, palm and finger networks.
@@ -119,6 +121,12 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
 - `plugin/services/`: what the interface asks of the outside world: `UpdateChecker`, `PresetLibrary`,
   `GuitarTuning` (a guitar's tuning, from the list or Custom), `TablatureFile` (a tab opened and the summary its
   dialog shows).
+- `plugin/history/`: the one undo history of the plugin (`EditHistory`, a `juce::UndoManager`). A step is a
+  `PatternEdit` (a pattern's notes, one guitar), a `ParameterEdit` (one setting, recorded by `ParameterRecorder`,
+  which listens to every parameter and keeps only the gestures made on the interface, never the host's automation),
+  a `PresetNameEdit`, or a `StructureEdit` (patterns, guitars and tablatures: a `models::Structure` before and
+  after, recorded by the `StructureStep` scope that wraps the change). `EditHistory::Group` makes several changes
+  one step. Only loading a session clears the history.
 - `plugin/PluginEditor.*`: the layout. On the left the settings of the selected guitar (`SideTabs`, `ParamPanel`)
   and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
   `MasterStrip`) and the neck (`NeckView`); below, the roll (`RollView`) with its Feel lanes (`StepLane`).

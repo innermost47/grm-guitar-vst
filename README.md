@@ -209,6 +209,14 @@ One lane per string (string 1 on top, as in a tablature) and a lane of strums.
   between two instances), undo, arrows, Ctrl+wheel zoom, Space play. The roll follows the playhead or not
   ("Follow playhead").
 
+## Undo and redo
+
+One history for the whole plugin (**Ctrl+Z**, **Ctrl+Shift+Z** or **Ctrl+Y**, whichever panel has the focus): the
+roll's notes, the Feel lanes, every knob, button and menu of the sidebar and the mixer (a drag is one step), the
+presets, adding or deleting a pattern, adding, duplicating or removing a guitar, and opening a tablature. Undoing
+goes back to where the edit was made (the guitar, the pattern). Automation from the host is never recorded; only
+loading a session clears the history.
+
 ## The Feel lanes
 
 Under the roll, three lanes give each pattern its feel, one step per sixteenth: **Force** (which strokes hit
@@ -286,7 +294,7 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-seven:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
@@ -313,7 +321,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-seven:
   losses of each material against Paté's measured Q, the neck's dead spots, nylon).
 - `test_tuning`: 18 checks of the tunings (the list, Custom and its notes, set by a host, each guitar its own,
   sessions saved in Custom, the slack-string warning).
-- `test_live_playing`: 21 checks of the player (the bar's accents, the groove from bar to bar, successive timings
+- `test_live_playing`: 22 checks of the player (the bar's accents, the groove from bar to bar, successive timings
   leaning early and late, the measured strum spread, Imperfection, chords on the roll strummed as strums).
 - `test_articulations`: 33 checks of the left hand (hammer-on, pull-off and tap not struck, a slide fret by fret on
   its beat, a bend a tone up as heard and held to the finger's reach, a vibrato's rate and none on an open string,
@@ -347,9 +355,19 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-seven:
   plays again (the engine never keeps a pattern the solver has freed).
 - `test_modal`: 21 checks of the dialogs and the update check (versions compared as numbers, GitHub's answer, the
   equations and the grm-core link on the left of a dialog, closing it).
-- `test_presets`: 28 checks of the presets (every setting of a guitar carried, its Custom tuning, strings, scale and player included; the factory's name real settings within their ranges, one's own written,
+- `test_presets`: 30 checks of the presets (every setting of a guitar carried, its Custom tuning, strings, scale and player included; the factory's name real settings within their ranges, one's own written,
   found again, replaced, deleted, a sound into a preset and back with the mixer strip kept, the session, the menu,
   the save dialog going through without a key typed).
+- `test_performance_stability`: 20 checks that playing a note never changes how the others are played (a slide,
+  a note added, moved or deleted, a pinch or a strum: the same dice for the same written beat, whatever the seed).
+- `test_note_overlap`: 22 checks that two notes never overlap on a string (writing, dragging, duplicating, an
+  arpeggio fill, a tab, a copy to another guitar).
+- `test_global_undo`: 22 checks of the one history (the roll's edits, in order, from any focus, going back to where
+  the edit was made, a session load clearing it).
+- `test_parameter_undo`: 35 checks of the settings in the history (knobs, buttons and menus as steps, a gesture as
+  one step, host automation never recorded, undo heard by the host).
+- `test_structure_undo`: 37 checks of patterns, guitars and tablatures in the history (add, delete, paste,
+  duplicate, remove, a tab opened; undo and redo give back the same structure and the same sound).
 - `test_icons`: every icon is embedded and drawn, every icon button of the interface has its tooltip and its
   design-system size at the editor's smallest size, the mixer follows the guitars.
 - `timbre_probe <folder> [take.wav]`: the sound's yardstick: renders and measures the decay and Q of each partial,

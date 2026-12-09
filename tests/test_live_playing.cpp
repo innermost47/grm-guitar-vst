@@ -252,9 +252,10 @@ static void imperfection()
         st.frets = {{0, 2, 2, -1, -1, -1}};
         song.strums.push_back(st);
     }
-    auto count = [&](double amount)
+    auto count = [&](double amount, bool human = true)
     {
         Settings s;
+        s.human = human;
         s.imperfection = amount;
         std::set<int> brushed;
         int strikes = 0;
@@ -269,9 +270,13 @@ static void imperfection()
     const auto none = count(0.0), full = count(1.0);
     std::printf("  100 E5 chords: %d strikes, %d brushes (perfect); %d strikes, %d brushes (imperfect)\n", none.first, none.second,
                 full.first, full.second);
-    check(none.first == 300 && none.second == 0, "Imperfection 0: every string struck, none brushed");
+    // the arc of the wrist may not reach a string of a stroke now and then, with any seed (that is the arm, not an
+    // accident): the strings struck are counted against the same player's, Imperfection off
+    const auto steady = count(0.0, false);
+    check(steady.first == 300 && steady.second == 0, "no Human Feel: every string struck, none brushed");
+    check(none.second == 0, "Imperfection 0: none brushed");
     check(full.second > 15 && full.second < 60, "Imperfection 1: the next string brushed now and then");
-    check(full.first - full.second < 300, "Imperfection 1: a last string missed now and then");
+    check(full.first - full.second < none.first, "Imperfection 1: a last string missed now and then");
     // an accident chokes a string, it never silences a whole stroke (Anthony, 25/11/2026: a silent beat in bar 3 of a
     // palm-muted drop D riff, a whole stroke muted at once)
     auto m = std::make_shared<Model>();

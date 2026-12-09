@@ -7,6 +7,7 @@
 #pragma once
 
 #include <functional>
+#include <optional>
 #include <memory>
 #include <vector>
 
@@ -28,6 +29,9 @@ public:
 
     // the menu again (another instance may have saved one), on this guitar's preset
     void refresh();
+    // the menu on this guitar's preset, as it is now (an undo or a redo changed it, not the menu): cheap, no reading of
+    // the presets' folder; the editor calls it at every frame
+    void follow();
 
     // what the menu and the dialogs do
     void choose(int index); // the index-th preset of the menu
@@ -47,6 +51,7 @@ private:
     IconButton saveButton{ui::IconId::floppyDisk, "Save preset: this guitar's sound (every setting but its patterns and its mixer strip), for every project"};
     IconButton deleteButton{ui::IconId::trash, "Delete this preset (only one of your own)"};
     std::vector<grmg::models::Preset> shown; // the menu's items: item id = index + 1
+    std::optional<juce::String> followed;    // the name the menu shows now (none: it was built again)
 
     const grmg::models::Preset *selected() const;
     void openSave();

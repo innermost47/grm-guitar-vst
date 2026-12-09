@@ -93,10 +93,14 @@ namespace ui
     inline constexpr const char *PRESET_EXTENSION = ".grmpreset";
     inline constexpr const char *PRESET_FOLDER = "Presets";
     inline constexpr const char *PRESET_TAG = "GRMGuitarPreset";
-    inline constexpr const char *PRESET_CUSTOM_CATEGORY = "Custom"; // the user's own presets
+    inline constexpr const char *PRESET_CUSTOM_CATEGORY = "Custom";                                      // the user's own presets
     inline constexpr const char *PRESET_CATEGORIES[] = {"Acoustic", "Electric", PRESET_CUSTOM_CATEGORY}; // the menu's order
     inline constexpr int PRESET_NAME_MAX = 48;
     inline constexpr const char *PRESET_NEW_NAME = "Custom"; // a new preset's name, until the user types another
+
+    // ---- the history (Ctrl+Z / Ctrl+Y): it keeps this much text (a unit is a kilobyte), and always the last steps
+    inline constexpr int HISTORY_MAX_KILOBYTES = 65536;
+    inline constexpr int HISTORY_MIN_STEPS = 200;
 
     // ---- the dialogs: the equations a GRM network brought up, discreet on their left
     inline constexpr const char *EQUATIONS_FILE = "grm-equations.svg";
@@ -120,15 +124,15 @@ namespace ui
     inline const juce::Colour GRID_BAR{TEXT.withAlpha(0.6f)};
     inline const juce::Colour GRID_BEAT{GRID.brighter(0.25f)};
     inline const juce::Colour LANE_DIVIDER{TEXT.withAlpha(0.45f)};
-    inline const juce::Colour PASTE_MARKER{BRIGHT.withAlpha(0.8f)}; // where Ctrl+V pastes
-    constexpr float PASTE_MARKER_SIZE = 7.0f;                        // the width of its triangle
+    inline const juce::Colour PASTE_MARKER{BRIGHT.withAlpha(0.8f)};                 // where Ctrl+V pastes
+    constexpr float PASTE_MARKER_SIZE = 7.0f;                                       // the width of its triangle
     inline const juce::Colour PAST_END_VEIL{juce::Colours::black.withAlpha(0.35f)}; // past the pattern's end
     inline const juce::Colour LASSO_FILL{WAVE.withAlpha(0.12f)};                    // a rectangle of selection
     inline const juce::Colour LASSO_EDGE{WAVE.withAlpha(0.8f)};
     // the tablature's marks of a note's articulation (ArticulationMarks)
     namespace marks
     {
-        inline const juce::Colour BETWEEN{BRIGHT.withAlpha(0.85f)};             // a slur or a slash, between two notes
+        inline const juce::Colour BETWEEN{BRIGHT.withAlpha(0.85f)};              // a slur or a slash, between two notes
         inline const juce::Colour ON_NOTE{juce::Colours::black.withAlpha(0.7f)}; // a bend or a vibrato, like the fret
         constexpr float STROKE = 1.5f;
         constexpr float JOIN_REACH = 14.0f; // how far a slur or a slash goes on each side of the note's start
@@ -149,11 +153,11 @@ namespace ui
     namespace vu
     {
         constexpr int SEGMENTS = 20;
-        constexpr float FLOOR_DB = -60.0f;                   // the bottom of the scale
+        constexpr float FLOOR_DB = -60.0f;                     // the bottom of the scale
         constexpr float ORANGE_FROM = 0.67f, RED_FROM = 0.90f; // of the scale
         constexpr float CLIP_FROM = 0.95f;
-        constexpr float RELEASE = 0.92f;                      // the level falls by this per frame (it rises at once)
-        constexpr int PEAK_HOLD_FRAMES = 45;                  // the peak stays this many frames, then falls
+        constexpr float RELEASE = 0.92f;     // the level falls by this per frame (it rises at once)
+        constexpr int PEAK_HOLD_FRAMES = 45; // the peak stays this many frames, then falls
         constexpr float PEAK_FALL = 0.9f;
         constexpr float UNLIT_ALPHA = 0.1f; // a segment not reached
     }

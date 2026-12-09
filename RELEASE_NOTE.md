@@ -1,36 +1,36 @@
-# GRM Guitar 0.7.0: volume and tone knobs, truer pickups, fretted notes that breathe
+# GRM Guitar 0.7.1: one undo for everything, steadier playing, a tidier interface
 
-This release works on what the electric guitar sends to the amplifier, and on the pitch of every fretted note.
+This release fixes how editing feels: Ctrl+Z now undoes nearly everything, notes no longer overlap, and editing one
+note never changes how the others are played.
 
-## Volume and tone knobs
+## Undo and redo
 
-- **Guitar volume** and **Guitar tone** (0 to 10, at the bottom of the Sensor tab, with a magnetic pickup) are the
-  knobs of a real guitar. The whole passive circuit is modelled: the pickups, 250 k pots for single coils and 500 k
-  for humbuckers, a 22 nF tone capacitor, the cable and the amplifier's input.
-- Roll the volume back a little and the pickup loses its presence before its level: a crunching amplifier cleans
-  up, as it does with a real guitar. Roll the tone off and the sound darkens down to a low, vocal resonance.
-- Both knobs are live: turn them or automate them while playing, with no clicks.
-- With three pickups (HSS), the in-between selector positions now join the pickups in parallel, as a real selector
-  does, instead of mixing them.
+- **One history for the whole plugin** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y), whichever panel has the focus. It undoes the
+  roll's edits, the Feel lanes, every knob, button and menu of the sidebar and the mixer (one drag is one step),
+  presets, adding or deleting a pattern, adding, duplicating or removing a guitar, and opening a tablature.
+- Undoing takes you back to where the edit was made: the guitar and the pattern are selected again.
+- Your host's automation is never recorded in the history, and undoing a knob is heard by the host.
+- Only loading a session clears the history. Before, several actions silently dropped it.
+- The preset menu follows undo and redo at once.
 
-## Pickups
+## Playing
 
-- **Humbucker, hot** is now modelled on a Seymour Duncan JB: it sounds darker and thicker than before, closer to a
-  real high-output humbucker, and fizzes much less into a distorted amplifier.
-- New **Humbucker, vintage (PAF)**: lower output and more open highs, between the hot humbucker and the single coil.
+- Fixed: with Human feel on, a **Slide** (or any edit of one note) could change how the notes before it were played.
+  The player's small accidents are now tied to each note's place in the song, so a note you edit never changes the
+  others.
+- Fixed: two notes could overlap on the same string (writing, dragging, duplicating, an arpeggio fill, a tablature
+  import, copying to another guitar). Notes now never overlap on a string.
 
-## Fretted notes
+## Interface
 
-- A fretted note is now a little sharp, as on a real guitar: the finger stretches the string down behind its fret.
-  The guitar is set up like a real one (its 12th fret in tune), so the first frets stay slightly sharp and chords
-  come out slightly impure.
-- With Human feel on, the hand squeezes each note a little differently.
-- New **Fretting pressure** slider (Player tab): a light touch stays closer to pitch, a heavy hand bends notes sharp.
-- Fixed: on the acoustic guitar some notes rang up to 60 cents out of tune; they now ring at their fret's pitch.
+- Changing a guitar's tuning redraws the fretboard notes in the roll.
+- The networks panel sits at the bottom of the sidebar, full width, wraps instead of scrolling sideways, and has a
+  discreet background.
+- The mixer: strips 100 pixels wide, the panel takes 30 % of the height, pan and gain have no text box, and Mute / Solo are slimmer.
+- The standalone's full screen no longer goes behind the Windows taskbar.
+- A slightly lighter background.
 
 ## Good to know
 
-- Sessions that use the hot humbucker will sound darker than before: try the new vintage humbucker if you liked the
-  old, brighter sound.
 - macOS builds are not notarised: the first time, right-click the plugin or the app and choose Open, or allow it in
   System Settings > Privacy & Security.

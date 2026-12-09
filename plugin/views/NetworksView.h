@@ -16,5 +16,6 @@ private:
     juce::TextEditor text;
     const void *shown = nullptr;
     void updateNetworks();
+    void paint(juce::Graphics &g) override;
     std::unique_ptr<juce::VBlankAttachment> vblank;
 };

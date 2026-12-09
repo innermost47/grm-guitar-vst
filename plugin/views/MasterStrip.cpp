@@ -14,7 +14,7 @@ MasterStrip::MasterStrip(GRMGuitarProcessor &p) : processor(p)
     name.setColour(juce::Label::backgroundColourId, MASTER_PLATE);
     name.setColour(juce::Label::textColourId, BRIGHT);
     addAndMakeVisible(name);
-    volume.setTextBoxStyle(juce::Slider::TextBoxBelow, false, 54, 16);
+    volume.setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
     volume.setTooltip("Volume of the plugin's main output");
     volume.getProperties().set(CustomLookAndFeel::getDrawTicksPropertyId(), FADER_TICKS);
     volumeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment>(processor.params, "volume", volume);

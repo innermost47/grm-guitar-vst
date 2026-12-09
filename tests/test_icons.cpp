@@ -67,7 +67,9 @@ static void collectIconButtons(juce::Component &parent, std::vector<IconButton *
     }
 }
 
-// every icon button inside `root` tells what it does and, once laid out, has the size of the design system
+// every icon button inside `root` tells what it does and, once laid out, has the size of the design system. The mute
+// and solo of a mixer strip are as wide as an icon button but lower (Anthony, 09/12/2026: on purpose, the strip is
+// narrower).
 static void checkIconButtons(juce::Component &root, std::size_t expected, const juce::String &where)
 {
     std::vector<IconButton *> buttons;
@@ -75,12 +77,15 @@ static void checkIconButtons(juce::Component &root, std::size_t expected, const 
     check(buttons.size() == expected,
           where + ": " + juce::String((int)buttons.size()) + " icon buttons, " + juce::String((int)expected) + " expected");
 
-    const int size = ui::theme::AppTheme::fromScale(1.0f).dimensions.iconButton;
+    const auto &dimensions = ui::theme::AppTheme::fromScale(1.0f).dimensions;
+    const int size = dimensions.iconButton;
     for (auto *button : buttons)
     {
         check(button->getTooltip().isNotEmpty(), where + ": an icon button has no tooltip");
+        const bool inMixer = button->findParentComponentOfClass<MixerView>() != nullptr || dynamic_cast<MixerView *>(&root) != nullptr;
+        const int height = inMixer ? dimensions.mixerToggleHeight : size;
         if (button->isVisible() && button->getWidth() > 0)
-            check(button->getWidth() == size && button->getHeight() == size,
+            check(button->getWidth() == size && button->getHeight() == height,
                   where + ": \"" + button->getTooltip() + "\" is " + juce::String(button->getWidth()) + "x" +
                       juce::String(button->getHeight()));
     }

@@ -8,7 +8,7 @@ namespace ui::theme
 {
     struct Palette
     {
-        std::uint32_t obsidian = 0xff0D0D0E;
+        std::uint32_t obsidian = 0xff101012;
         std::uint32_t charcoalDark = 0xff141416;
         std::uint32_t charcoal = 0xff1C1C1E;
         std::uint32_t charcoalLight = 0xff28282B;

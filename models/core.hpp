@@ -373,6 +373,7 @@ namespace grmg::models
         bool up = false;         // struck by an upstroke
         int note = -1;           // the roll's note it plays (its bend, its vibrato), -1: a strum's string
         int attack = 0;          // models::RollNote::Attack: born from the fretting hand when not picked
+        long written = 0;        // the beat the roll writes it at, to the 1/960: what its random draws are keyed by (Dice)
     };
 
     struct Body

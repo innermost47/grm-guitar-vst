@@ -768,7 +768,10 @@ void CustomLookAndFeel::fillTextEditorBackground(juce::Graphics &g, int width, i
     g.setColour(juce::Colours::black.withAlpha(0.25f));
     g.fillRoundedRectangle(bounds.translated(0, 1.0f), corner);
 
-    g.setColour(juce::Colour(palette.charcoal));
+    const juce::Colour bgColour = textEditor.isColourSpecified(juce::TextEditor::backgroundColourId)
+                                      ? textEditor.findColour(juce::TextEditor::backgroundColourId)
+                                      : juce::Colour(palette.charcoal);
+    g.setColour(bgColour);
     g.fillRoundedRectangle(bounds, corner);
 }
 
@@ -779,6 +782,13 @@ void CustomLookAndFeel::drawTextEditorOutline(juce::Graphics &g, int width, int 
 
     auto bounds = juce::Rectangle<float>(0.5f, 0.5f, (float)width - 1.0f, (float)height - 1.0f);
     const float corner = appTheme.borders.corner;
+
+    if (textEditor.isColourSpecified(juce::TextEditor::outlineColourId))
+    {
+        g.setColour(textEditor.findColour(juce::TextEditor::outlineColourId));
+        g.drawRoundedRectangle(bounds, corner, 0.8f);
+        return;
+    }
 
     if (textEditor.hasKeyboardFocus(true))
     {

@@ -12,6 +12,7 @@ using namespace ui;
 GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor &p)
 	: AudioProcessorEditor(&p), processor(p), neck(p), mixer(p), roll(p), transport(p, roll), master(p), networks(p)
 {
+	setWantsKeyboardFocus(true); // a click anywhere gives it the keys: Ctrl+Z reaches the history from every corner
 	juce::LookAndFeel::setDefaultLookAndFeel(&CustomLookAndFeel::getInstance());
 
 	addAndMakeVisible(neck);
@@ -339,6 +340,15 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor &p)
 
 GRMGuitarEditor::~GRMGuitarEditor() { setLookAndFeel(nullptr); }
 
+bool GRMGuitarEditor::keyPressed(const juce::KeyPress &key)
+{
+	bool redo = false;
+	if (!EditHistory::isHistoryKey(key, redo))
+		return false;
+	redo ? roll.redo() : roll.undo();
+	return true;
+}
+
 void GRMGuitarEditor::feelRange(int &from, int &to) const
 {
 	if (roll.feelSelection(from, to))
@@ -497,7 +507,7 @@ void GRMGuitarEditor::showUpdate(const grmg::models::Release &release)
 	const juce::String version(release.version);
 	auto dialog = std::make_unique<Modal>("A new GRM Guitar is out");
 	dialog->setMessage("GRM Guitar " + version + " is available (this one is " + juce::String(UpdateChecker::currentVersion()) +
-					  "). Its release page tells what is new and has the downloads for every system.");
+					   "). Its release page tells what is new and has the downloads for every system.");
 	dialog->addLink("Get GRM Guitar " + version, juce::URL(release.url));
 	auto &again = dialog->addCheckbox("Don't ask me again for this version");
 	dialog->addButton("Close");
@@ -547,6 +557,7 @@ void GRMGuitarEditor::updateEditor()
 	if (processor.getGuitarVersion() != shownGuitarVersion)
 		rebuildGuitars();
 	refreshPatterns();
+	presets.follow(); // the preset an undo or a redo went back to
 	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
 	exportButton.setEnabled(!processor.isExporting());
 }
@@ -589,7 +600,8 @@ void GRMGuitarEditor::resized()
 	{ return juce::FlexItem(button).withWidth((float)iconSize).withHeight((float)iconSize).withMargin(margin).withFlex(0.0f, 0.0f); };
 
 	// the sidebar: on top the take, the export and the presets; the settings by tabs; the networks' figures under them
-	auto side = sidebar().withTrimmedRight(1).reduced(appTheme.spacing.lg, appTheme.spacing.base);
+	const auto fullSide = sidebar().withTrimmedRight(1);
+	auto side = fullSide.reduced(appTheme.spacing.lg, appTheme.spacing.base);
 	{
 		auto line = side.removeFromTop(appTheme.dimensions.topLineHeight - 2 * appTheme.spacing.base);
 		placeIcon(takeButton, line.removeFromLeft(iconSize));
@@ -601,7 +613,8 @@ void GRMGuitarEditor::resized()
 		presets.setBounds(line.withSizeKeepingCentre(line.getWidth(), iconSize));
 	}
 	side.removeFromTop(appTheme.spacing.base);
-	networks.setBounds(side.removeFromBottom(appTheme.dimensions.networksHeight));
+	const auto netSlot = side.removeFromBottom(appTheme.dimensions.networksHeight);
+	networks.setBounds(fullSide.getX(), netSlot.getY(), fullSide.getWidth(), netSlot.getHeight());
 	side.removeFromBottom(appTheme.spacing.base);
 	tabs.setBounds(side);
 

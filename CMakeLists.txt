@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.7.0 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.7.1 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -73,6 +73,9 @@ if(GRMG_BUILD_TESTS)
     add_executable(test_articulations tests/test_articulations.cpp)
     target_link_libraries(test_articulations PRIVATE grm_core)
     add_test(NAME guitar_articulations COMMAND test_articulations)
+    add_executable(test_performance_stability tests/test_performance_stability.cpp)
+    target_link_libraries(test_performance_stability PRIVATE grm_core)
+    add_test(NAME guitar_performance_stability COMMAND test_performance_stability)
     add_executable(test_harmonics tests/test_harmonics.cpp)
     target_link_libraries(test_harmonics PRIVATE grm_core)
     add_test(NAME guitar_harmonics COMMAND test_harmonics)
@@ -202,6 +205,13 @@ if(GRMG_BUILD_PLUGIN)
     target_sources(GRMGuitar PRIVATE
         plugin/PluginProcessor.cpp
         plugin/GuitarTrack.cpp
+        plugin/history/EditHistory.cpp
+        plugin/history/PatternEdit.cpp
+        plugin/history/ParameterEdit.cpp
+        plugin/history/ParameterRecorder.cpp
+        plugin/history/PresetNameEdit.cpp
+        plugin/history/StructureEdit.cpp
+        plugin/history/StructureStep.cpp
         plugin/PluginEditor.cpp
         plugin/solver/SolverThread.cpp
         plugin/style/CustomLookAndFeel.cpp
@@ -234,6 +244,7 @@ if(GRMG_BUILD_PLUGIN)
 
     target_include_directories(GRMGuitar PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugin/history
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/solver
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/views
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/style
@@ -317,6 +328,14 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME interface_feel_editing COMMAND test_feel_editing)
         grmg_add_plugin_test(test_roll_tools)
         add_test(NAME interface_roll_tools COMMAND test_roll_tools)
+        grmg_add_plugin_test(test_note_overlap)
+        add_test(NAME interface_note_overlap COMMAND test_note_overlap)
+        grmg_add_plugin_test(test_global_undo)
+        add_test(NAME interface_global_undo COMMAND test_global_undo)
+        grmg_add_plugin_test(test_parameter_undo)
+        add_test(NAME interface_parameter_undo COMMAND test_parameter_undo)
+        grmg_add_plugin_test(test_structure_undo)
+        add_test(NAME interface_structure_undo COMMAND test_structure_undo)
         grmg_add_plugin_test(test_guitars)
         add_test(NAME guitar_tracks COMMAND test_guitars)
         grmg_add_plugin_test(test_tab_open)

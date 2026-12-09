@@ -23,10 +23,8 @@ PresetBar::PresetBar()
 void PresetBar::refresh()
 {
     shown = library->list();
-    const auto name = currentName ? currentName() : juce::String();
     menu.clear(juce::dontSendNotification);
     std::string category;
-    int current = 0;
     for (size_t k = 0; k < shown.size(); ++k)
     {
         const auto &preset = shown[k];
@@ -36,10 +34,22 @@ void PresetBar::refresh()
             menu.addSectionHeading(juce::String(category));
         }
         menu.addItem(juce::String(preset.name), (int)k + 1);
-        // the guitar's preset; one of the user's of that name wins over the factory's (it was saved over it)
-        if (juce::String(preset.name) == name && (current == 0 || !preset.factory))
-            current = (int)k + 1;
     }
+    followed.reset(); // the menu was built again: it shows nothing yet
+    follow();
+}
+
+void PresetBar::follow()
+{
+    const auto name = currentName ? currentName() : juce::String();
+    if (followed && *followed == name)
+        return;
+    followed = name;
+    // the guitar's preset; one of the user's of that name wins over the factory's (it was saved over it)
+    int current = 0;
+    for (size_t k = 0; k < shown.size(); ++k)
+        if (juce::String(shown[k].name) == name && (current == 0 || !shown[k].factory))
+            current = (int)k + 1;
     if (current > 0)
         menu.setSelectedId(current, juce::dontSendNotification);
     else

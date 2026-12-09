@@ -32,6 +32,7 @@ public:
 	~GRMGuitarEditor() override;
 	void paint(juce::Graphics &) override;
 	void resized() override;
+	bool keyPressed(const juce::KeyPress &) override; // Ctrl+Z, Ctrl+Y: the plugin's history, wherever the focus is
 
 	// a tablature file: read, then what opening it does asked in a dialog
 	void openTablatureFile(const juce::File &file);

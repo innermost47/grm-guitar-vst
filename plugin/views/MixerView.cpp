@@ -41,11 +41,12 @@ void MixerView::rebuild()
         s.name->setColour(juce::TextButton::buttonOnColourId, ui::WAVE.darker(0.4f));
         s.name->onClick = [this, g]
         { processor.selectGuitar(g); };
-        s.gain = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
-        s.level = std::make_unique<juce::Slider>(juce::Slider::LinearVertical, juce::Slider::TextBoxBelow);
-        s.pan = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
+        s.gain = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
+        s.level = std::make_unique<juce::Slider>(juce::Slider::LinearVertical, juce::Slider::NoTextBox);
+        s.pan = std::make_unique<juce::Slider>(juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::NoTextBox);
         for (auto *sl : {s.gain.get(), s.level.get(), s.pan.get()})
-            sl->setTextBoxStyle(juce::Slider::TextBoxBelow, false, 54, 16);
+            sl->setTextBoxStyle(juce::Slider::NoTextBox, false, 0, 0);
+
         s.level->getProperties().set(CustomLookAndFeel::getDrawTicksPropertyId(), ui::FADER_TICKS);
         s.gain->setTooltip("Gain (dB)");
         s.pan->setTooltip("Pan");
@@ -123,6 +124,7 @@ void MixerView::paint(juce::Graphics &g)
 void MixerView::resized()
 {
     const int w = appTheme.dimensions.mixerStripWidth, iconSize = appTheme.dimensions.iconButton;
+    const int muteSoloHeight = appTheme.dimensions.mixerToggleHeight;
     for (size_t k = 0; k < strips.size(); ++k)
     {
         auto a = juce::Rectangle<int>((int)k * w, 0, w, getHeight()).reduced(appTheme.spacing.md);
@@ -131,9 +133,9 @@ void MixerView::resized()
         a.removeFromTop(appTheme.spacing.md);
         s.out->setBounds(a.removeFromBottom(appTheme.dimensions.modalRowHeight));
         a.removeFromBottom(appTheme.spacing.base);
-        auto ms = a.removeFromBottom(iconSize);
-        s.mute->setBounds(ms.removeFromLeft(ms.getWidth() / 2).withSizeKeepingCentre(iconSize, iconSize));
-        s.solo->setBounds(ms.withSizeKeepingCentre(iconSize, iconSize));
+        auto ms = a.removeFromBottom(muteSoloHeight);
+        s.mute->setBounds(ms.removeFromLeft(ms.getWidth() / 2).withSizeKeepingCentre(iconSize, muteSoloHeight));
+        s.solo->setBounds(ms.withSizeKeepingCentre(iconSize, muteSoloHeight));
         a.removeFromBottom(appTheme.spacing.base);
         auto knobs = a.removeFromBottom(juce::jmin(64, a.getHeight() / 3));
         s.gain->setBounds(knobs.removeFromLeft(knobs.getWidth() / 2).withTrimmedTop(12));

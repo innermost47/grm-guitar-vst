@@ -9,7 +9,8 @@ using namespace ui;
 
 float NeckView::fretX(int k) const
 {
-    const float x0 = 40.0f, x1 = (float)getWidth() - 20.0f;
+    // Extend the fretboard all the way to the right edge of NeckView
+    const float x0 = 40.0f, x1 = (float)getWidth();
     const float scale = (x1 - x0) / (1.0f - std::pow(2.0f, -19.5f / 12.0f));
     return x0 + scale * (1.0f - std::pow(2.0f, -(float)k / 12.0f));
 }
@@ -20,7 +21,8 @@ void NeckView::paint(juce::Graphics &g)
     g.fillAll(PANEL);
     const float h = (float)getHeight(), top = 14.0f, bottom = h - 18.0f;
     g.setColour(juce::Colour(0xff2b2116));
-    g.fillRect(40.0f, top - 6, (float)getWidth() - 60.0f, bottom - top + 12);
+    // Span from nut offset (40px) up to the full right edge
+    g.fillRect(40.0f, top - 6, (float)getWidth() - 40.0f, bottom - top + 12);
     g.setFont(font(10.0f));
 
     const auto curSong = processor.getSong();
@@ -90,12 +92,13 @@ void NeckView::paint(juce::Graphics &g)
         const float y = top + row * gap;
         const float level = processor.getShownLevel(i);
         const int fret = processor.getShownFret(i);
-        const float amp = juce::jlimit(0.0f, gap * 0.4f, 4.0f * std::log10(1.0f + 30.0f * level));
+        const float amp = juce::jlimit(0.0f, gap * 0.12f, 1.5f * std::log10(1.0f + 20.0f * level));
         const float xs = fret > 0 ? fretX(fret) - 4.0f : 41.0f;
         juce::Path p;
         p.startNewSubPath(4.0f, y);
         p.lineTo(xs, y);
-        const float x1 = (float)getWidth() - 20.0f;
+        // Match string vibration end with the fretboard right edge
+        const float x1 = (float)getWidth();
         for (float x = xs; x <= x1; x += 3.0f)
         {
             const float u = (x - xs) / (x1 - xs);
@@ -126,9 +129,6 @@ void NeckView::paint(juce::Graphics &g)
             g.drawEllipse((fretX(fret - 1) + fretX(fret)) / 2 - 6, y - 6, 12, 12, 1.5f);
         }
     }
-    g.setColour(TEXT);
-    g.setFont(font(10.0f));
-    g.drawText("click a string to play it", getWidth() - 160, 0, 150, 12, juce::Justification::right);
 }
 
 void NeckView::mouseDown(const juce::MouseEvent &e)
