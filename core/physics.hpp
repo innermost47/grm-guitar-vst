@@ -181,9 +181,13 @@ namespace grmg
         return ir;
     }
 
-    inline models::PickupCircuit pickup_network(int type, double cable_pf)
+    // a pickup of `type` in a guitar whose pots are `pot_ohm` (the knobs full up: the volume and the tone pot both
+    // across it, its tone capacitor a short at its resonance), into `cable_pf` and the amplifier's input: its coil and
+    // its loaded resonance
+    inline models::PickupCircuit pickup_network(int type, double cable_pf, double pot_ohm)
     {
         const auto &t = PICKUP_TYPES[std::min(std::max(type, 0), NUM_PICKUP_TYPES - 1)];
+        const double load = 1.0 / (2.0 / pot_ohm + 1.0 / AMP_INPUT_OHM);
         grm::Network net;
         for (auto [n, v] : {std::pair<const char *, double>{"L", 2.0}, {"R", 6e3}, {"Cc", 1e-10}, {"Ck", 5e-10}, {"C", 6e-10}, {"Rl", 2e5}, {"fr", 4000.0}})
             net.add_node(n, v);
@@ -196,12 +200,11 @@ namespace grmg
                    {
         const double q = std::sqrt(v[iL] * v[iC] * (1 + v[iR] / v[iRl])) / (v[iR] * v[iC] + v[iL] / v[iRl]);
         return std::log10(v[iQ]) - std::log10(q); }, 1e-9);
-        const auto r = net.solve({{"L", {t.L, 0.02}}, {"R", {t.R, 0.01}}, {"Cc", {t.C, 0.05}}, {"Ck", {std::max(cable_pf, 1.0) * 1e-12, 0.05}}, {"Rl", {PICKUP_LOAD, 0.02}}});
+        const auto r = net.solve({{"L", {t.L, 0.02}}, {"R", {t.R, 0.01}}, {"Cc", {t.C, 0.05}}, {"Ck", {std::max(cable_pf, 1.0) * 1e-12, 0.05}}, {"Rl", {load, 0.02}}});
         models::PickupCircuit c;
         c.L = r["L"];
         c.R = r["R"];
-        c.C = r["C"];
-        c.Rload = r["Rl"];
+        c.C = r["Cc"];
         c.fr = r["fr"];
         c.Q = r["Q"];
         return c;
@@ -254,22 +257,6 @@ namespace grmg
         s.nl_req_mm = t.nl_req_mm;
         s.gain = r["g"];
         return s;
-    }
-
-    inline models::Biquad pickup_filter(const models::PickupCircuit &c, double sr)
-    {
-        // H(s) = 1 / (A2 s^2 + A1 s + A0)
-        const double A2 = c.L * c.C, A1 = c.R * c.C + c.L / c.Rload, A0 = 1.0 + c.R / c.Rload;
-        const double w = 2 * PI * std::min(c.fr, 0.45 * sr);
-        const double K = w / std::tan(w / (2 * sr));
-        const double d0 = A2 * K * K + A1 * K + A0, d1 = 2 * (A0 - A2 * K * K), d2 = A2 * K * K - A1 * K + A0;
-        models::Biquad f;
-        f.b0 = 1.0 / d0;
-        f.b1 = 2.0 / d0;
-        f.b2 = 1.0 / d0;
-        f.a1 = d1 / d0;
-        f.a2 = d2 / d0;
-        return f;
     }
 
     inline cplx palm_shape(cplx w, double c, double mu, double T, double x, double width, double length, double rp)

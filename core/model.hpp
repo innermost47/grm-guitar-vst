@@ -39,6 +39,9 @@ namespace grmg
 		std::array<models::Action, NUM_FRETS> action{};
 		// how far a finger can bend each string at each fret (semitones, bend_network)
 		std::array<std::array<double, NUM_FRETS>, NUM_STRINGS> bend_reach{};
+		// how each string's tension answers a stretch: the tension added per unit of relative stretch, over the
+		// tension (its core's EA / T, times the share kept between nut and saddle: FrettedIntonation)
+		std::array<double, NUM_STRINGS> stretch_gain{};
 		models::Body body;
 		std::vector<float> body_ir;
 		std::array<std::vector<float>, 2> room_ir;
@@ -139,28 +142,42 @@ namespace grmg
 			return b;
 		}
 
-		models::PickupCircuit pickup;
-		std::array<models::PickupCircuit, 3> pickup3{};
-		std::array<bool, 3> pickup3_on{};
+		// the guitar's circuit (GuitarCircuit): the pickups the selector connects (slot 0: the only one of sensor 1)
+		models::GuitarWiring wiring;
 		// how the magnetic pickups sense the strings (sensor 1: the first one; sensor 3: bridge, middle, neck)
 		std::array<MagneticPickup, 3> pickups{};
+
+		// the pots and the tone capacitor of a guitar built around a pickup of `type`, into the cable and the amplifier
+		void wire(int type)
+		{
+			const auto &t = PICKUP_TYPES[std::min(std::max(type, 0), NUM_PICKUP_TYPES - 1)];
+			wiring.volume_pot = wiring.tone_pot = t.pot_ohm;
+			wiring.tone_cap = t.tone_cap;
+			wiring.cable = std::max(s.cable_pf, 1.0) * 1e-12;
+			wiring.amp_input = AMP_INPUT_OHM;
+		}
 
 		void solve_pickup()
 		{
 			pickups = {};
+			wiring.on = {};
 			if (s.sensor == 1)
 			{
-				pickup = pickup_network(s.pickup_type, s.cable_pf);
+				wire(s.pickup_type);
+				wiring.coils[0] = pickup_network(s.pickup_type, s.cable_pf, wiring.volume_pot);
+				wiring.on = {true, false, false};
 				pickups[0] = MagneticPickup(pickup_sensing_network(s.pickup_type, s.pickup_mm / 1000.0, s.pickup_height_mm));
 			}
 			else if (s.sensor == 3)
 			{
-				// a split bridge humbucker: one of its coils, a single coil's circuit
+				// the guitar is built around its bridge pickup (its pots); a split bridge humbucker: one of its coils, a
+				// single coil's circuit
+				wire(s.pickup_bridge_type);
 				const int bridge_type = s.pickup_bridge_split ? 0 : s.pickup_bridge_type;
-				pickup3[0] = pickup_network(bridge_type, s.cable_pf);
-				pickup3[1] = pickup_network(s.pickup_middle_type, s.cable_pf);
-				pickup3[2] = pickup_network(s.pickup_neck_type, s.cable_pf);
-				pickup3_on = {s.pickup_bridge_on, s.pickup_middle_on, s.pickup_neck_on};
+				wiring.coils[0] = pickup_network(bridge_type, s.cable_pf, wiring.volume_pot);
+				wiring.coils[1] = pickup_network(s.pickup_middle_type, s.cable_pf, wiring.volume_pot);
+				wiring.coils[2] = pickup_network(s.pickup_neck_type, s.cable_pf, wiring.volume_pot);
+				wiring.on = {s.pickup_bridge_on, s.pickup_middle_on, s.pickup_neck_on};
 				const std::array<int, 3> types = {s.pickup_bridge_type, s.pickup_middle_type, s.pickup_neck_type};
 				for (int k = 0; k < 3; ++k)
 					pickups[(size_t)k] = MagneticPickup(pickup_sensing_network(types[(size_t)k], PICKUP_POS_MM[k] / 1000.0, s.pickup_height_mm,
@@ -189,6 +206,7 @@ namespace grmg
 				place = previous->place;
 				action = previous->action;
 				bend_reach = previous->bend_reach;
+				stretch_gain = previous->stretch_gain;
 			}
 			else
 			{
@@ -200,6 +218,7 @@ namespace grmg
 					tension[(size_t)i] = tune_string_model(g.L, g.mu, midi_hz(open_midi(i)), bend, g.material->E)["T"];
 					const double E = string_modulus(g, tension[(size_t)i]);
 					const double EA = E * PI * g.bending * g.bending / 4.0; // the core carries the stretch
+					stretch_gain[(size_t)i] = STRETCH_SHARE * EA / tension[(size_t)i];
 					for (int f = 0; f < NUM_FRETS; ++f)
 					{
 						const auto r = play_string_model(g.L, g.mu, tension[(size_t)i], f, bend, E);

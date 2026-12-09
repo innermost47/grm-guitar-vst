@@ -567,6 +567,7 @@ namespace grmg
 							 {
 				if (std::abs(x.beat - y.beat) > 1e-12) return x.beat < y.beat;
 				return (x.type == models::EventType::damp) && (y.type != models::EventType::damp); });
+			squeeze(*perf, s, o.seed);
 			return perf;
 		}
 
@@ -902,6 +903,20 @@ namespace grmg
 		{
 			perf.palms.push_back(p);
 			return p.get();
+		}
+
+		// the fretting finger never squeezes twice alike: each fretted note's force (FrettedIntonation) around the
+		// player's own (fretting_pressure, set by FrettingHand::pluck), drawn from its own generator so the rest of the
+		// performance stays as it was. Without the human player: the player's force on every note.
+		static void squeeze(Performance &perf, const models::Settings &s, unsigned seed)
+		{
+			if (!s.human || s.human_amount <= 0.0)
+				return;
+			std::mt19937 fingers(seed ^ 0x85EBCA6Bu);
+			std::normal_distribution<double> normal(0.0, 1.0);
+			for (auto &e : perf.events)
+				if (e.type == models::EventType::pluck && e.pluck.fret > 0)
+					e.pluck.press *= std::pow(10.0, s.human_amount * FRET_FORCE_SD * normal(fingers));
 		}
 
 		static void add_pluck(Performance &perf, double beat, const models::Pluck &p)

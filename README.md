@@ -90,12 +90,15 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
 - **Sensor.** A **microphone** (body and room), a **magnetic pickup** (it listens to a short stretch of string over
   its poles, a humbucker through its two coils; the closer the string to the poles, the more it pulls the sound, from
   the measured flux of a real magnet; it hears only what is magnetic in a string: nylon is silent under it, a
-  bronze-wound string much quieter than a nickel one; then the coil, the cable and the volume pot: a 1970s single
-  coil or a hotter one, measured values; **pickup height** from 1.5 to 8 mm), **three
+  bronze-wound string much quieter than a nickel one; a 1970s single coil, a hot humbucker or a vintage one, measured
+  values; **pickup height** from 1.5 to 8 mm), **three
   magnetic pickups (HSS)** — bridge, middle and neck, each with its own on/off switch, the bridge splittable from
-  humbucker to single coil, the cable shared by all three, each through its own coil and load then mixed: every
-  classic selector position, from the bridge alone to the neck alone and back through the in-between combinations
-  — or a **piezo** under the saddle (the force on the bridge).
+  humbucker to single coil: every classic selector position, from the bridge alone to the neck alone and back through
+  the in-between combinations, the pickups joined in parallel as a real selector does — or a **piezo** under the
+  saddle (the force on the bridge). Then the guitar's own circuit: the **volume** and **tone** knobs (250 k pots
+  for single coils, 500 k for humbuckers, a 22 nF tone capacitor), the cable and the amplifier's input, solved as
+  the real circuit: the volume rolled back loses the pickup's presence before its level and cleans up a crunching
+  amplifier, the tone rolled off darkens it down to a low, vocal resonance.
 - **Room.** Reverberation by band, critical distance, image sources, a tail per ear. Guitars in the same room
   going to the same output share one room (it costs as much as the strings), each one standing where it wants in
   it: the **listener's distance** moves the direct sound (its way to the ears) and the level of the room against
@@ -160,7 +163,10 @@ preset does not name goes to its default.
 - **The hand on a ringing string.** A palm or a hand lands on a string over a few milliseconds instead of cutting
   it: a palm keeps the bass and takes the middle (its thud); when it leaves, the note opens up again. Palm-muted
   strokes in a row keep the palm down between them.
-- **The fingers on the frets** lift, land and slide on wound strings (finger noises).
+- **The fingers on the frets** lift, land and slide on wound strings (finger noises). A fretted note is a little
+  sharp, as on a real guitar: the finger stretches the string down behind its fret (Varieschi & Gower's measurements),
+  on a guitar set up with its 12th fret in tune; the human player squeezes each note a little differently, and
+  **Fretting pressure** (Player tab) sets how hard the hand presses.
 - **The left hand plays too.** A **hammer-on** slams a finger onto the string while the note before rings, a
   **pull-off** plucks it as the finger leaves, a **tap** hammers a silent string; none of them is a stroke of the
   pick. A **slide** goes fret by fret, each fret wire stopping the string in turn, with its squeak on wound strings.
@@ -279,7 +285,7 @@ and [your own plugin with cppgrm](docs/your-own-plugin.md).
 
 ## Tests
 
-Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-five:
+Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-seven:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
@@ -294,8 +300,14 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first twenty-five:
   held for 25 s, with and without the amplifier.
 - `test_punch`: 10 checks of Punch (the ISO 226 contours, the stage's balance, untouched at 0, the peaks kept and
   the body raised, the release following the tempo).
-- `test_pickup`: 38 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against
-  the string's distance, what a string's material gives them).
+- `test_pickup`: 44 checks of the magnetic pickups (the poles' window, the humbucker's two coils, the flux against
+  the string's distance, what a string's material gives them, each pickup's circuit in its published range).
+- `test_guitar_circuit`: 12 checks of the guitar's circuit (the sampled circuit against the same circuit solved by
+  hand, knobs turned and two pickups in parallel; what the volume and tone knobs do; no ringing with a pot at its
+  end stop; the tone knob heard through the pickup).
+- `test_fretted_intonation`: 15 checks of fretted notes (Varieschi & Gower's measured sharpening, a guitar set up
+  with its 12th fret in tune, a harder squeeze sharper, the engine sounding the model's pitch, the body never
+  pulling a ringing note far from its fret, the human finger squeezing each note differently).
 - `test_strings`: 18 checks of the string sets (tensions against the maker's chart, scale lengths, Automatic, the
   losses of each material against Paté's measured Q, the neck's dead spots, nylon).
 - `test_tuning`: 18 checks of the tunings (the list, Custom and its notes, set by a host, each guitar its own,

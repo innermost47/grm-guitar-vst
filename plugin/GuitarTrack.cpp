@@ -27,6 +27,8 @@ GuitarTrack::GuitarTrack(juce::AudioProcessorValueTreeState &s, int i)
 {
 	for (size_t k = 0; k < voiceParams.size(); ++k)
 		voiceParams[k] = s.getRawParameterValue(paramId(VOICE_TUNABLES[k].id));
+	for (size_t k = 0; k < knobParams.size(); ++k)
+		knobParams[k] = s.getRawParameterValue(paramId(KNOB_TUNABLES[k].id));
 	if (i > 0)
 	{
 		grmg::Song empty;
@@ -457,6 +459,8 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 	engine.legato_velocity = param("legato_velocity");
 	for (size_t k = 0; k < voiceParams.size(); ++k)
 		engine.voicing.*VOICE_TUNABLES[k].field = voiceParams[k]->load();
+	for (size_t k = 0; k < knobParams.size(); ++k)
+		engine.knobs.*KNOB_TUNABLES[k].field = knobParams[k]->load();
 	engine.midi_strings = state.getRawParameterValue("midi_strings")->load() > 0.5f ? grmg::Engine::MidiStrings::channel_per_string
 																					: grmg::Engine::MidiStrings::automatic;
 	// strings struck on the neck

@@ -210,6 +210,28 @@ static void strings_heard()
     ok("the pickup hears little of the plane along the top", gap < -10.0);
 }
 
+static void circuits()
+{
+    // each circuit's values stay in the published ranges: hot humbuckers near 8 H (JBs measured 8.0 to 8.5 H),
+    // PAF-style ones 2.8 to 4.6 H
+    const auto &hot = PICKUP_TYPES[1], &vintage = PICKUP_TYPES[2];
+    ok("a hot humbucker's inductance is a hot humbucker's", hot.L >= 7.5 && hot.L <= 8.6);
+    ok("a vintage humbucker's inductance is a PAF's", vintage.L >= 2.8 && vintage.L <= 4.6);
+    ok("both humbuckers have two coils", hot.coils == 2 && vintage.coils == 2);
+    // their loaded resonance through the default cable: a hot humbucker rings near 2 kHz, where a real one's DI falls
+    // away (08/12/2026, Anthony's: -16 dB from 2 to 3.2 kHz); a PAF higher, a single coil higher still. A hot
+    // humbucker that rang near 3.1 kHz made the strings fizz into the amplifier.
+    const double cable = models::Settings{}.cable_pf;
+    auto loaded = [&](int type, double pf) { return pickup_network(type, pf, PICKUP_TYPES[type].pot_ohm).fr; };
+    const double f_single = loaded(0, cable), f_hot = loaded(1, cable), f_vintage = loaded(2, cable);
+    std::printf("  loaded resonance through %.0f pF: single coil %.0f Hz, hot humbucker %.0f Hz, vintage humbucker %.0f Hz\n",
+                cable, f_single, f_hot, f_vintage);
+    ok("a hot humbucker rings below 2.6 kHz", f_hot > 1800.0 && f_hot < 2600.0);
+    ok("a vintage humbucker rings above a hot one, below a single coil", f_vintage > f_hot + 500.0 && f_vintage < f_single);
+    // a longer cable lowers the resonance (more capacitance)
+    ok("a longer cable darkens the pickup", loaded(1, 2 * cable) < f_hot * 0.8);
+}
+
 int main()
 {
     flux_curve();
@@ -217,6 +239,7 @@ int main()
     sensing();
     voltage();
     strings_heard();
+    circuits();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

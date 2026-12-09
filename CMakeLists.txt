@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.6.1 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.7.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -52,6 +52,12 @@ if(GRMG_BUILD_TESTS)
     add_executable(test_pickup tests/test_pickup.cpp)
     target_link_libraries(test_pickup PRIVATE grm_core)
     add_test(NAME guitar_magnetic_pickup COMMAND test_pickup)
+    add_executable(test_fretted_intonation tests/test_fretted_intonation.cpp)
+    target_link_libraries(test_fretted_intonation PRIVATE grm_core)
+    add_test(NAME guitar_fretted_intonation COMMAND test_fretted_intonation)
+    add_executable(test_guitar_circuit tests/test_guitar_circuit.cpp)
+    target_link_libraries(test_guitar_circuit PRIVATE grm_core)
+    add_test(NAME guitar_circuit COMMAND test_guitar_circuit)
     add_executable(test_strings tests/test_strings.cpp)
     target_link_libraries(test_strings PRIVATE grm_core)
     add_test(NAME guitar_string_sets COMMAND test_strings)

@@ -24,8 +24,11 @@
 
 #include "amp/amp_rig.hpp"
 #include "feedback.hpp"
+#include "fretted_intonation.hpp"
+#include "guitar_circuit.hpp"
 #include "live_hand.hpp"
 #include "performance.hpp"
+#include "smoothed.hpp"
 #include "voice.hpp"
 #include "../constants/core.hpp"
 
@@ -80,7 +83,8 @@ namespace grmg
 		double live_velocity_curve = 1.0;
 		double bend_range = LIVE_BEND_RANGE;			 // the pitch wheel's top (semitones)
 		double legato_velocity = LIVE_LEGATO_VELOCITY; // a key over a held note at or under it: hammer-on, pull-off
-		models::Voicing voicing; // the strings' two planes (set live from the sliders)
+		models::Voicing voicing;   // the strings' two planes (set live from the sliders)
+		models::GuitarKnobs knobs; // the guitar's volume and tone (set live from the knobs)
 
 		std::array<std::atomic<int>, NUM_STRINGS> shown_fret{};
 		std::array<std::atomic<float>, NUM_STRINGS> shown_level{};
@@ -100,10 +104,13 @@ namespace grmg
 				v.active = false;
 			for (auto &s : squeaks_)
 				s.clear();
-			for (auto &bq : pickup_filter_)
-				bq = models::Biquad{};
-			pickup_gain_ = {0.0f, 0.0f, 0.0f};
-			pickup_target_gain_ = {0.0f, 0.0f, 0.0f};
+			circuit_ = GuitarCircuit{};
+			switching_ = 0.0;
+			knob_volume_.prepare(sample_rate, KNOB_GLIDE_S);
+			knob_tone_.prepare(sample_rate, KNOB_GLIDE_S);
+			knob_volume_.jump(knobs.volume);
+			knob_tone_.jump(knobs.tone);
+			wired_knobs_ = knobs;
 			sym_set_ = false;
 
 			amp_proc_.prepare(sample_rate);
@@ -119,32 +126,17 @@ namespace grmg
 			const Model *prev = model_;
 			model_ = m;
 
-			// one magnetic pickup: its coil, its cable and the volume pot, as the amplifier's input sees them
-			if (model_ && model_->s.sensor == 1 && (!prev || !Model::same_pickups(prev->s, model_->s)))
+			// the guitar's circuit, from its pickups to the amplifier's input: rewired (a pickup switched, another type,
+			// another cable), the old circuit fades out under the new one as a selector's contacts would
+			if (model_ && (!prev || !Model::same_pickups(prev->s, model_->s)))
 			{
-				models::Biquad bq = pickup_filter(model_->pickup, sr_);
-				bq.z1 = single_filter_.z1;
-				bq.z2 = single_filter_.z2;
-				single_filter_ = bq;
-			}
-			if (model_ && model_->s.sensor == 3)
-			{
-				const bool pickups_changed = !prev || !Model::same_pickups(prev->s, model_->s);
-				for (int k = 0; k < 3; ++k)
+				const bool was_heard = prev && std::any_of(circuit_.on().begin(), circuit_.on().end(), [](bool on) { return on; });
+				if (was_heard)
 				{
-					if (pickups_changed)
-					{
-						models::Biquad bq = pickup_filter(model_->pickup3[k], sr_);
-						bq.z1 = pickup_filter_[k].z1;
-						bq.z2 = pickup_filter_[k].z2;
-						pickup_filter_[k] = bq;
-					}
-					pickup_target_gain_[k] = model_->pickup3_on[k] ? 1.0f : 0.0f;
+					switched_ = circuit_;
+					switching_ = 1.0;
 				}
-			}
-			else
-			{
-				pickup_target_gain_ = {0.0f, 0.0f, 0.0f};
+				circuit_.set(model_->wiring, wired_knobs_, sr_);
 			}
 
 			if (model_ && !sym_set_)
@@ -536,12 +528,12 @@ namespace grmg
 		std::array<SqueakPlay, NUM_STRINGS * 2> squeaks_{};
 		std::array<std::vector<double>, NUM_STRINGS> string_force_;
 		std::vector<double> total_, others_, mix_;
-		std::array<double, 256> pickup_{};
-		std::array<std::array<double, 256>, 3> pickup3_{};
-		std::array<models::Biquad, 3> pickup_filter_{};
-		models::Biquad single_filter_{};
-		std::array<float, 3> pickup_gain_{0.0f, 0.0f, 0.0f};
-		std::array<float, 3> pickup_target_gain_{0.0f, 0.0f, 0.0f};
+		// what each pickup slot's coils hear (bridge, middle, neck; sensor 1: slot 0), then the guitar's circuit
+		std::array<std::array<double, BLOCK>, 3> coils_{};
+		GuitarCircuit circuit_, switched_;
+		double switching_ = 0.0; // the share of the circuit the selector left still heard
+		Smoothed knob_volume_, knob_tone_;
+		models::GuitarKnobs wired_knobs_; // the knobs the circuit was last set at
 		bool sym_set_ = false, relocate_ = true, was_playing_ = false, palm_down_ = false;
 		bool song_palm_ = false, live_palm_was_ = false;
 		static constexpr double LIVE_PALM_DAMP = 60.0;
@@ -572,9 +564,40 @@ namespace grmg
 			}
 			all_off();
 			reset_strings();
-			single_filter_.z1 = single_filter_.z2 = 0;
-			for (auto &f : pickup_filter_)
-				f.z1 = f.z2 = 0;
+			circuit_.reset();
+			switching_ = 0.0;
+		}
+
+		// the pickups' coils through the guitar's circuit (its knobs as the hand left them) to the amplifier's input
+		void through_circuit(float *pk, int n, const std::array<double *, 3> &heard)
+		{
+			knob_volume_.set(knobs.volume);
+			knob_tone_.set(knobs.tone);
+			for (int t = 0; t < n; ++t)
+			{
+				knob_volume_.next();
+				knob_tone_.next();
+			}
+			if (model_ && (std::abs(knob_volume_.value() - wired_knobs_.volume) > KNOB_STEP ||
+						   std::abs(knob_tone_.value() - wired_knobs_.tone) > KNOB_STEP))
+			{
+				wired_knobs_ = {knob_volume_.value(), knob_tone_.value()};
+				circuit_.set(model_->wiring, wired_knobs_, sr_);
+			}
+			const double fade = 1.0 / (PICKUP_SWITCH_S * sr_);
+			std::array<double, 3> e{};
+			for (int t = 0; t < n; ++t)
+			{
+				for (size_t k = 0; k < 3; ++k)
+					e[k] = heard[k] ? heard[k][t] : 0.0;
+				double y = circuit_.process(e);
+				if (switching_ > 0.0)
+				{
+					y += switching_ * (switched_.process(e) - y);
+					switching_ = std::max(0.0, switching_ - fade);
+				}
+				pk[t] = (float)y;
+			}
 		}
 
 		static constexpr double CARRY_BEATS = 16.0;
@@ -632,6 +655,11 @@ namespace grmg
 			models::Pluck p = p0;
 			if (palm_live() && !p.palm && p.kind == models::Kind::strike && m.palm_ready)
 				p.palm = m.palm[(size_t)p.string][(size_t)p.fret].get();
+			// the finger stretches the string over its fret: the note is that much sharper (a few cents: every mode moves
+			// alike, the stiffness's own share of so small a change is far below what can be heard)
+			const double sharp = FrettedIntonation::cents(p.place.L, p.fret, p.place.T, m.stretch_gain[(size_t)p.string],
+														  voicing.action_mm / 1000.0, p.press);
+			p.place.f1 *= std::pow(2.0, sharp / 1200.0);
 			auto &v = voices_[(size_t)p.string];
 			auto &previous = fading_[(size_t)p.string];
 			// struck again, the string forgets its note (it fades out); a finger landing or leaving only changes the
@@ -784,29 +812,16 @@ namespace grmg
 			if (n <= 0)
 				return;
 
-			const bool hss = pk && model_ && model_->s.sensor == 3;
+			// the coils of the pickups the circuit listens to (and the ones the selector just left, while they fade)
 			std::array<double *, 3> heard = {nullptr, nullptr, nullptr};
-
 			if (pk)
-			{
-				if (hss)
+				for (int k = 0; k < 3; ++k)
 				{
-					for (int k = 0; k < 3; ++k)
-					{
-						if (pickup_gain_[k] <= 0.0f && pickup_target_gain_[k] <= 0.0f)
-							continue;
-						for (int t = 0; t < n; ++t)
-							pickup3_[k][t] = 0.0;
-						heard[k] = pickup3_[k].data();
-					}
+					if (!circuit_.on()[(size_t)k] && !(switching_ > 0.0 && switched_.on()[(size_t)k]))
+						continue;
+					std::fill(coils_[(size_t)k].begin(), coils_[(size_t)k].begin() + n, 0.0);
+					heard[(size_t)k] = coils_[(size_t)k].data();
 				}
-				else
-				{
-					for (int t = 0; t < n; ++t)
-						pickup_[t] = 0.0;
-					heard[0] = pickup_.data();
-				}
-			}
 
 			const bool fb_on = pk && model_ && model_->s.feedback_amount > 1e-4 && model_->s.is_magnetic_pickup();
 			const double *fb_ptr = nullptr;
@@ -869,36 +884,7 @@ namespace grmg
 
 			if (pk)
 			{
-				if (hss)
-				{
-					float ramp[3];
-					for (int k = 0; k < 3; ++k)
-						ramp[k] = (pickup_target_gain_[k] - pickup_gain_[k]) / (float)n;
-
-					for (int t = 0; t < n; ++t)
-					{
-						double sum = 0.0;
-						for (int k = 0; k < 3; ++k)
-						{
-							pickup_gain_[k] += ramp[k];
-							if (pickup_gain_[k] > 1e-4f)
-								sum += pickup_gain_[k] * pickup_filter_[k].process(pickup3_[k][t]);
-							else if (pickup_target_gain_[k] <= 0.0f)
-							{
-								pickup_filter_[k].z1 = 0;
-								pickup_filter_[k].z2 = 0;
-							}
-						}
-						pk[t] = (float)sum;
-					}
-					for (int k = 0; k < 3; ++k)
-						pickup_gain_[k] = pickup_target_gain_[k];
-				}
-				else
-				{
-					for (int t = 0; t < n; ++t)
-						pk[t] = (float)single_filter_.process(pickup_[t]);
-				}
+				through_circuit(pk, n, heard);
 
 				// the amplifier; the larsen hears its speaker (or the jack's signal when there is none)
 				const bool amp = model_ && model_->amp_active;

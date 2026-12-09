@@ -42,6 +42,8 @@ namespace grmg::models
         // the flux through a coil against the string's distance x (mm) to its pole (Novak et al., DAFx 2018, Eq. 6):
         // NL(x) = A ((x + Leq) / cbrt(req^2 + (x + Leq)^2) - x / cbrt(req^2 + x^2)), A in mV s
         double nl_A, nl_Leq_mm, nl_req_mm;
+        // the pots and the tone capacitor a guitar built around this pickup has (ohm, F)
+        double pot_ohm, tone_cap;
     };
 
     // one pickup once placed under the strings: where its coils sense them, how wide, how close, how hot
@@ -60,9 +62,28 @@ namespace grmg::models
         double F, S, cost;
     };
 
+    // a pickup's coil (L in H, R in ohm, its own capacitance C in F), and how it rings once in the guitar, its knobs
+    // full up: the loaded resonance fr (Hz) and its Q
     struct PickupCircuit
     {
-        double L = 2.2, R = 6.5e3, C = 610e-12, Rload = 200000.0, fr = 4000.0, Q = 1.0;
+        double L = 2.2, R = 6.5e3, C = 110e-12, fr = 4000.0, Q = 1.0;
+    };
+
+    // the guitar's passive circuit (GuitarCircuit): the pickups the selector connects, in parallel, into the volume
+    // pot; the tone pot and its capacitor from the volume pot's input to ground; the wiper into the cable and the
+    // amplifier's input
+    struct GuitarWiring
+    {
+        std::array<PickupCircuit, 3> coils{};
+        std::array<bool, 3> on{};
+        double volume_pot = 250e3, tone_pot = 250e3, tone_cap = 47e-9; // ohm, ohm, F
+        double cable = 500e-12, amp_input = 1e6;                         // F, ohm
+    };
+
+    // the guitar's knobs, 0 to 10 as printed on them (live, nothing to solve)
+    struct GuitarKnobs
+    {
+        double volume = 10.0, tone = 10.0;
     };
 
     struct Room
@@ -264,6 +285,7 @@ namespace grmg::models
         const Palm *palm = nullptr;
         bool up = false;  // an upstroke (the pick comes back from the treble side)
         bool pick = true; // struck with a pick (it slips and scrapes on the string), not with a finger
+        double press = 1.0; // the fretting finger's force over the usual one (FrettedIntonation): harder, sharper
     };
 
     // How a string answers the attack. Set live from the sliders of the Attack tab.
@@ -282,6 +304,7 @@ namespace grmg::models
         double h_coupling = 0.15;  // the bridge's admittance along the top, over its admittance across it
         double h_radiation = 0.3;  // the share of the along-the-top force that reaches the body and the room
         double split_cents = 0.0;  // an extra distance between the two planes (beats everywhere: a chorus, by choice)
+        double body_pull = 1.0;    // the share of the bridge's reactance that pulls each plane from its fret's pitch
 
         double action_mm = 1.8;    // the string's height over the 12th fret (0: no fret under it)
         double fret_bounce = 0.6;  // the share of its speed the string keeps when it bounces off a fret
@@ -302,6 +325,7 @@ namespace grmg::models
             v.push_ms = 0.0;
             v.slip_stick = v.scrape = 0.0;
             v.glide = v.longitudinal = 0.0;
+            v.body_pull = 0.0;
             return v;
         }
     };
@@ -733,6 +757,7 @@ namespace grmg::models
         double swing_cm = 7.0; // the arm's swing: 7 cm gives Freire et al.'s strums (8-11 ms a string at 64 bpm)
         bool finger_noises = true;
         double finger_force = 0.6;
+        double fretting_pressure = 0.5; // the fretting finger's force (x FRET_FINGER_FORCE; FRET_USUAL_PRESS): heavier, sharper notes
         double hand_mute = 150.0; // 1/s: how fast the hand leaving a chord shape (or travelling) stops the strings
 
         double feedback_amount = 0.0;
