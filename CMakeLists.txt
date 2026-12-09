@@ -210,6 +210,8 @@ if(GRMG_BUILD_PLUGIN)
         plugin/history/ParameterEdit.cpp
         plugin/history/ParameterRecorder.cpp
         plugin/history/PresetNameEdit.cpp
+        plugin/history/StructureEdit.cpp
+        plugin/history/StructureStep.cpp
         plugin/PluginEditor.cpp
         plugin/solver/SolverThread.cpp
         plugin/style/CustomLookAndFeel.cpp
@@ -332,6 +334,8 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME interface_global_undo COMMAND test_global_undo)
         grmg_add_plugin_test(test_parameter_undo)
         add_test(NAME interface_parameter_undo COMMAND test_parameter_undo)
+        grmg_add_plugin_test(test_structure_undo)
+        add_test(NAME interface_structure_undo COMMAND test_structure_undo)
         grmg_add_plugin_test(test_guitars)
         add_test(NAME guitar_tracks COMMAND test_guitars)
         grmg_add_plugin_test(test_tab_open)

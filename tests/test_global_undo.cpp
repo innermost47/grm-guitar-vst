@@ -143,28 +143,20 @@ static void a_gesture_is_one_step()
     check(count(s.processor, 0, 0) == 5, "one redo: all of it");
 }
 
-// ---- what changes the numbers of patterns and guitars drops the history: no undo ever lands on another pattern
-static void structure_drops_the_history()
+// ---- what changes the numbers of patterns and guitars is a step of the line (lot 3): an undo never lands on another
+// pattern because the steps are undone in the order they were done (the whole of it: test_structure_undo)
+static void structure_is_a_step()
 {
     Setup s;
     write(s.roll, 3, 3, 0.0);
     s.processor.addPattern(false);
     s.roll.updateView();
-    check(!s.processor.getHistory().canUndo(), "a pattern added: the history is dropped");
+    check(s.processor.getHistory().canUndo(), "a pattern added: the history is kept");
     s.roll.keyPressed(undoKey);
-    check(count(s.processor, 0, 0) == 1 && s.processor.getEditingPattern() == 1, "Ctrl+Z then changes nothing");
-
-    write(s.roll, 2, 2, 0.0);
-    s.processor.deletePattern();
-    s.roll.updateView();
-    check(!s.processor.getHistory().canUndo(), "a pattern deleted: dropped");
-    write(s.roll, 2, 2, 0.0);
-    s.processor.addGuitar();
-    s.roll.updateView();
-    check(!s.processor.getHistory().canUndo(), "a guitar added: dropped");
-    write(s.roll, 2, 2, 0.0);
-    s.processor.removeGuitar(1);
-    check(!s.processor.getHistory().canUndo(), "a guitar removed: dropped");
+    check(s.processor.getEditingPattern() == 0 && s.processor.getPatternCount() == 2 && count(s.processor, 0, 0) == 1,
+          "Ctrl+Z takes the pattern back, the edit before it stays");
+    s.roll.keyPressed(undoKey);
+    check(count(s.processor, 0, 0) == 0, "the next one takes the edit");
 }
 
 // ---- from anywhere in the editor, and for what is done to another guitar
@@ -193,7 +185,7 @@ int main()
     undo_after_a_change_of_pattern();
     one_line_over_two_patterns();
     a_gesture_is_one_step();
-    structure_drops_the_history();
+    structure_is_a_step();
     from_the_editor();
     std::printf("%d / %d checks passed\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;

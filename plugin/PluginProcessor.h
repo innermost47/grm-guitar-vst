@@ -87,6 +87,10 @@ public:
 	// pattern k of guitar g written back by the history (an undo or a redo), and shown: false if it is not there
 	bool restorePattern(int g, int k, const grmg::Song &s);
 	EditHistory &getHistory() { return history; }
+	// the guitars and patterns as they are (the history keeps them) and written back by an undo or a redo: false if they
+	// cannot be read back
+	grmg::models::Structure captureStructure() const;
+	bool restoreStructure(const grmg::models::Structure &structure);
 	int getSongVersion() const { return current().songVersion.load(); } // changes whenever the pattern being edited is written
 	void newTake();
 	unsigned getSeed() const { return seed.load(); }
