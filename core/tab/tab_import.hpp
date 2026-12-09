@@ -287,6 +287,7 @@ namespace grmg
 				offset += bars[(size_t)b].quarters();
 			}
 			s.bars = std::clamp((int)std::ceil(offset / s.beats_per_bar - 1e-9), 1, Song::MAX_BARS);
+			s.trim_overlaps(); // a let-ring note stops where its string is played again
 			s.sort();
 			return s;
 		}

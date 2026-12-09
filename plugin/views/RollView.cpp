@@ -803,10 +803,7 @@ void RollView::harmonizeSelected(int degrees)
 					c.selected = false;
 					Song with = s;
 					for (const auto& a : added) with.notes.push_back(a);
-					bool taken = false;          // the string is busy then
-					for (const auto& o : with.notes)
-						taken |= o.string == i && o.start < c.start + c.length - 1e-9 && c.start < o.start + o.length - 1e-9;
-					if (taken || !grmg::playable_with(with, c, pick)) continue;
+					if (!with.string_free(i, c.start, c.length) || !grmg::playable_with(with, c, pick)) continue;
 					const double cost = std::abs(f - n.fret) + 0.3 * std::abs(i - n.string);
 					if (cost < bestCost) {
 						bestCost = cost;
@@ -856,29 +853,38 @@ void RollView::findProblems()
 {
 	problemsPick = processor.readSettings().pick;
 	problems = grmg::impossible_moments(song, problemsPick, true);
+	overlaps = song.overlaps();
+}
+
+// the first problem a change added to those there were (none when it added no more)
+static const models::Problem *addedProblem(const std::vector<models::Problem> &now, const std::vector<models::Problem> &before)
+{
+	if (now.size() <= before.size())
+		return nullptr;
+	for (const auto &p : now)
+	{
+		const bool known = std::any_of(before.begin(), before.end(), [&](const models::Problem &q)
+									   { return std::abs(q.beat - p.beat) < 1e-9 && q.why == p.why; });
+		if (!known)
+			return &p;
+	}
+	return &now.front();
 }
 
 void RollView::commit(bool checkPlayable, bool fit)
 {
 	song.sort();
 	(void)fit; // writing past the end does not change the song's length: the end flag does
-	const auto before = problems;
+	const auto before = problems, beforeOverlaps = overlaps;
 	findProblems();
-	if (checkPlayable && problems.size() > before.size() && !undoStack.empty())
+	const models::Problem *added = checkPlayable ? addedProblem(overlaps, beforeOverlaps) : nullptr;
+	const bool overlap = added != nullptr;
+	if (!added && checkPlayable)
+		added = addedProblem(problems, before);
+	if (added && !undoStack.empty())
 	{
-		// the change asks for something no guitarist can play: say why and go back
-		models::Problem added = problems.front();
-		for (const auto &p : problems)
-		{
-			const bool known = std::any_of(before.begin(), before.end(), [&](const models::Problem &q)
-										   { return std::abs(q.beat - p.beat) < 1e-9 && q.why == p.why; });
-			if (!known)
-			{
-				added = p;
-				break;
-			}
-		}
-		refusal = "Not playable at bar " + juce::String((int)(added.beat / song.beats_per_bar) + 1) + ": " + juce::String(added.why);
+		// the change asks for something no guitarist can play, or notes over notes: say why and go back
+		refusal = juce::String(overlap ? "Not allowed" : "Not playable") + " at bar " + juce::String((int)(added->beat / song.beats_per_bar) + 1) + ": " + juce::String(added->why);
 		refusalAt = juce::Time::getMillisecondCounter();
 		song.from_text(undoStack.back());
 		undoStack.pop_back();
@@ -1454,6 +1460,13 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 		n.fret = brushFret[n.string];
 		n.start = start;
 		n.length = fittedLength(n.string, start);							  // no longer than the room before the string's next note
+		if (!song.string_free(n.string, start, n.length))
+		{ // not even the smallest note fits before the next one
+			refusal = "No room for a note here: the string plays again right after";
+			refusalAt = juce::Time::getMillisecondCounter();
+			repaint();
+			return;
+		}
 		if (processor.params.getRawParameterValue("audition")->load() > 0.5f) // hear the note just written
 			processor.pluckFromInterface(n.string, n.fret, (float)n.velocity);
 		n.selected = true;
@@ -1512,10 +1525,7 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 		{
 			if (i == base.string)
 				continue;
-			bool busy = false;
-			for (const auto &n : song.notes)
-				busy |= n.string == i && std::abs(n.start - base.start) < 1e-9;
-			if (busy)
+			if (!song.string_free(i, base.start, base.length))
 				continue;
 			auto c = base;
 			c.string = i;
@@ -1563,68 +1573,97 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 		if (row >= 0 && row < 6)
 			rowShift = row - row0;
 	}
-	song = dragBase;
-	double minStart = 1e300, maxStart = -1e300;
-	int minString = 99, maxString = -99;
-	for (const auto &n : song.notes)
-		if (n.selected)
-		{
-			minStart = std::min(minStart, n.start);
-			maxStart = std::max(maxStart, n.start);
-			minString = std::min(minString, n.string);
-			maxString = std::max(maxString, n.string);
-		}
-	for (const auto &t : song.strums)
-		if (t.selected)
-		{
-			minStart = std::min(minStart, t.start);
-			maxStart = std::max(maxStart, t.start);
-		}
 	if (drag == Drag::move)
 	{
-		shift = juce::jlimit(-minStart, len - snap - maxStart, shift);
-		const int stringShift = juce::jlimit(-minString, 5 - maxString, -rowShift);
-		for (auto &n : song.notes)
+		double minStart = 1e300, maxStart = -1e300;
+		int minString = 99, maxString = -99;
+		for (const auto &n : dragBase.notes)
 			if (n.selected)
 			{
-				n.start += shift;
+				minStart = std::min(minStart, n.start);
+				maxStart = std::max(maxStart, n.start);
+				minString = std::min(minString, n.string);
+				maxString = std::max(maxString, n.string);
+			}
+		for (const auto &t : dragBase.strums)
+			if (t.selected)
+			{
+				minStart = std::min(minStart, t.start);
+				maxStart = std::max(maxStart, t.start);
+			}
+		placeDrag(juce::jlimit(-minStart, len - snap - maxStart, shift), juce::jlimit(-minString, 5 - maxString, -rowShift));
+	}
+	else
+		placeDrag(snapBeat(b - downBeat), 0);
+	dragChanged = true;
+	repaint();
+}
+
+// the song as the drag started, with the selection moved by `amount` beats and `stringShift` strings, its start
+// moved (resizeLeft) or its length changed (resize) by `amount`
+void RollView::applyDrag(double amount, int stringShift)
+{
+	song = dragBase;
+	for (auto &n : song.notes)
+		if (n.selected)
+		{
+			if (drag == Drag::move)
+			{
+				n.start += amount;
 				n.string += stringShift;
 			}
-		for (auto &t : song.strums)
-			if (t.selected)
-				t.start += shift;
-	}
-	else if (drag == Drag::resizeLeft)
-	{
-		// the start moves, the end stays
-		const double d = snapBeat(b - downBeat);
-		for (auto &n : song.notes)
-			if (n.selected)
-			{
-				const double end = n.start + n.length, start = juce::jlimit(0.0, end - snap, n.start + d);
+			else if (drag == Drag::resizeLeft)
+			{ // the start moves, the end stays
+				const double end = n.start + n.length, start = juce::jlimit(0.0, end - snap, n.start + amount);
 				n.start = start;
 				n.length = end - start;
 			}
-		for (auto &t : song.strums)
-			if (t.selected)
+			else
+				n.length = std::max(snap, n.length + amount);
+		}
+	for (auto &t : song.strums)
+		if (t.selected)
+		{
+			if (drag == Drag::move)
+				t.start += amount;
+			else if (drag == Drag::resizeLeft)
 			{
-				const double end = t.start + t.length, start = juce::jlimit(0.0, end - snap, t.start + d);
+				const double end = t.start + t.length, start = juce::jlimit(0.0, end - snap, t.start + amount);
 				t.start = start;
 				t.length = end - start;
 			}
-	}
-	else
+			else
+				t.length = std::max(snap, t.length + amount);
+		}
+}
+
+// The notes of a string never overlap: the drag goes where the mouse asks, or if notes would overlap there, to the
+// nearest place that is free: on the same strings first (the rows toward where it started), then closer in time.
+void RollView::placeDrag(double amount, int stringShift)
+{
+	auto others = dragBase; // what the selection must not overlap (the overlaps there already were stay)
+	others.notes.erase(std::remove_if(others.notes.begin(), others.notes.end(), [](const models::RollNote &n)
+									  { return n.selected; }),
+					   others.notes.end());
+	const size_t allowed = others.overlaps().size();
+	auto fits = [&](double a, int s)
 	{
-		const double d = snapBeat(b - downBeat);
-		for (auto &n : song.notes)
-			if (n.selected)
-				n.length = std::max(snap, n.length + d);
-		for (auto &t : song.strums)
-			if (t.selected)
-				t.length = std::max(snap, t.length + d);
+		applyDrag(a, s);
+		return song.overlaps().size() <= allowed;
+	};
+	if (fits(amount, stringShift))
+		return;
+	for (int s = stringShift; s != 0;)
+	{
+		s += s > 0 ? -1 : 1;
+		if (fits(amount, s))
+			return;
 	}
-	dragChanged = true;
-	repaint();
+	const double step = amount > 0 ? -snap : snap;
+	for (double a = amount + step; amount != 0.0 && (amount > 0 ? a > 1e-9 : a < -1e-9); a += step)
+		if (fits(a, 0))
+			return;
+	applyDrag(0.0, 0);
 }
 
 void RollView::mouseUp(const juce::MouseEvent &)

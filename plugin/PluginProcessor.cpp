@@ -378,6 +378,8 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song &items)
 	auto song = t.getSong();
 	for (auto n : items.notes)
 	{
+		if (!song.string_free(n.string, n.start, n.length))
+			continue; // a string plays one note at a time: the notes already there stay
 		n.selected = false;
 		song.notes.push_back(n);
 	}

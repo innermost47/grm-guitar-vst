@@ -176,12 +176,15 @@ private:
 	void duplicateSelection();
 	void showEmptyMenu();
 	void pushUndo();
-	void commit(bool checkPlayable = true, bool fit = true); // checkPlayable: refuse a change that adds an impossible moment
+	void commit(bool checkPlayable = true, bool fit = true); // checkPlayable: refuse a change that adds an impossible moment or overlapping notes
 	int loopFlagAt(juce::Point<float> p) const;				 // 0 start flag, 1 end flag, -1 none (in the ruler)
 	void findProblems();
+	void applyDrag(double amount, int stringShift); // the song as the drag started, the selection moved or resized
+	void placeDrag(double amount, int stringShift); // ... at the nearest place where no notes overlap
 
 	// what one guitarist cannot play (the hands' constraints, core/playability.hpp)
 	std::vector<models::Problem> problems;
+	std::vector<models::Problem> overlaps; // the notes that overlap on a string (core/song.hpp)
 	bool problemsPick = true;
 	juce::String refusal; // why the last change was refused (shown for a few seconds)
 	juce::uint32 refusalAt = 0;
