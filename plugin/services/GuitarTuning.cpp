@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "GuitarTuning.h"
+#include "../history/ParameterRecorder.h"
 
 using namespace grmg;
 
@@ -48,7 +49,7 @@ void GuitarTuning::parameterValueChanged(int, float)
     const int t = listIndex();
     if (t < CUSTOM_TUNING)
         listed.store(t);
-    else if (gesture.load())
+    else if (gesture.load() && !ParameterRecorder::isReplaying())
     {
         // by hand in the interface: at once; from another thread (a host's gesture): on the message thread
         if (juce::MessageManager::existsAndIsCurrentThread())

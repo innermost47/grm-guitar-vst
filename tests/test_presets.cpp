@@ -190,6 +190,16 @@ int main()
         check(applied == "British crunch" && bar.getMenu().getText() == "British crunch" && (int)plain(processor, "amp_lead_model") == 1,
               "choosing one in the menu gives it to the guitar");
 
+        // Ctrl+Z / Ctrl+Y give the guitar another preset name without the menu being asked: the menu follows it (the
+        // editor does it at every frame), without reading the presets' folder again
+        const juce::String before = processor.getPresetName(0) == "British crunch" ? juce::String("Piezo on stage") : processor.getPresetName(0);
+        processor.getHistory().undo();
+        bar.follow();
+        check(processor.getPresetName(0) == before && bar.getMenu().getText() == before, "undo of a preset: the menu shows the preset it went back to");
+        processor.getHistory().redo();
+        bar.follow();
+        check(processor.getPresetName(0) == "British crunch" && bar.getMenu().getText() == "British crunch", "redo: the menu shows the preset again");
+
         // saved from the dialog without a key typed (Bitwig, 02/12/2026: the host kept the keyboard, the name stayed
         // empty and nothing was saved): a free name is ready, Save writes it, the menu shows it under Custom, chosen
         std::unique_ptr<Modal> dialog;

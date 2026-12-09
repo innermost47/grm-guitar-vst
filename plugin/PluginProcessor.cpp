@@ -323,6 +323,9 @@ void GRMGuitarProcessor::applyPreset(int g, const grmg::models::Preset &preset)
 {
 	if (g < 0 || g >= guitarCount.load())
 		return;
+	// a preset is one step of the history: every parameter it sets, and the name it shows
+	EditHistory::Group step(history);
+	const juce::String previousName = getPresetName(g);
 	for_each_guitar_param([&](const std::string &id)
 						  {
 		if (is_mixer_param(id))
@@ -339,6 +342,7 @@ void GRMGuitarProcessor::applyPreset(int g, const grmg::models::Preset &preset)
 			p->endChangeGesture();
 		} });
 	setPresetName(g, preset.name);
+	history.recordPresetName(g, previousName, preset.name);
 	solver.notify();
 }
 
