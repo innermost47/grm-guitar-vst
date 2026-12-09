@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "EditHistory.h"
+#include "ParameterEdit.h"
 #include "PatternEdit.h"
+#include "PresetNameEdit.h"
 #include "../../constants/ui.hpp"
 
 // about 64 MB of text, and always the last 200 steps
@@ -25,6 +27,20 @@ void EditHistory::recordPatternEdit(int guitar, int pattern, std::string before,
     if (before == after)
         return;
     manager.perform(new PatternEdit(processor, guitar, pattern, std::move(before), std::move(after), true));
+}
+
+void EditHistory::recordParameterEdit(const juce::String &id, float before, float after)
+{
+    dropIfStale();
+    manager.perform(new ParameterEdit(recorder, id, before, after, true));
+}
+
+void EditHistory::recordPresetName(int guitar, juce::String before, juce::String after)
+{
+    dropIfStale();
+    if (before == after)
+        return;
+    manager.perform(new PresetNameEdit(processor, guitar, std::move(before), std::move(after), true));
 }
 
 bool EditHistory::undo()

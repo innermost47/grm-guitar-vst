@@ -557,6 +557,7 @@ void GRMGuitarEditor::updateEditor()
 	if (processor.getGuitarVersion() != shownGuitarVersion)
 		rebuildGuitars();
 	refreshPatterns();
+	presets.follow(); // the preset an undo or a redo went back to
 	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
 	exportButton.setEnabled(!processor.isExporting());
 }
