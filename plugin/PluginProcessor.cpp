@@ -173,6 +173,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 			real(t.id, t.name, t.lo, t.hi, (float)(models::Settings{}.*t.field), t.centre);
 		for (const auto &t : VOICE_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::Voicing{}.*t.field), t.centre);
+		for (const auto &t : KNOB_TUNABLES)
+			real(t.id, t.name, t.lo, t.hi, (float)(models::GuitarKnobs{}.*t.field), t.centre);
 		// mixer strip
 		real("mix_gain", "Gain (dB)", -24.0f, 24.0f, 0.0f, 0.0f, 0.1f);
 		real("mix_level", "Level", 0.0f, 2.0f, 1.0f, 1.0f);

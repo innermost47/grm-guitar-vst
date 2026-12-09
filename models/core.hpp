@@ -42,6 +42,8 @@ namespace grmg::models
         // the flux through a coil against the string's distance x (mm) to its pole (Novak et al., DAFx 2018, Eq. 6):
         // NL(x) = A ((x + Leq) / cbrt(req^2 + (x + Leq)^2) - x / cbrt(req^2 + x^2)), A in mV s
         double nl_A, nl_Leq_mm, nl_req_mm;
+        // the pots and the tone capacitor a guitar built around this pickup has (ohm, F)
+        double pot_ohm, tone_cap;
     };
 
     // one pickup once placed under the strings: where its coils sense them, how wide, how close, how hot
@@ -60,9 +62,28 @@ namespace grmg::models
         double F, S, cost;
     };
 
+    // a pickup's coil (L in H, R in ohm, its own capacitance C in F), and how it rings once in the guitar, its knobs
+    // full up: the loaded resonance fr (Hz) and its Q
     struct PickupCircuit
     {
-        double L = 2.2, R = 6.5e3, C = 610e-12, Rload = 200000.0, fr = 4000.0, Q = 1.0;
+        double L = 2.2, R = 6.5e3, C = 110e-12, fr = 4000.0, Q = 1.0;
+    };
+
+    // the guitar's passive circuit (GuitarCircuit): the pickups the selector connects, in parallel, into the volume
+    // pot; the tone pot and its capacitor from the volume pot's input to ground; the wiper into the cable and the
+    // amplifier's input
+    struct GuitarWiring
+    {
+        std::array<PickupCircuit, 3> coils{};
+        std::array<bool, 3> on{};
+        double volume_pot = 250e3, tone_pot = 250e3, tone_cap = 47e-9; // ohm, ohm, F
+        double cable = 500e-12, amp_input = 1e6;                         // F, ohm
+    };
+
+    // the guitar's knobs, 0 to 10 as printed on them (live, nothing to solve)
+    struct GuitarKnobs
+    {
+        double volume = 10.0, tone = 10.0;
     };
 
     struct Room

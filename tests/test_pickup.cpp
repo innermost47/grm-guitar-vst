@@ -222,13 +222,14 @@ static void circuits()
     // away (08/12/2026, Anthony's: -16 dB from 2 to 3.2 kHz); a PAF higher, a single coil higher still. A hot
     // humbucker that rang near 3.1 kHz made the strings fizz into the amplifier.
     const double cable = models::Settings{}.cable_pf;
-    const double f_single = pickup_network(0, cable).fr, f_hot = pickup_network(1, cable).fr, f_vintage = pickup_network(2, cable).fr;
+    auto loaded = [&](int type, double pf) { return pickup_network(type, pf, PICKUP_TYPES[type].pot_ohm).fr; };
+    const double f_single = loaded(0, cable), f_hot = loaded(1, cable), f_vintage = loaded(2, cable);
     std::printf("  loaded resonance through %.0f pF: single coil %.0f Hz, hot humbucker %.0f Hz, vintage humbucker %.0f Hz\n",
                 cable, f_single, f_hot, f_vintage);
     ok("a hot humbucker rings below 2.6 kHz", f_hot > 1800.0 && f_hot < 2600.0);
     ok("a vintage humbucker rings above a hot one, below a single coil", f_vintage > f_hot + 500.0 && f_vintage < f_single);
     // a longer cable lowers the resonance (more capacitance)
-    ok("a longer cable darkens the pickup", pickup_network(1, 2 * cable).fr < f_hot * 0.8);
+    ok("a longer cable darkens the pickup", loaded(1, 2 * cable) < f_hot * 0.8);
 }
 
 int main()
