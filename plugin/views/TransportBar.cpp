@@ -14,7 +14,26 @@ TransportBar::TransportBar(GRMGuitarProcessor &p, RollView &r) : processor(p), r
     fullScreen.onClick = [this]
     {
         if (auto *window = findParentComponentOfClass<juce::DocumentWindow>())
-            window->setFullScreen(!window->isFullScreen());
+        {
+            // Toggle between usable desktop area (excluding taskbar) and previous bounds
+            const auto &displays = juce::Desktop::getInstance().getDisplays();
+            if (const auto *display = displays.getDisplayForRect(window->getScreenBounds()))
+            {
+                const auto usable = display->userArea;
+                const bool isMaximizedToUserArea = window->getScreenBounds() == usable;
+                if (!isMaximizedToUserArea)
+                {
+                    window->getProperties().set("preMaximizeBounds", window->getScreenBounds().toString());
+                    window->setBounds(usable);
+                }
+                else
+                {
+                    const auto saved = juce::Rectangle<int>::fromString(window->getProperties()["preMaximizeBounds"].toString());
+                    if (!saved.isEmpty())
+                        window->setBounds(saved);
+                }
+            }
+        }
     };
     loopAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.params, "loop", loop);
     followAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.params, "follow_playhead", follow);
@@ -100,7 +119,7 @@ void TransportBar::update()
     const int bar = (int)(b / s.beats_per_bar);
     const double beat = b - bar * s.beats_per_bar;
     juce::String text = playing == processor.getEditingPattern() ? juce::String(bar + 1) + "." + juce::String((int)beat + 1)
-                                                                  : juce::String("P") + juce::String(playing + 1);
+                                                                 : juce::String("P") + juce::String(playing + 1);
     const double g = processor.getSongBeat();
     if (g >= 0)
         text << "   song " << (int)(g / s.beats_per_bar) + 1 << "." << (int)std::fmod(g, s.beats_per_bar) + 1;

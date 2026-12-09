@@ -7,17 +7,24 @@ using namespace ui;
 
 NetworksView::NetworksView(GRMGuitarProcessor &p) : processor(p)
 {
-    text.setMultiLine(true, false); // one figure a line: it scrolls sideways in the narrow column
+    text.setMultiLine(true, true);
     text.setReadOnly(true);
     text.setScrollbarsShown(true);
     text.setFont(juce::Font(juce::FontOptions(juce::Font::getDefaultMonospacedFontName(), 10.0f, juce::Font::plain)));
     text.setColour(juce::TextEditor::backgroundColourId, ui::PANEL);
-    text.setColour(juce::TextEditor::textColourId, ui::BRIGHT);
+    text.setColour(juce::TextEditor::textColourId, ui::TEXT);
     text.setColour(juce::TextEditor::outlineColourId, ui::PANEL);
     addAndMakeVisible(text);
     updateNetworks(); // shown from the first frame
     vblank = std::make_unique<juce::VBlankAttachment>(this, [this]
                                                       { updateNetworks(); });
+}
+
+void NetworksView::paint(juce::Graphics &g)
+{
+    g.fillAll(ui::PANEL);
+    g.setColour(ui::GRID);
+    g.drawHorizontalLine(0, 0.0f, (float)getWidth());
 }
 
 void NetworksView::updateNetworks()

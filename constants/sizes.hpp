@@ -69,15 +69,15 @@ namespace ui::theme
         int sideTabWidth = 108;
         int sideTabHeight = 30;
         int presetRowHeight = 34;
-        int mixerStripWidth = 120;
+        int mixerStripWidth = 100;
         int vuMeterWidth = 16;
-        int feelLaneHeight = 34;
+        int feelLaneHeight = 50;
         // the top line (presets, transport, title), the networks' figures under the settings, the mixer's share of the
         // height above the roll, the neck's share of the width beside the mixer and its height
         int topLineHeight = 44;
         int titleWidth = 300;
-        int networksHeight = 200;
-        int mixerPercent = 34;
+        int networksHeight = 180;
+        int mixerPercent = 30;
         int neckPercent = 42;
         int neckHeight = 160;
         int minSmallBtnWidth = 24;
@@ -173,12 +173,12 @@ namespace ui::theme
             theme.dimensions.sideTabWidth = static_cast<int>(108 * uiScale);
             theme.dimensions.sideTabHeight = static_cast<int>(30 * uiScale);
             theme.dimensions.presetRowHeight = static_cast<int>(34 * uiScale);
-            theme.dimensions.mixerStripWidth = static_cast<int>(120 * uiScale);
+            theme.dimensions.mixerStripWidth = static_cast<int>(100 * uiScale);
             theme.dimensions.vuMeterWidth = static_cast<int>(16 * uiScale);
-            theme.dimensions.feelLaneHeight = static_cast<int>(34 * uiScale);
+            theme.dimensions.feelLaneHeight = static_cast<int>(50 * uiScale);
             theme.dimensions.topLineHeight = static_cast<int>(44 * uiScale);
             theme.dimensions.titleWidth = static_cast<int>(300 * uiScale);
-            theme.dimensions.networksHeight = static_cast<int>(200 * uiScale);
+            theme.dimensions.networksHeight = static_cast<int>(180 * uiScale);
             theme.dimensions.neckHeight = static_cast<int>(160 * uiScale);
             theme.dimensions.minSmallBtnWidth = static_cast<int>(24 * uiScale);
             theme.dimensions.minSmallBtnHeight = static_cast<int>(24 * uiScale);

@@ -34,8 +34,8 @@ public:
 	~RollView() override;
 
 	// the tools of the toolbar
-	int chordRoot = 7, chordQuality = 0; // the chord of new strums and fills (G major)
-	models::Chord currentChord() const;	 // its shape on this guitar's tuning (chords.hpp: the hand chooses it)
+	int chordRoot = 7, chordQuality = 0;			// the chord of new strums and fills (G major)
+	models::Chord currentChord() const;				// its shape on this guitar's tuning (chords.hpp: the hand chooses it)
 	std::array<int, NUM_STRINGS> openNotes() const; // this guitar's open strings, low to high
 	// the span of the selection (false: nothing selected)
 	bool selectionRange(double &from, double &to) const;
@@ -190,6 +190,8 @@ private:
 	void updateView();
 
 	std::unique_ptr<juce::VBlankAttachment> vblank;
+
+	std::array<int, NUM_STRINGS> shownOpenNotes{};
 
 	// the Feel lanes: the pattern's lanes as shown (written, or its preset's), one StepLane each
 	std::array<std::unique_ptr<StepLane>, 3> feelLanes;

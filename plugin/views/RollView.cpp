@@ -24,12 +24,18 @@ RollView::RollView(GRMGuitarProcessor &p) : processor(p)
 	for (int k = 0; k < 3; ++k)
 	{
 		StepLane::Host host;
-		host.values = [this, k]() -> const std::vector<double> & { return feelLane(shownFeel, k); };
-		host.beatToX = [this](double b) { return beatToX(b); };
-		host.xToBeat = [this](float x) { return xToBeat(x); };
-		host.beatsPerBar = [this] { return song.beats_per_bar; };
-		host.maxSteps = [this] { return FeelGenerator::max_steps(song); };
-		host.patternSteps = [this] { return song.steps(); };
+		host.values = [this, k]() -> const std::vector<double> &
+		{ return feelLane(shownFeel, k); };
+		host.beatToX = [this](double b)
+		{ return beatToX(b); };
+		host.xToBeat = [this](float x)
+		{ return xToBeat(x); };
+		host.beatsPerBar = [this]
+		{ return song.beats_per_bar; };
+		host.maxSteps = [this]
+		{ return FeelGenerator::max_steps(song); };
+		host.patternSteps = [this]
+		{ return song.steps(); };
 		host.edit = [this, k](const std::function<void(std::vector<double> &)> &change, int upto, bool gesture)
 		{
 			if (gesture)
@@ -184,8 +190,9 @@ void RollView::paint(juce::Graphics &g)
 		g.fillRect(a, (float)RULER, b - a, (float)(getHeight() - RULER - SCROLL));
 	}
 	// grid: snap, beats, bars
-	TimeGrid::paint(g, [this](double b) { return beatToX(b); }, [this](float x) { return xToBeat(x); }, snap,
-					song.beats_per_bar, (float)GUTTER, (float)right, (float)RULER, (float)(getHeight() - SCROLL));
+	TimeGrid::paint(g, [this](double b)
+					{ return beatToX(b); }, [this](float x)
+					{ return xToBeat(x); }, snap, song.beats_per_bar, (float)GUTTER, (float)right, (float)RULER, (float)(getHeight() - SCROLL));
 	// ruler
 	g.setColour(PANEL);
 	g.fillRect(0, 0, right, RULER);
@@ -439,7 +446,6 @@ void RollView::paint(juce::Graphics &g)
 
 		const float y = laneTop(row);
 
-		// Mise en valeur des cordes dans la gamme / tonique
 		if (isRoot)
 		{
 			g.setColour(ACCENT.withAlpha(0.20f));
@@ -605,6 +611,13 @@ void RollView::updateView()
 			onChanged();
 	}
 	refreshGhosts();
+	const auto curOpen = openNotes();
+	if (curOpen != shownOpenNotes)
+	{
+		shownOpenNotes = curOpen;
+		findProblems();
+		repaint();
+	}
 	if (processor.readSettings().pick != problemsPick)
 	{ // pick or fingers: other limits for the right hand
 		findProblems();
