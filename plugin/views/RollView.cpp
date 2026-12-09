@@ -10,9 +10,7 @@ RollView::RollView(GRMGuitarProcessor &p) : processor(p)
 {
 	stateVersion = p.getStateVersion();
 	patternVersion = p.getPatternVersion();
-	pattern = historyKey();
-	patternCount = p.getPatternCount();
-	guitarCount = p.getGuitarCount();
+	songVersion = p.getSongVersion();
 	setWantsKeyboardFocus(true);
 	addAndMakeVisible(scroll);
 	scroll.addListener(this);
@@ -583,10 +581,7 @@ void RollView::updateView()
 	{ // the host loaded a session
 		stateVersion = processor.getStateVersion();
 		patternVersion = processor.getPatternVersion();
-		pattern = historyKey();
-		histories.clear();
-		undoStack.clear();
-		redoStack.clear();
+		songVersion = processor.getSongVersion();
 		reload();
 		if (onChanged)
 			onChanged();
@@ -594,18 +589,15 @@ void RollView::updateView()
 	else if (processor.getPatternVersion() != patternVersion)
 	{ // another pattern to edit
 		patternVersion = processor.getPatternVersion();
-		histories[pattern] = {undoStack, redoStack};
-		if (processor.getPatternCount() != patternCount && pattern / 1000 == processor.getSelectedGuitar())
-			histories.clear(); // the patterns of this guitar moved: their numbers too
-		if (processor.getGuitarCount() != guitarCount)
-			histories.clear(); // a guitar added, removed or duplicated: the guitars after it moved, their numbers too
-		guitarCount = processor.getGuitarCount();
-		patternCount = processor.getPatternCount();
-		pattern = historyKey();
-		auto h = histories.find(pattern);
-		undoStack = h != histories.end() ? h->second.first : std::vector<std::string>{};
-		redoStack = h != histories.end() ? h->second.second : std::vector<std::string>{};
+		songVersion = processor.getSongVersion();
 		viewBeat = 0.0;
+		reload();
+		if (onChanged)
+			onChanged();
+	}
+	else if (processor.getSongVersion() != songVersion)
+	{ // the pattern shown was written by someone else (the history: an undo, a redo): shown as it is, where it is
+		songVersion = processor.getSongVersion();
 		reload();
 		if (onChanged)
 			onChanged();
@@ -643,8 +635,6 @@ void RollView::updateView()
 		repaint();
 	}
 }
-
-int RollView::historyKey() const { return processor.getSelectedGuitar() * 1000 + processor.getEditingPattern(); }
 
 void RollView::refreshGhosts()
 {
@@ -841,12 +831,11 @@ double RollView::playhead() const
 }
 
 // ------------------------------------------------------------------ editing
+// an edit begins: the history gets a new step, which goes back to the pattern as it is now
 void RollView::pushUndo()
 {
-	undoStack.push_back(song.to_text());
-	if (undoStack.size() > 200)
-		undoStack.erase(undoStack.begin());
-	redoStack.clear();
+	before = song.to_text();
+	processor.getHistory().beginStep();
 }
 
 void RollView::findProblems()
@@ -875,24 +864,25 @@ void RollView::commit(bool checkPlayable, bool fit)
 {
 	song.sort();
 	(void)fit; // writing past the end does not change the song's length: the end flag does
-	const auto before = problems, beforeOverlaps = overlaps;
+	const auto problemsBefore = problems, overlapsBefore = overlaps;
 	findProblems();
-	const models::Problem *added = checkPlayable ? addedProblem(overlaps, beforeOverlaps) : nullptr;
+	const models::Problem *added = checkPlayable ? addedProblem(overlaps, overlapsBefore) : nullptr;
 	const bool overlap = added != nullptr;
 	if (!added && checkPlayable)
-		added = addedProblem(problems, before);
-	if (added && !undoStack.empty())
+		added = addedProblem(problems, problemsBefore);
+	if (added && !before.empty())
 	{
 		// the change asks for something no guitarist can play, or notes over notes: say why and go back
 		refusal = juce::String(overlap ? "Not allowed" : "Not playable") + " at bar " + juce::String((int)(added->beat / song.beats_per_bar) + 1) + ": " + juce::String(added->why);
 		refusalAt = juce::Time::getMillisecondCounter();
-		song.from_text(undoStack.back());
-		undoStack.pop_back();
+		song.from_text(before);
 		sel = {};
 		song.sort();
 		findProblems();
 	}
 	processor.setSong(song);
+	songVersion = processor.getSongVersion(); // written by the view itself: nothing to reload
+	processor.getHistory().recordPatternEdit(processor.getSelectedGuitar(), processor.getEditingPattern(), before, song.to_text());
 	refreshFeel();
 	updateScroll();
 	repaint();
@@ -908,26 +898,18 @@ void RollView::edit(const std::function<void(Song &)> &change, bool fit)
 	commit(true, fit);
 }
 
+// the history is the plugin's, not the roll's: it undoes the last thing done, on whatever pattern it was done, and the
+// roll then shows that pattern
 void RollView::undo()
 {
-	if (undoStack.empty())
-		return;
-	redoStack.push_back(song.to_text());
-	song.from_text(undoStack.back());
-	undoStack.pop_back();
-	sel = {};
-	commit(false);
+	if (processor.getHistory().undo())
+		updateView();
 }
 
 void RollView::redo()
 {
-	if (redoStack.empty())
-		return;
-	undoStack.push_back(song.to_text());
-	song.from_text(redoStack.back());
-	redoStack.pop_back();
-	sel = {};
-	commit(false);
+	if (processor.getHistory().redo())
+		updateView();
 }
 
 void RollView::changeSelected(const std::function<void(models::RollNote &)> &note, const std::function<void(models::RollStrum &)> &strum)
@@ -1673,8 +1655,8 @@ void RollView::mouseUp(const juce::MouseEvent &)
 		drag = Drag::none;
 		if (dragChanged)
 		{
-			undoStack.push_back(beforeDrag);
-			redoStack.clear();
+			before = beforeDrag;
+			processor.getHistory().beginStep();
 			commit(false, false);
 		}
 		return;
@@ -1701,8 +1683,8 @@ void RollView::mouseUp(const juce::MouseEvent &)
 			else if (!sel.strum && sel.index < (int)song.notes.size())
 				newLength = song.notes[(size_t)sel.index].length;
 		}
-		undoStack.push_back(beforeDrag);
-		redoStack.clear();
+		before = beforeDrag;
+		processor.getHistory().beginStep();
 		song.sort();
 		primaryFromFlags();
 		commit();
@@ -1794,17 +1776,10 @@ bool RollView::keyPressed(const juce::KeyPress &k)
 	const bool ctrl = mods.isCommandDown() || mods.isCtrlDown();
 	auto is = [&](char c)
 	{ return code == c || code == c + ('a' - 'A'); };
-	if (ctrl && is('Z'))
+	bool redoKey = false;
+	if (EditHistory::isHistoryKey(k, redoKey))
 	{
-		if (mods.isShiftDown())
-			redo();
-		else
-			undo();
-		return true;
-	}
-	if (ctrl && is('Y'))
-	{
-		redo();
+		redoKey ? redo() : undo();
 		return true;
 	}
 	if (ctrl && is('A'))

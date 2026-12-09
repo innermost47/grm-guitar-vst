@@ -225,6 +225,7 @@ void GRMGuitarProcessor::addGuitar()
 	empty.scale = getPersistentSongScale();
 	tracks[(size_t)count]->setPatterns({empty}, 0, {});
 	setPresetName(count, {});
+	history.invalidate(); // the slots of the guitars are the history's addresses
 	guitarCount.store(count + 1);
 	selected.store(count);
 	guitarVersion.fetch_add(1);
@@ -239,6 +240,7 @@ void GRMGuitarProcessor::removeGuitar(int g)
 	// the guitars after it move down one slot: their settings and patterns with them
 	for (int k = g; k + 1 < count; ++k)
 		copySlot(k + 1, k);
+	history.invalidate();
 	guitarCount.store(count - 1);
 	selected.store(juce::jmin(selected.load(), count - 2));
 	guitarVersion.fetch_add(1);
@@ -254,6 +256,7 @@ void GRMGuitarProcessor::duplicateGuitar(int g)
 	for (int k = count; k > g + 1; --k)
 		copySlot(k - 1, k);
 	copySlot(g, g + 1);
+	history.invalidate();
 	guitarCount.store(count + 1);
 	selected.store(g + 1);
 	guitarVersion.fetch_add(1);
@@ -293,6 +296,7 @@ void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar
 		tracks[(size_t)g]->tuneTo(tab.open);
 		tracks[(size_t)g]->setPatterns(patterns, 0, grmg::Arrangement{tab.order});
 	}
+	history.invalidate();
 	selected.store(0);
 	guitarVersion.fetch_add(1);
 	solver.notify();
@@ -360,12 +364,14 @@ void GRMGuitarProcessor::setSong(const grmg::Song &s)
 
 void GRMGuitarProcessor::addPattern(bool duplicate)
 {
+	history.invalidate(); // the numbers of the patterns after the new one change
 	current().addPattern(duplicate);
 	solver.notify();
 }
 
 void GRMGuitarProcessor::deletePattern()
 {
+	history.invalidate();
 	current().deletePattern();
 	solver.notify();
 }
@@ -376,6 +382,7 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song &items)
 		return;
 	auto &t = *tracks[(size_t)g];
 	auto song = t.getSong();
+	const auto before = song.to_text();
 	for (auto n : items.notes)
 	{
 		if (!song.string_free(n.string, n.start, n.length))
@@ -390,7 +397,19 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song &items)
 	}
 	song.sort();
 	t.setSong(song);
+	history.beginStep();
+	history.recordPatternEdit(g, t.getEditingPattern(), before, song.to_text());
 	solver.notify();
+}
+
+bool GRMGuitarProcessor::restorePattern(int g, int k, const grmg::Song &s)
+{
+	if (g < 0 || g >= guitarCount.load() || !tracks[(size_t)g]->setPatternAt(k, s))
+		return false;
+	selectGuitar(g); // the history shows what it changed
+	tracks[(size_t)g]->selectPattern(k);
+	solver.notify();
+	return true;
 }
 
 void GRMGuitarProcessor::copyPattern()
@@ -423,6 +442,7 @@ bool GRMGuitarProcessor::pastePattern()
 		s.key = cur.key;
 	if (s.scale == 0 && cur.scale != 0)
 		s.scale = cur.scale;
+	history.invalidate();
 	current().insertPattern(s);
 	solver.notify();
 	return true;
@@ -1042,6 +1062,7 @@ void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
 		tree.removeProperty(id, nullptr);
 
 	params.replaceState(tree);
+	history.invalidate(); // another session: what the history holds belongs to the one before
 	guitarVersion.fetch_add(1);
 	stateVersion.fetch_add(1);
 	solver.notify();

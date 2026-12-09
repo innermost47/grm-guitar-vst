@@ -10,6 +10,7 @@
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/views/RollView.h"
 #include "support/mouse.hpp"
+#include "support/roll_pixels.hpp"
 
 using grmg::Song;
 using grmg::models::RollNote;
@@ -86,13 +87,9 @@ static void generators()
 }
 
 // ---- in the roll
-static float x_of(double beat) { return 70.0f + (float)(beat * 72.0); } // the gutter, 72 px a beat from the start
-static float y_of(const RollView &roll, int string)
-{
-    const auto rows = roll.stringRows();
-    const float lane = (float)(rows.getLength() - 36) / 6.0f;
-    return rows.getStart() + (float)(5 - string + 0.5) * lane;
-}
+using test_support::xOfBeat;
+static float x_of(double beat) { return xOfBeat(beat); }
+static float y_of(const RollView &roll, int string) { return test_support::yOfString(roll, string); }
 
 static void set_notes(RollView &roll, std::vector<RollNote> notes)
 {

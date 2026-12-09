@@ -12,6 +12,7 @@ using namespace ui;
 GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor &p)
 	: AudioProcessorEditor(&p), processor(p), neck(p), mixer(p), roll(p), transport(p, roll), master(p), networks(p)
 {
+	setWantsKeyboardFocus(true); // a click anywhere gives it the keys: Ctrl+Z reaches the history from every corner
 	juce::LookAndFeel::setDefaultLookAndFeel(&CustomLookAndFeel::getInstance());
 
 	addAndMakeVisible(neck);
@@ -338,6 +339,15 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor &p)
 }
 
 GRMGuitarEditor::~GRMGuitarEditor() { setLookAndFeel(nullptr); }
+
+bool GRMGuitarEditor::keyPressed(const juce::KeyPress &key)
+{
+	bool redo = false;
+	if (!EditHistory::isHistoryKey(key, redo))
+		return false;
+	redo ? roll.redo() : roll.undo();
+	return true;
+}
 
 void GRMGuitarEditor::feelRange(int &from, int &to) const
 {

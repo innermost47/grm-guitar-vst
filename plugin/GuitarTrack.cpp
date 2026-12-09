@@ -148,6 +148,18 @@ void GuitarTrack::setSong(const grmg::Song &s)
 	songVersion.fetch_add(1);
 }
 
+bool GuitarTrack::setPatternAt(int k, const grmg::Song &s)
+{
+	{
+		std::lock_guard<std::mutex> lock(songLock);
+		if (k < 0 || k >= (int)patterns.size())
+			return false;
+		patterns[(size_t)k] = s;
+	}
+	songVersion.fetch_add(1);
+	return true;
+}
+
 std::vector<grmg::Song> GuitarTrack::getPatterns() const
 {
 	std::lock_guard<std::mutex> lock(songLock);

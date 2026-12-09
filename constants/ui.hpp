@@ -98,6 +98,10 @@ namespace ui
     inline constexpr int PRESET_NAME_MAX = 48;
     inline constexpr const char *PRESET_NEW_NAME = "Custom"; // a new preset's name, until the user types another
 
+    // ---- the history (Ctrl+Z / Ctrl+Y): it keeps this much text (a unit is a kilobyte), and always the last steps
+    inline constexpr int HISTORY_MAX_KILOBYTES = 65536;
+    inline constexpr int HISTORY_MIN_STEPS = 200;
+
     // ---- the dialogs: the equations a GRM network brought up, discreet on their left
     inline constexpr const char *EQUATIONS_FILE = "grm-equations.svg";
     inline constexpr float EQUATIONS_ALPHA = 0.3f;
