@@ -240,6 +240,7 @@ namespace grmg
             remove_range(from, to);
             for (auto &m : made)
                 notes.push_back(m);
+            trim_overlaps();
             sort();
         }
 
@@ -300,6 +301,7 @@ namespace grmg
                     notes.push_back(n);
                 }
             }
+            trim_overlaps();
             sort();
         }
 
@@ -313,6 +315,57 @@ namespace grmg
             stops.erase(std::unique(stops.begin(), stops.end(), [](double a, double b)
                                     { return std::abs(a - b) < 1e-6; }),
                         stops.end());
+        }
+
+        // ------------------------------------------------------------ one string, one note at a time
+        // The notes of a string never overlap: a note ends at the latest where the next one on its string starts.
+        // One problem per note that starts before the notes before it on its string have ended.
+        std::vector<models::Problem> overlaps() const
+        {
+            std::vector<models::Problem> out;
+            for (int i = 0; i < NUM_STRINGS; ++i)
+            {
+                std::vector<std::pair<double, double>> spans;
+                for (const auto &n : notes)
+                    if (n.string == i)
+                        spans.push_back({n.start, n.start + n.length});
+                std::sort(spans.begin(), spans.end());
+                double end = -1e300;
+                for (const auto &[from, to] : spans)
+                {
+                    if (from < end - 1e-9)
+                        out.push_back({from, "notes overlap on string " + std::to_string(NUM_STRINGS - i)});
+                    end = std::max(end, to);
+                }
+            }
+            return out;
+        }
+
+        // is there room on `string` for a note from `start` for `length` beats?
+        bool string_free(int string, double start, double length) const
+        {
+            for (const auto &n : notes)
+                if (n.string == string && n.start < start + length - 1e-9 && start < n.start + n.length - 1e-9)
+                    return false;
+            return true;
+        }
+
+        // every note cut where the next one on its string starts (a note rings until its string plays again, so
+        // what is heard stays): for what a generator writes with a ring time longer than the gap to the next note
+        void trim_overlaps()
+        {
+            for (int i = 0; i < NUM_STRINGS; ++i)
+            {
+                std::vector<models::RollNote *> row;
+                for (auto &n : notes)
+                    if (n.string == i)
+                        row.push_back(&n);
+                std::sort(row.begin(), row.end(), [](const models::RollNote *a, const models::RollNote *b)
+                          { return a->start < b->start; });
+                for (size_t k = 1; k < row.size(); ++k)
+                    if (row[k]->start > row[k - 1]->start + 1e-9)
+                        row[k - 1]->length = std::min(row[k - 1]->length, row[k]->start - row[k - 1]->start);
+            }
         }
 
         // ------------------------------------------------------------ text form (plugin state)

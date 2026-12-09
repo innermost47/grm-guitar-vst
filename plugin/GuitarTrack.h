@@ -77,6 +77,7 @@ public:
 	// ------------------------------------------------------------ patterns (message thread)
 	grmg::Song getSong() const; // the pattern being edited
 	void setSong(const grmg::Song &s);
+	bool setPatternAt(int k, const grmg::Song &s); // false: there is no such pattern
 	std::vector<grmg::Song> getPatterns() const;
 	grmg::Arrangement getArrangement() const; // the order the patterns play in through the song
 	// the patterns and their arrangement go together (what the arrangement names that `p` lacks is left out)

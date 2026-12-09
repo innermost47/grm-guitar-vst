@@ -54,7 +54,8 @@ public:
 	juce::Range<int> stringRows() const; // from the top of string 1 to the bottom of the strum lane
 	std::function<void()> onPlayToggle, onChanged;
 
-	void reload(); // the processor's song (after a state load)
+	void reload();	   // the processor's song (after a state load)
+	void updateView(); // follows the processor (the pattern, the guitar, a song written by the history): every frame
 	// the stretch selected in a Feel lane (steps [from, to)); false: none
 	bool feelSelection(int &from, int &to) const;
 	const grmg::Song &getSong() const { return song; }
@@ -77,17 +78,14 @@ public:
 private:
 	GRMGuitarProcessor &processor;
 	grmg::Song song;
-	std::vector<std::string> undoStack, redoStack;
+	std::string before; // the pattern's text as the edit under way found it: what the history records the edit from
 	juce::ScrollBar scroll{false};
 
 	double ppb = 72.0;	   // pixels per beat
 	double viewBeat = 0.0; // beat at the left edge
 	double lastPlayhead = -1.0;
-	int stateVersion = 0, patternVersion = 0, pattern = 0, patternCount = 1, guitarCount = 1;
-	// each pattern keeps its own undo history
-	std::map<int, std::pair<std::vector<std::string>, std::vector<std::string>>> histories;
-	double playhead() const; // the playhead in the pattern shown, -1 if another one plays
-	int historyKey() const;	 // the guitar and pattern being edited
+	int stateVersion = 0, patternVersion = 0, songVersion = 0; // what the view last showed of the processor
+	double playhead() const;								   // the playhead in the pattern shown, -1 if another one plays
 
 	// the other guitars' notes, faint behind this one's (to write in harmony with them)
 	struct Ghost
@@ -176,18 +174,20 @@ private:
 	void duplicateSelection();
 	void showEmptyMenu();
 	void pushUndo();
-	void commit(bool checkPlayable = true, bool fit = true); // checkPlayable: refuse a change that adds an impossible moment
+	void commit(bool checkPlayable = true, bool fit = true); // checkPlayable: refuse a change that adds an impossible moment or overlapping notes
 	int loopFlagAt(juce::Point<float> p) const;				 // 0 start flag, 1 end flag, -1 none (in the ruler)
 	void findProblems();
+	void applyDrag(double amount, int stringShift); // the song as the drag started, the selection moved or resized
+	void placeDrag(double amount, int stringShift); // ... at the nearest place where no notes overlap
 
 	// what one guitarist cannot play (the hands' constraints, core/playability.hpp)
 	std::vector<models::Problem> problems;
+	std::vector<models::Problem> overlaps; // the notes that overlap on a string (core/song.hpp)
 	bool problemsPick = true;
 	juce::String refusal; // why the last change was refused (shown for a few seconds)
 	juce::uint32 refusalAt = 0;
 	void updateScroll();
 	void scrollBarMoved(juce::ScrollBar *, double newRangeStart) override;
-	void updateView();
 
 	std::unique_ptr<juce::VBlankAttachment> vblank;
 

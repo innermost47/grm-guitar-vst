@@ -10,9 +10,7 @@ RollView::RollView(GRMGuitarProcessor &p) : processor(p)
 {
 	stateVersion = p.getStateVersion();
 	patternVersion = p.getPatternVersion();
-	pattern = historyKey();
-	patternCount = p.getPatternCount();
-	guitarCount = p.getGuitarCount();
+	songVersion = p.getSongVersion();
 	setWantsKeyboardFocus(true);
 	addAndMakeVisible(scroll);
 	scroll.addListener(this);
@@ -583,10 +581,7 @@ void RollView::updateView()
 	{ // the host loaded a session
 		stateVersion = processor.getStateVersion();
 		patternVersion = processor.getPatternVersion();
-		pattern = historyKey();
-		histories.clear();
-		undoStack.clear();
-		redoStack.clear();
+		songVersion = processor.getSongVersion();
 		reload();
 		if (onChanged)
 			onChanged();
@@ -594,18 +589,15 @@ void RollView::updateView()
 	else if (processor.getPatternVersion() != patternVersion)
 	{ // another pattern to edit
 		patternVersion = processor.getPatternVersion();
-		histories[pattern] = {undoStack, redoStack};
-		if (processor.getPatternCount() != patternCount && pattern / 1000 == processor.getSelectedGuitar())
-			histories.clear(); // the patterns of this guitar moved: their numbers too
-		if (processor.getGuitarCount() != guitarCount)
-			histories.clear(); // a guitar added, removed or duplicated: the guitars after it moved, their numbers too
-		guitarCount = processor.getGuitarCount();
-		patternCount = processor.getPatternCount();
-		pattern = historyKey();
-		auto h = histories.find(pattern);
-		undoStack = h != histories.end() ? h->second.first : std::vector<std::string>{};
-		redoStack = h != histories.end() ? h->second.second : std::vector<std::string>{};
+		songVersion = processor.getSongVersion();
 		viewBeat = 0.0;
+		reload();
+		if (onChanged)
+			onChanged();
+	}
+	else if (processor.getSongVersion() != songVersion)
+	{ // the pattern shown was written by someone else (the history: an undo, a redo): shown as it is, where it is
+		songVersion = processor.getSongVersion();
 		reload();
 		if (onChanged)
 			onChanged();
@@ -643,8 +635,6 @@ void RollView::updateView()
 		repaint();
 	}
 }
-
-int RollView::historyKey() const { return processor.getSelectedGuitar() * 1000 + processor.getEditingPattern(); }
 
 void RollView::refreshGhosts()
 {
@@ -803,10 +793,7 @@ void RollView::harmonizeSelected(int degrees)
 					c.selected = false;
 					Song with = s;
 					for (const auto& a : added) with.notes.push_back(a);
-					bool taken = false;          // the string is busy then
-					for (const auto& o : with.notes)
-						taken |= o.string == i && o.start < c.start + c.length - 1e-9 && c.start < o.start + o.length - 1e-9;
-					if (taken || !grmg::playable_with(with, c, pick)) continue;
+					if (!with.string_free(i, c.start, c.length) || !grmg::playable_with(with, c, pick)) continue;
 					const double cost = std::abs(f - n.fret) + 0.3 * std::abs(i - n.string);
 					if (cost < bestCost) {
 						bestCost = cost;
@@ -844,49 +831,58 @@ double RollView::playhead() const
 }
 
 // ------------------------------------------------------------------ editing
+// an edit begins: the history gets a new step, which goes back to the pattern as it is now
 void RollView::pushUndo()
 {
-	undoStack.push_back(song.to_text());
-	if (undoStack.size() > 200)
-		undoStack.erase(undoStack.begin());
-	redoStack.clear();
+	before = song.to_text();
+	processor.getHistory().beginStep();
 }
 
 void RollView::findProblems()
 {
 	problemsPick = processor.readSettings().pick;
 	problems = grmg::impossible_moments(song, problemsPick, true);
+	overlaps = song.overlaps();
+}
+
+// the first problem a change added to those there were (none when it added no more)
+static const models::Problem *addedProblem(const std::vector<models::Problem> &now, const std::vector<models::Problem> &before)
+{
+	if (now.size() <= before.size())
+		return nullptr;
+	for (const auto &p : now)
+	{
+		const bool known = std::any_of(before.begin(), before.end(), [&](const models::Problem &q)
+									   { return std::abs(q.beat - p.beat) < 1e-9 && q.why == p.why; });
+		if (!known)
+			return &p;
+	}
+	return &now.front();
 }
 
 void RollView::commit(bool checkPlayable, bool fit)
 {
 	song.sort();
 	(void)fit; // writing past the end does not change the song's length: the end flag does
-	const auto before = problems;
+	const auto problemsBefore = problems, overlapsBefore = overlaps;
 	findProblems();
-	if (checkPlayable && problems.size() > before.size() && !undoStack.empty())
+	const models::Problem *added = checkPlayable ? addedProblem(overlaps, overlapsBefore) : nullptr;
+	const bool overlap = added != nullptr;
+	if (!added && checkPlayable)
+		added = addedProblem(problems, problemsBefore);
+	if (added && !before.empty())
 	{
-		// the change asks for something no guitarist can play: say why and go back
-		models::Problem added = problems.front();
-		for (const auto &p : problems)
-		{
-			const bool known = std::any_of(before.begin(), before.end(), [&](const models::Problem &q)
-										   { return std::abs(q.beat - p.beat) < 1e-9 && q.why == p.why; });
-			if (!known)
-			{
-				added = p;
-				break;
-			}
-		}
-		refusal = "Not playable at bar " + juce::String((int)(added.beat / song.beats_per_bar) + 1) + ": " + juce::String(added.why);
+		// the change asks for something no guitarist can play, or notes over notes: say why and go back
+		refusal = juce::String(overlap ? "Not allowed" : "Not playable") + " at bar " + juce::String((int)(added->beat / song.beats_per_bar) + 1) + ": " + juce::String(added->why);
 		refusalAt = juce::Time::getMillisecondCounter();
-		song.from_text(undoStack.back());
-		undoStack.pop_back();
+		song.from_text(before);
 		sel = {};
 		song.sort();
 		findProblems();
 	}
 	processor.setSong(song);
+	songVersion = processor.getSongVersion(); // written by the view itself: nothing to reload
+	processor.getHistory().recordPatternEdit(processor.getSelectedGuitar(), processor.getEditingPattern(), before, song.to_text());
 	refreshFeel();
 	updateScroll();
 	repaint();
@@ -902,26 +898,18 @@ void RollView::edit(const std::function<void(Song &)> &change, bool fit)
 	commit(true, fit);
 }
 
+// the history is the plugin's, not the roll's: it undoes the last thing done, on whatever pattern it was done, and the
+// roll then shows that pattern
 void RollView::undo()
 {
-	if (undoStack.empty())
-		return;
-	redoStack.push_back(song.to_text());
-	song.from_text(undoStack.back());
-	undoStack.pop_back();
-	sel = {};
-	commit(false);
+	if (processor.getHistory().undo())
+		updateView();
 }
 
 void RollView::redo()
 {
-	if (redoStack.empty())
-		return;
-	undoStack.push_back(song.to_text());
-	song.from_text(redoStack.back());
-	redoStack.pop_back();
-	sel = {};
-	commit(false);
+	if (processor.getHistory().redo())
+		updateView();
 }
 
 void RollView::changeSelected(const std::function<void(models::RollNote &)> &note, const std::function<void(models::RollStrum &)> &strum)
@@ -1454,6 +1442,13 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 		n.fret = brushFret[n.string];
 		n.start = start;
 		n.length = fittedLength(n.string, start);							  // no longer than the room before the string's next note
+		if (!song.string_free(n.string, start, n.length))
+		{ // not even the smallest note fits before the next one
+			refusal = "No room for a note here: the string plays again right after";
+			refusalAt = juce::Time::getMillisecondCounter();
+			repaint();
+			return;
+		}
 		if (processor.params.getRawParameterValue("audition")->load() > 0.5f) // hear the note just written
 			processor.pluckFromInterface(n.string, n.fret, (float)n.velocity);
 		n.selected = true;
@@ -1512,10 +1507,7 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 		{
 			if (i == base.string)
 				continue;
-			bool busy = false;
-			for (const auto &n : song.notes)
-				busy |= n.string == i && std::abs(n.start - base.start) < 1e-9;
-			if (busy)
+			if (!song.string_free(i, base.start, base.length))
 				continue;
 			auto c = base;
 			c.string = i;
@@ -1563,68 +1555,97 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 		if (row >= 0 && row < 6)
 			rowShift = row - row0;
 	}
-	song = dragBase;
-	double minStart = 1e300, maxStart = -1e300;
-	int minString = 99, maxString = -99;
-	for (const auto &n : song.notes)
-		if (n.selected)
-		{
-			minStart = std::min(minStart, n.start);
-			maxStart = std::max(maxStart, n.start);
-			minString = std::min(minString, n.string);
-			maxString = std::max(maxString, n.string);
-		}
-	for (const auto &t : song.strums)
-		if (t.selected)
-		{
-			minStart = std::min(minStart, t.start);
-			maxStart = std::max(maxStart, t.start);
-		}
 	if (drag == Drag::move)
 	{
-		shift = juce::jlimit(-minStart, len - snap - maxStart, shift);
-		const int stringShift = juce::jlimit(-minString, 5 - maxString, -rowShift);
-		for (auto &n : song.notes)
+		double minStart = 1e300, maxStart = -1e300;
+		int minString = 99, maxString = -99;
+		for (const auto &n : dragBase.notes)
 			if (n.selected)
 			{
-				n.start += shift;
+				minStart = std::min(minStart, n.start);
+				maxStart = std::max(maxStart, n.start);
+				minString = std::min(minString, n.string);
+				maxString = std::max(maxString, n.string);
+			}
+		for (const auto &t : dragBase.strums)
+			if (t.selected)
+			{
+				minStart = std::min(minStart, t.start);
+				maxStart = std::max(maxStart, t.start);
+			}
+		placeDrag(juce::jlimit(-minStart, len - snap - maxStart, shift), juce::jlimit(-minString, 5 - maxString, -rowShift));
+	}
+	else
+		placeDrag(snapBeat(b - downBeat), 0);
+	dragChanged = true;
+	repaint();
+}
+
+// the song as the drag started, with the selection moved by `amount` beats and `stringShift` strings, its start
+// moved (resizeLeft) or its length changed (resize) by `amount`
+void RollView::applyDrag(double amount, int stringShift)
+{
+	song = dragBase;
+	for (auto &n : song.notes)
+		if (n.selected)
+		{
+			if (drag == Drag::move)
+			{
+				n.start += amount;
 				n.string += stringShift;
 			}
-		for (auto &t : song.strums)
-			if (t.selected)
-				t.start += shift;
-	}
-	else if (drag == Drag::resizeLeft)
-	{
-		// the start moves, the end stays
-		const double d = snapBeat(b - downBeat);
-		for (auto &n : song.notes)
-			if (n.selected)
-			{
-				const double end = n.start + n.length, start = juce::jlimit(0.0, end - snap, n.start + d);
+			else if (drag == Drag::resizeLeft)
+			{ // the start moves, the end stays
+				const double end = n.start + n.length, start = juce::jlimit(0.0, end - snap, n.start + amount);
 				n.start = start;
 				n.length = end - start;
 			}
-		for (auto &t : song.strums)
-			if (t.selected)
+			else
+				n.length = std::max(snap, n.length + amount);
+		}
+	for (auto &t : song.strums)
+		if (t.selected)
+		{
+			if (drag == Drag::move)
+				t.start += amount;
+			else if (drag == Drag::resizeLeft)
 			{
-				const double end = t.start + t.length, start = juce::jlimit(0.0, end - snap, t.start + d);
+				const double end = t.start + t.length, start = juce::jlimit(0.0, end - snap, t.start + amount);
 				t.start = start;
 				t.length = end - start;
 			}
-	}
-	else
+			else
+				t.length = std::max(snap, t.length + amount);
+		}
+}
+
+// The notes of a string never overlap: the drag goes where the mouse asks, or if notes would overlap there, to the
+// nearest place that is free: on the same strings first (the rows toward where it started), then closer in time.
+void RollView::placeDrag(double amount, int stringShift)
+{
+	auto others = dragBase; // what the selection must not overlap (the overlaps there already were stay)
+	others.notes.erase(std::remove_if(others.notes.begin(), others.notes.end(), [](const models::RollNote &n)
+									  { return n.selected; }),
+					   others.notes.end());
+	const size_t allowed = others.overlaps().size();
+	auto fits = [&](double a, int s)
 	{
-		const double d = snapBeat(b - downBeat);
-		for (auto &n : song.notes)
-			if (n.selected)
-				n.length = std::max(snap, n.length + d);
-		for (auto &t : song.strums)
-			if (t.selected)
-				t.length = std::max(snap, t.length + d);
+		applyDrag(a, s);
+		return song.overlaps().size() <= allowed;
+	};
+	if (fits(amount, stringShift))
+		return;
+	for (int s = stringShift; s != 0;)
+	{
+		s += s > 0 ? -1 : 1;
+		if (fits(amount, s))
+			return;
 	}
-	dragChanged = true;
-	repaint();
+	const double step = amount > 0 ? -snap : snap;
+	for (double a = amount + step; amount != 0.0 && (amount > 0 ? a > 1e-9 : a < -1e-9); a += step)
+		if (fits(a, 0))
+			return;
+	applyDrag(0.0, 0);
 }
 
 void RollView::mouseUp(const juce::MouseEvent &)
@@ -1634,8 +1655,8 @@ void RollView::mouseUp(const juce::MouseEvent &)
 		drag = Drag::none;
 		if (dragChanged)
 		{
-			undoStack.push_back(beforeDrag);
-			redoStack.clear();
+			before = beforeDrag;
+			processor.getHistory().beginStep();
 			commit(false, false);
 		}
 		return;
@@ -1662,8 +1683,8 @@ void RollView::mouseUp(const juce::MouseEvent &)
 			else if (!sel.strum && sel.index < (int)song.notes.size())
 				newLength = song.notes[(size_t)sel.index].length;
 		}
-		undoStack.push_back(beforeDrag);
-		redoStack.clear();
+		before = beforeDrag;
+		processor.getHistory().beginStep();
 		song.sort();
 		primaryFromFlags();
 		commit();
@@ -1755,17 +1776,10 @@ bool RollView::keyPressed(const juce::KeyPress &k)
 	const bool ctrl = mods.isCommandDown() || mods.isCtrlDown();
 	auto is = [&](char c)
 	{ return code == c || code == c + ('a' - 'A'); };
-	if (ctrl && is('Z'))
+	bool redoKey = false;
+	if (EditHistory::isHistoryKey(k, redoKey))
 	{
-		if (mods.isShiftDown())
-			redo();
-		else
-			undo();
-		return true;
-	}
-	if (ctrl && is('Y'))
-	{
-		redo();
+		redoKey ? redo() : undo();
 		return true;
 	}
 	if (ctrl && is('A'))

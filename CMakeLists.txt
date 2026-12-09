@@ -202,6 +202,8 @@ if(GRMG_BUILD_PLUGIN)
     target_sources(GRMGuitar PRIVATE
         plugin/PluginProcessor.cpp
         plugin/GuitarTrack.cpp
+        plugin/history/EditHistory.cpp
+        plugin/history/PatternEdit.cpp
         plugin/PluginEditor.cpp
         plugin/solver/SolverThread.cpp
         plugin/style/CustomLookAndFeel.cpp
@@ -234,6 +236,7 @@ if(GRMG_BUILD_PLUGIN)
 
     target_include_directories(GRMGuitar PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin
+        ${CMAKE_CURRENT_SOURCE_DIR}/plugin/history
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/solver
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/views
         ${CMAKE_CURRENT_SOURCE_DIR}/plugin/style
@@ -317,6 +320,10 @@ if(GRMG_BUILD_PLUGIN)
         add_test(NAME interface_feel_editing COMMAND test_feel_editing)
         grmg_add_plugin_test(test_roll_tools)
         add_test(NAME interface_roll_tools COMMAND test_roll_tools)
+        grmg_add_plugin_test(test_note_overlap)
+        add_test(NAME interface_note_overlap COMMAND test_note_overlap)
+        grmg_add_plugin_test(test_global_undo)
+        add_test(NAME interface_global_undo COMMAND test_global_undo)
         grmg_add_plugin_test(test_guitars)
         add_test(NAME guitar_tracks COMMAND test_guitars)
         grmg_add_plugin_test(test_tab_open)
