@@ -32,7 +32,7 @@ Thank you to all three for taking the time to try it and write about it.
 - [Trembling Hands](https://anthony-charretier.fr/post.php?slug=trembling-hands)
 - [His Own Story](https://anthony-charretier.fr/post.php?slug=his-own-story)
 
-## Videos demos
+## Video demo
 
 [![Two GRM Guitars (E Minor Acoustic Folk) - GRM Guitar VST](https://img.youtube.com/vi/7v2AkI0Y064/maxresdefault.jpg)](https://www.youtube.com/watch?v=7v2AkI0Y064)
 
@@ -41,6 +41,11 @@ Thank you to all three for taking the time to try it and write about it.
 - **[grm-hand-pan](https://github.com/innermost47/grm-hand-pan)**: a handpan VST3 / standalone plugin solved
   from published acoustic and biomechanical measurements rather than samples, complete with its own two-hand
   sequencer (**Hand Pan Roll**), pattern banks and song arranger.
+- **[grm-monolith](https://github.com/innermost47/grm-monolith)**: Four vibrating bodies, each struck, plucked, 
+  bowed, blown or sung, ring together in a room. Every body is made of a real material and obeys its own laws; 
+  a GRM network solves its fundamental, its impedance and how much energy it shares with the others. 
+  No samples, no factory sounds: drums, snares, mallets, bells, strings, winds, voices and deep pads 
+  are yours to build from the same physics.
 - **[grm-core](https://github.com/innermost47/grm-core)**: the Global Relational Model, the research it comes
   from, its tests and the equation found between the data. The guitar was first written there as a Python proof of
   concept (`grm_guitar.py`); this plugin is the product.
