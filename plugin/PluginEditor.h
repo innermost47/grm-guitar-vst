@@ -32,9 +32,10 @@ public:
 	~GRMGuitarEditor() override;
 	void paint(juce::Graphics&) override;
 	void resized() override;
-	bool keyPressed(const juce::KeyPress&) override; // Ctrl+Z, Ctrl+Y: the plugin's history, wherever the focus is
+	void moved() override;
+	void mouseEnter(const juce::MouseEvent& e) override;
+	bool keyPressed(const juce::KeyPress& key) override;
 
-	// a tablature file: read, then what opening it does asked in a dialog
 	void openTablatureFile(const juce::File& file);
 
 	void paintContent(juce::Graphics& g);
@@ -42,8 +43,6 @@ public:
 
 	void toggleFullScreen();
 	void applyContentRootTransform();
-
-	void moved() override;
 	void updateScreenLimits();
 
 private:
@@ -141,9 +140,10 @@ private:
 
 	ContentRoot contentRoot{ *this };
 
+	double nominalAspectRatio = 0.0;
 	bool isMaximizedToUsableArea = false;
 	juce::Rectangle<int> preMaximizeBounds;
-	double nominalAspectRatio = 0.0;
+	juce::Rectangle<int> lastKnownUserArea;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GRMGuitarEditor)
 };

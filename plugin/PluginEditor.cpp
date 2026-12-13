@@ -25,7 +25,6 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 	setResizable(true, true);
 	getConstrainer()->setFixedAspectRatio(nominalAspectRatio);
 
-	// Dynamically clamp limits to the current monitor's user area
 	updateScreenLimits();
 
 	setSize(baseWidth, baseHeight);
@@ -359,6 +358,12 @@ void GRMGuitarEditor::moved()
 		updateScreenLimits();
 }
 
+void GRMGuitarEditor::mouseEnter(const juce::MouseEvent&)
+{
+	if (!isMaximizedToUsableArea)
+		updateScreenLimits();
+}
+
 void GRMGuitarEditor::updateScreenLimits()
 {
 	const auto& displays = juce::Desktop::getInstance().getDisplays();
@@ -368,7 +373,18 @@ void GRMGuitarEditor::updateScreenLimits()
 
 	if (display != nullptr)
 	{
-		const auto usable = display->userArea;
+		lastKnownUserArea = display->userArea;
+		auto usable = display->userArea;
+
+		if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+		{
+			const auto border = window->getContentComponentBorder();
+			usable.removeFromTop(border.getTop());
+			usable.removeFromBottom(border.getBottom());
+			usable.removeFromLeft(border.getLeft());
+			usable.removeFromRight(border.getRight());
+		}
+
 		const double ratio = nominalAspectRatio > 0.0
 			? nominalAspectRatio
 			: static_cast<double>(appTheme.dimensions.editorWidth) / static_cast<double>(appTheme.dimensions.editorHeight);
@@ -376,7 +392,6 @@ void GRMGuitarEditor::updateScreenLimits()
 		const int minW = appTheme.dimensions.editorMinWidth;
 		const int minH = juce::roundToInt(static_cast<double>(minW) / ratio);
 
-		// Clamp max limits so the window can never exceed screen width or screen height
 		int maxW = usable.getWidth();
 		int maxH = juce::roundToInt(static_cast<double>(maxW) / ratio);
 
@@ -387,6 +402,36 @@ void GRMGuitarEditor::updateScreenLimits()
 		}
 
 		setResizeLimits(minW, minH, maxW, maxH);
+	}
+}
+
+void GRMGuitarEditor::updateEditor()
+{
+	retiredModal.reset();
+	if (modal != nullptr && modal->isDismissed())
+		modal.reset();
+	if (modal == nullptr)
+		if (const auto release = updates->take())
+			showUpdate(*release);
+	status.setText(processor.getStatus(), juce::dontSendNotification);
+	if (processor.getGuitarVersion() != shownGuitarVersion)
+		rebuildGuitars();
+	refreshPatterns();
+	presets.follow();
+	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
+	exportButton.setEnabled(!processor.isExporting());
+
+	if (!isMaximizedToUsableArea)
+	{
+		const auto& displays = juce::Desktop::getInstance().getDisplays();
+		const auto* display = displays.getDisplayForPoint(getScreenBounds().getCentre());
+		if (display == nullptr)
+			display = displays.getPrimaryDisplay();
+
+		if (display != nullptr && display->userArea != lastKnownUserArea)
+		{
+			updateScreenLimits();
+		}
 	}
 }
 
@@ -655,23 +700,6 @@ void GRMGuitarEditor::openDialog(std::unique_ptr<Modal> dialog)
 		retiredModal->dismiss();
 	modal = std::move(dialog);
 	modal->show(contentRoot);
-}
-
-void GRMGuitarEditor::updateEditor()
-{
-	retiredModal.reset();
-	if (modal != nullptr && modal->isDismissed())
-		modal.reset();
-	if (modal == nullptr)
-		if (const auto release = updates->take())
-			showUpdate(*release);
-	status.setText(processor.getStatus(), juce::dontSendNotification);
-	if (processor.getGuitarVersion() != shownGuitarVersion)
-		rebuildGuitars();
-	refreshPatterns();
-	presets.follow();
-	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
-	exportButton.setEnabled(!processor.isExporting());
 }
 
 juce::Rectangle<int> GRMGuitarEditor::sidebar() const
