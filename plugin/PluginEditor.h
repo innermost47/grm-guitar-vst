@@ -25,6 +25,8 @@
 #include "TablatureFile.h"
 #include "UpdateChecker.h"
 
+class ParamPanel;
+
 class GRMGuitarEditor : public juce::AudioProcessorEditor
 {
 public:
@@ -44,6 +46,9 @@ public:
 	void toggleFullScreen();
 	void applyContentRootTransform();
 	void updateScreenLimits();
+
+	void saveGuitarViewState(int guitarIndex);
+	void restoreGuitarViewState(int guitarIndex);
 
 private:
 	GRMGuitarProcessor& processor;
@@ -107,6 +112,7 @@ private:
 	IconButton ghostsButton{ Icon::ghost, "Other guitars: show their notes, faint, behind this guitar's roll", Behaviour::toggle };
 	std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ghostsAttachment;
 	int shownGuitarVersion = -1;
+	int activeGuitarIndex = 0;
 	void rebuildGuitars();
 	PresetBar presets; // the selected guitar's
 	juce::Label patternLabel, midiLabel, keyHint;
@@ -125,6 +131,7 @@ private:
 	void updateEditor();
 	void togglePlay();
 	void refreshTools();
+	void syncCurrentViewState();
 
 	class ContentRoot : public juce::Component
 	{
@@ -144,6 +151,8 @@ private:
 	bool isMaximizedToUsableArea = false;
 	juce::Rectangle<int> preMaximizeBounds;
 	juce::Rectangle<int> lastKnownUserArea;
+
+	std::vector<ParamPanel*> tabPanels;
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(GRMGuitarEditor)
 };

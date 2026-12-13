@@ -9,83 +9,83 @@
 
 namespace ui
 {
-    // Every icon of the interface, named after what it draws (not after the button using it), so that one
-    // glyph can serve several buttons.
-    enum class IconId
-    {
-        play,
-        stop,
-        arrowsClockwise,
-        exportFile,
-        strum,
-        arpeggio,
-        eraser,
-        arrowCounterClockwise,
-        arrowClockwise,
-        musicNotes,
-        filePlus,
-        copySimple,
-        copy,
-        clipboard,
-        trash,
-        plus,
-        minus,
-        ghost,
-        crosshair,
-        speakerSlash,
-        headphones,
-        caretUp,
-        caretDown,
-        caretLeft,
-        caretRight,
-        floppyDisk,
-        stepsClone,
-        stepsVary,
-        stepsDice,
-        loop,
-        cornersOut,
-        pick,
-        legato,
-        slide,
-        bend,
-        vibrato,
-        harmonic,
-        pinchHarmonic,
-        tablature,
-        count
-    };
+	// Every icon of the interface, named after what it draws (not after the button using it), so that one
+	// glyph can serve several buttons.
+	enum class IconId
+	{
+		play,
+		stop,
+		arrowsClockwise,
+		exportFile,
+		strum,
+		arpeggio,
+		eraser,
+		arrowCounterClockwise,
+		arrowClockwise,
+		musicNotes,
+		filePlus,
+		copySimple,
+		copy,
+		clipboard,
+		trash,
+		plus,
+		minus,
+		ghost,
+		crosshair,
+		speakerSlash,
+		headphones,
+		caretUp,
+		caretDown,
+		caretLeft,
+		caretRight,
+		floppyDisk,
+		stepsClone,
+		stepsVary,
+		stepsDice,
+		loop,
+		cornersOut,
+		pick,
+		legato,
+		slide,
+		bend,
+		vibrato,
+		harmonic,
+		pinchHarmonic,
+		tablature,
+		count
+	};
 
-    inline constexpr std::size_t ICON_COUNT = static_cast<std::size_t>(IconId::count);
+	inline constexpr std::size_t ICON_COUNT = static_cast<std::size_t>(IconId::count);
 
-    // An icon and the SVG file (in assets/icons, embedded as binary data) it is drawn from.
-    struct IconFile
-    {
-        IconId id;
-        const char *file;
-    };
+	// An icon and the SVG file (in assets/icons, embedded as binary data) it is drawn from.
+	struct IconFile
+	{
+		IconId id;
+		const char* file;
+	};
 
-    // A tool of the roll's articulation palette: its icon and what it does (its tooltip)
-    struct ToolSpec
-    {
-        IconId icon;
-        const char *tooltip;
-    };
+	// A tool of the roll's articulation palette: its icon and what it does (its tooltip)
+	struct ToolSpec
+	{
+		IconId icon;
+		const char* tooltip;
+	};
 
-    // One entry of a tool's menu of amounts: its name, the amount (semitones, or a harmonic's rank) and, for a bend,
-    // its shape
-    struct AmountChoice
-    {
-        const char *label;
-        double amount;
-        int shape = 0;
-    };
+	// One entry of a tool's menu of amounts: its name, the amount (semitones, or a harmonic's rank) and, for a bend,
+	// its shape
+	struct AmountChoice
+	{
+		const char* label;
+		double amount;
+		int shape = 0;
+	};
 
-    // What Ctrl+C took in a lane of steps (StepLane): the values from its first selected step to its last, and which
-    // of them were selected (a paste writes only those)
-    struct StepClip
-    {
-        std::vector<double> values;
-        std::vector<bool> taken;
-        bool empty() const { return values.empty(); }
-    };
+	// What Ctrl+C took in a lane of steps (StepLane): the values from its first selected step to its last, and which
+	// of them were selected (a paste writes only those)
+	struct StepClip
+	{
+		std::vector<double> values;
+		std::vector<bool> taken;
+		bool empty() const { return values.empty(); }
+	};
 }

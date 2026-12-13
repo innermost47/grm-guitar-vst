@@ -27,7 +27,11 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 
 	updateScreenLimits();
 
-	setSize(baseWidth, baseHeight);
+	if (processor.sessionViewState.windowWidth > 0 && processor.sessionViewState.windowHeight > 0)
+		setSize(processor.sessionViewState.windowWidth, processor.sessionViewState.windowHeight);
+	else
+		setSize(baseWidth, baseHeight);
+
 	applyContentRootTransform();
 
 	contentRoot.addAndMakeVisible(neck);
@@ -60,6 +64,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		{ openDialog(std::move(dialog)); };
 	contentRoot.addAndMakeVisible(presets);
 	rebuildGuitars();
+	restoreGuitarViewState(processor.getSelectedGuitar());
 
 	contentRoot.addAndMakeVisible(takeButton);
 	takeButton.onClick = [this]
@@ -350,7 +355,14 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		{ updateEditor(); });
 }
 
-GRMGuitarEditor::~GRMGuitarEditor() { setLookAndFeel(nullptr); }
+GRMGuitarEditor::~GRMGuitarEditor()
+{
+	saveGuitarViewState(processor.getSelectedGuitar());
+	processor.sessionViewState.windowWidth = getWidth();
+	processor.sessionViewState.windowHeight = getHeight();
+
+	setLookAndFeel(nullptr);
+}
 
 void GRMGuitarEditor::moved()
 {
@@ -416,6 +428,17 @@ void GRMGuitarEditor::updateEditor()
 	status.setText(processor.getStatus(), juce::dontSendNotification);
 	if (processor.getGuitarVersion() != shownGuitarVersion)
 		rebuildGuitars();
+
+	// Detect guitar switch
+	const int currentSelectedGuitar = processor.getSelectedGuitar();
+	if (currentSelectedGuitar != activeGuitarIndex)
+	{
+		saveGuitarViewState(activeGuitarIndex);
+		restoreGuitarViewState(currentSelectedGuitar);
+	}
+
+	syncCurrentViewState();
+
 	refreshPatterns();
 	presets.follow();
 	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
@@ -540,8 +563,17 @@ void GRMGuitarEditor::rebuildGuitars()
 	removeGuitarButton.setEnabled(count > 1);
 	presets.refresh();
 
-	const int shownTab = juce::jmax(0, tabs.getCurrentTabIndex());
+	int targetTab = 0;
+	const int currentGuitar = processor.getSelectedGuitar();
+	const auto it = processor.sessionViewState.guitarViews.find(currentGuitar);
+	if (it != processor.sessionViewState.guitarViews.end())
+		targetTab = it->second.sidebarTab;
+	else
+		targetTab = juce::jmax(0, tabs.getCurrentTabIndex());
+
 	tabs.clearTabs();
+	tabPanels.clear();
+
 	auto withTunables = [](std::vector<juce::String> ids, const auto& tunables)
 		{
 			for (const auto& t : tunables)
@@ -557,6 +589,8 @@ void GRMGuitarEditor::rebuildGuitars()
 			auto panel = std::make_unique<ParamPanel>(processor.params, full);
 			if (setup)
 				setup(*panel);
+
+			tabPanels.push_back(panel.get());
 			tabs.addTab(name, std::move(panel));
 		};
 
@@ -625,8 +659,90 @@ void GRMGuitarEditor::rebuildGuitars()
 	addTab("Room & output", { "room_on", "room_size", "room_material", "room_distance", "punch" });
 	addTab("Player", withTunables({ "human", "human_amount", "swing_cm", "feel_depth", "imperfection", "palm_coupling", "finger_noises", "finger_force" }, HAND_TUNABLES));
 	addTab("Playback", { "follow_host", "loop", "tempo", "midi_strings", "midi_route", "audition" }, false);
-	tabs.setCurrentTabIndex(juce::jmin(shownTab, tabs.getNumTabs() - 1));
+
+	tabs.setCurrentTabIndex(juce::jlimit(0, tabs.getNumTabs() - 1, targetTab));
+
+	if (it != processor.sessionViewState.guitarViews.end())
+	{
+		for (size_t t = 0; t < tabPanels.size(); ++t)
+		{
+			if (tabPanels[t] != nullptr)
+			{
+				auto scrollIt = it->second.tabScrolls.find((int)t);
+				if (scrollIt != it->second.tabScrolls.end())
+					tabPanels[t]->setScrollY(scrollIt->second);
+			}
+		}
+	}
+
 	contentRoot.resized();
+}
+
+void GRMGuitarEditor::syncCurrentViewState()
+{
+	processor.sessionViewState.windowWidth = getWidth();
+	processor.sessionViewState.windowHeight = getHeight();
+	processor.sessionViewState.selectedGuitar = processor.getSelectedGuitar();
+	saveGuitarViewState(processor.getSelectedGuitar());
+}
+
+void GRMGuitarEditor::saveGuitarViewState(int guitarIndex)
+{
+	if (guitarIndex < 0 || guitarIndex >= GRMGuitarProcessor::MAX_GUITARS)
+		return;
+
+	auto& gView = processor.sessionViewState.guitarViews[guitarIndex];
+
+	if (tabs.getNumTabs() > 0)
+		gView.sidebarTab = tabs.getCurrentTabIndex();
+
+	gView.patternIndex = processor.getEditingPattern();
+
+	gView.rollViewBeat = roll.getViewBeat();
+	gView.rollPpb = roll.getPixelsPerBeat();
+	gView.rollBar = roll.currentBar;
+
+	for (size_t t = 0; t < tabPanels.size(); ++t)
+	{
+		if (tabPanels[t] != nullptr)
+			gView.tabScrolls[(int)t] = tabPanels[t]->getScrollY();
+	}
+}
+
+void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
+{
+	if (guitarIndex < 0 || guitarIndex >= GRMGuitarProcessor::MAX_GUITARS)
+		return;
+
+	activeGuitarIndex = guitarIndex;
+
+	const auto it = processor.sessionViewState.guitarViews.find(guitarIndex);
+	if (it == processor.sessionViewState.guitarViews.end())
+		return;
+
+	const auto& gView = it->second;
+
+	if (tabs.getNumTabs() > 0)
+		tabs.setCurrentTabIndex(juce::jlimit(0, tabs.getNumTabs() - 1, gView.sidebarTab));
+
+	for (size_t t = 0; t < tabPanels.size(); ++t)
+	{
+		if (tabPanels[t] != nullptr)
+		{
+			auto scrollIt = gView.tabScrolls.find((int)t);
+			if (scrollIt != gView.tabScrolls.end())
+				tabPanels[t]->setScrollY(scrollIt->second);
+		}
+	}
+
+	if (gView.patternIndex >= 0 && gView.patternIndex < processor.getPatternCount())
+		processor.selectPattern(gView.patternIndex);
+
+	roll.setViewBeat(gView.rollViewBeat);
+	if (gView.rollPpb > 1.0)
+		roll.setPixelsPerBeat(gView.rollPpb);
+	roll.currentBar = gView.rollBar;
+	roll.repaint();
 }
 
 void GRMGuitarEditor::refreshPatterns()
