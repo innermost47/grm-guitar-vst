@@ -50,6 +50,8 @@ public:
 	void saveGuitarViewState(int guitarIndex);
 	void restoreGuitarViewState(int guitarIndex);
 
+	void syncCurrentViewState();
+
 private:
 	GRMGuitarProcessor& processor;
 	NeckView neck;
@@ -131,7 +133,6 @@ private:
 	void updateEditor();
 	void togglePlay();
 	void refreshTools();
-	void syncCurrentViewState();
 
 	class ContentRoot : public juce::Component
 	{

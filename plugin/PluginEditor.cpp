@@ -360,10 +360,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 
 GRMGuitarEditor::~GRMGuitarEditor()
 {
-	saveGuitarViewState(processor.getSelectedGuitar());
-	processor.sessionViewState.windowWidth = getWidth();
-	processor.sessionViewState.windowHeight = getHeight();
-
+	syncCurrentViewState();
 	setLookAndFeel(nullptr);
 }
 
@@ -442,8 +439,6 @@ void GRMGuitarEditor::updateEditor()
 	{
 		rebuildGuitars();
 	}
-
-	syncCurrentViewState();
 
 	refreshPatterns();
 	presets.follow();

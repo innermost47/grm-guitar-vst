@@ -1017,6 +1017,8 @@ juce::AudioProcessorEditor* GRMGuitarProcessor::createEditor() { return new GRMG
 // session opens as it was and an older version still reads guitar 1 of a newer session.
 void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
+	if (auto* ed = dynamic_cast<GRMGuitarEditor*>(getActiveEditor()))
+		ed->syncCurrentViewState();
 	auto state = params.copyState();
 	const int count = guitarCount.load();
 	state.setProperty("guitars", count, nullptr);
@@ -1045,6 +1047,10 @@ void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock& destData)
 	state.setProperty("ui_strum_pattern", persistentStrumPattern.load(), nullptr);
 	state.setProperty("ui_arp_pattern", persistentArpPattern.load(), nullptr);
 	state.setProperty("ui_fill_count", persistentFillCount.load(), nullptr);
+
+	auto existingView = state.getChildWithName("ViewState");
+	if (existingView.isValid())
+		state.removeChild(existingView, nullptr);
 
 	state.appendChild(sessionViewState.toValueTree(), nullptr);
 
