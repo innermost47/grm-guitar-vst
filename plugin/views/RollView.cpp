@@ -6,7 +6,7 @@
 using namespace grmg;
 using namespace ui;
 
-RollView::RollView(GRMGuitarProcessor &p) : processor(p)
+RollView::RollView(GRMGuitarProcessor& p) : processor(p)
 {
 	stateVersion = p.getStateVersion();
 	patternVersion = p.getPatternVersion();
@@ -17,41 +17,41 @@ RollView::RollView(GRMGuitarProcessor &p) : processor(p)
 	scroll.setAutoHide(false);
 	// the Feel lanes: each edits its lane of the pattern (written out from the preset at the first change), one undo
 	// per gesture
-	const char *names[3] = {"Force", "Timing", "Palm"};
-	const juce::Colour colours[3] = {ui::FEEL_FORCE, ui::FEEL_TIMING, ui::FEEL_PALM};
+	const char* names[3] = { "Force", "Timing", "Palm" };
+	const juce::Colour colours[3] = { ui::FEEL_FORCE, ui::FEEL_TIMING, ui::FEEL_PALM };
 	for (int k = 0; k < 3; ++k)
 	{
 		StepLane::Host host;
 		host.values = [this, k]() -> const std::vector<double> &
-		{ return feelLane(shownFeel, k); };
+			{ return feelLane(shownFeel, k); };
 		host.beatToX = [this](double b)
-		{ return beatToX(b); };
+			{ return beatToX(b); };
 		host.xToBeat = [this](float x)
-		{ return xToBeat(x); };
+			{ return xToBeat(x); };
 		host.beatsPerBar = [this]
-		{ return song.beats_per_bar; };
+			{ return song.beats_per_bar; };
 		host.maxSteps = [this]
-		{ return FeelGenerator::max_steps(song); };
+			{ return FeelGenerator::max_steps(song); };
 		host.patternSteps = [this]
-		{ return song.steps(); };
-		host.edit = [this, k](const std::function<void(std::vector<double> &)> &change, int upto, bool gesture)
-		{
-			if (gesture)
-				pushUndo();
-			FeelGenerator::reach(song, upto);
-			change(feelLane(song.feel, k));
-			commit(false, false);
-		};
+			{ return song.steps(); };
+		host.edit = [this, k](const std::function<void(std::vector<double>&)>& change, int upto, bool gesture)
+			{
+				if (gesture)
+					pushUndo();
+				FeelGenerator::reach(song, upto);
+				change(feelLane(song.feel, k));
+				commit(false, false);
+			};
 		host.undo = [this]
-		{ undo(); };
+			{ undo(); };
 		host.redo = [this]
-		{ redo(); };
+			{ redo(); };
 		feelLanes[(size_t)k] = std::make_unique<StepLane>(names[k], colours[k], k < 2, GUTTER, host);
 		addAndMakeVisible(*feelLanes[(size_t)k]);
 	}
 	reload();
 	vblank = std::make_unique<juce::VBlankAttachment>(this, [this]
-													  { updateView(); });
+		{ updateView(); });
 }
 
 RollView::~RollView() { scroll.removeListener(this); }
@@ -59,9 +59,13 @@ RollView::~RollView() { scroll.removeListener(this); }
 void RollView::reload()
 {
 	song = processor.getSong();
+	patternVersion = processor.getPatternVersion();
+	songVersion = processor.getSongVersion();
+	stateVersion = processor.getStateVersion();
+
 	for (int i = 0; i < 6; ++i)
 		brushFret[i] = 0;
-	brush = {}; // another guitar or pattern: its next notes picked, plain
+	brush = {};
 	sel = {};
 	findProblems();
 	refreshFeel();
@@ -90,20 +94,20 @@ int RollView::rowAt(float y) const
 	return juce::jlimit(0, 5, (int)((y - RULER) / laneHeight()));
 }
 
-juce::Rectangle<float> RollView::noteRect(const models::RollNote &n) const
+juce::Rectangle<float> RollView::noteRect(const models::RollNote& n) const
 {
 	const float y = laneTop(rowOfString(n.string)) + 3.0f, h = laneHeight() - 6.0f;
 	const float x0 = beatToX(n.start), x1 = beatToX(n.start + n.length);
-	return {x0, y, std::max(6.0f, x1 - x0), h};
+	return { x0, y, std::max(6.0f, x1 - x0), h };
 }
-juce::Rectangle<float> RollView::strumRect(const models::RollStrum &s) const
+juce::Rectangle<float> RollView::strumRect(const models::RollStrum& s) const
 {
 	const float y = laneTop(6) + 4.0f;
 	const float x0 = beatToX(s.start), x1 = beatToX(s.start + s.length);
-	return {x0, y, std::max(8.0f, x1 - x0), (float)STRUM_LANE - 8.0f};
+	return { x0, y, std::max(8.0f, x1 - x0), (float)STRUM_LANE - 8.0f };
 }
 
-RollView::Selection RollView::hitTest(juce::Point<float> p, bool &nearRightEdge) const
+RollView::Selection RollView::hitTest(juce::Point<float> p, bool& nearRightEdge) const
 {
 	nearRightEdge = false;
 	hitLeftEdge = false;
@@ -116,9 +120,9 @@ RollView::Selection RollView::hitTest(juce::Point<float> p, bool &nearRightEdge)
 			nearRightEdge = p.x > r.getRight() - 7.0f;
 			hitLeftEdge = !nearRightEdge && r.getWidth() > 18.0f && p.x < r.getX() + 6.0f;
 			hitStackEdge = !nearRightEdge && !hitLeftEdge ? (p.y < r.getY() + 4.0f ? 1 : p.y > r.getBottom() - 4.0f ? -1
-																													: 0)
-														  : 0;
-			return {false, k};
+				: 0)
+				: 0;
+			return { false, k };
 		}
 	}
 	for (int k = (int)song.strums.size() - 1; k >= 0; --k)
@@ -128,7 +132,7 @@ RollView::Selection RollView::hitTest(juce::Point<float> p, bool &nearRightEdge)
 		{
 			nearRightEdge = p.x > r.getRight() - 7.0f;
 			hitLeftEdge = !nearRightEdge && r.getWidth() > 18.0f && p.x < r.getX() + 6.0f;
-			return {true, k};
+			return { true, k };
 		}
 	}
 	return {};
@@ -137,17 +141,17 @@ RollView::Selection RollView::hitTest(juce::Point<float> p, bool &nearRightEdge)
 double RollView::nextPluck(int string, double after) const
 {
 	double next = 1e30;
-	for (const auto &n : song.notes)
+	for (const auto& n : song.notes)
 		if (n.string == string && n.start > after + 1e-9)
 			next = std::min(next, n.start);
-	for (const auto &s : song.strums)
+	for (const auto& s : song.strums)
 		if (s.frets[(size_t)string] >= 0 && s.start > after + 1e-9)
 			next = std::min(next, s.start);
 	return next;
 }
 
 // ------------------------------------------------------------------ drawing
-void RollView::paint(juce::Graphics &g)
+void RollView::paint(juce::Graphics& g)
 {
 	using namespace ui;
 	g.fillAll(BG);
@@ -189,8 +193,8 @@ void RollView::paint(juce::Graphics &g)
 	}
 	// grid: snap, beats, bars
 	TimeGrid::paint(g, [this](double b)
-					{ return beatToX(b); }, [this](float x)
-					{ return xToBeat(x); }, snap, song.beats_per_bar, (float)GUTTER, (float)right, (float)RULER, (float)(getHeight() - SCROLL));
+		{ return beatToX(b); }, [this](float x)
+		{ return xToBeat(x); }, snap, song.beats_per_bar, (float)GUTTER, (float)right, (float)RULER, (float)(getHeight() - SCROLL));
 	// ruler
 	g.setColour(PANEL);
 	g.fillRect(0, 0, right, RULER);
@@ -229,7 +233,7 @@ void RollView::paint(juce::Graphics &g)
 	// strums, and the strings they reach (ghosts in the string lanes)
 	for (size_t k = 0; k < song.strums.size(); ++k)
 	{
-		const auto &s = song.strums[k];
+		const auto& s = song.strums[k];
 		const auto r = strumRect(s);
 		if (r.getRight() < GUTTER || r.getX() > right)
 			continue;
@@ -279,7 +283,7 @@ void RollView::paint(juce::Graphics &g)
 	// where the hands cannot reach with the brush's fret
 	refreshBlocked();
 	g.setColour(juce::Colours::black.withAlpha(0.42f));
-	for (const auto &r : blocked)
+	for (const auto& r : blocked)
 		g.fillRect(r);
 	refreshGhosts();
 	// the other guitars, faint, with the name of each note (they may be tuned otherwise: the pitch is what matters)
@@ -289,10 +293,10 @@ void RollView::paint(juce::Graphics &g)
 	{
 		const double visible = (getWidth() - GUTTER) / ppb;
 		const double from = std::max(0.0, viewBeat) - 1.0, to = viewBeat + visible + 1.0;
-		for (const auto &gh : ghosts)
+		for (const auto& gh : ghosts)
 		{
 			const auto c = GUITAR_COLOURS[gh.guitar % 8];
-			const auto &open = gh.open;
+			const auto& open = gh.open;
 			double a = 0.0, b = gh.song.length_beats();
 			if (looping)
 				std::tie(a, b) = gh.song.loop_range();
@@ -328,7 +332,7 @@ void RollView::paint(juce::Graphics &g)
 					{
 						g.setFont(font(10.0f));
 						g.drawText(n.dead ? juce::String("x") : juce::MidiMessage::getMidiNoteName(open[(size_t)n.string] + n.fret, true, true, 3),
-								   r.reduced(3.0f, 0.0f).toNearestInt(), juce::Justification::centredRight);
+							r.reduced(3.0f, 0.0f).toNearestInt(), juce::Justification::centredRight);
 					}
 				}
 				std::string lastChord;
@@ -353,7 +357,7 @@ void RollView::paint(juce::Graphics &g)
 						g.setColour(c.withAlpha(0.75f));
 						g.setFont(font(10.0f));
 						g.drawText(juce::String(t.chord), juce::Rectangle<float>(r.getX() + 2.0f, r.getBottom() - 1.0f, 60.0f, 11.0f).toNearestInt(),
-								   juce::Justification::centredLeft, false);
+							juce::Justification::centredLeft, false);
 					}
 				}
 				// where the other guitar's loop starts again: a faint mark of its colour in the ruler
@@ -375,12 +379,12 @@ void RollView::paint(juce::Graphics &g)
 			ringCache = grmg::ringing(song, song.length_beats(), looping);
 		}
 	}
-	const auto &rings = ringCache;
+	const auto& rings = ringCache;
 	std::array<int, NUM_STRINGS> before; // the fret of the note before on each string (its articulation's mark)
 	before.fill(-1);
 	for (size_t k = 0; k < song.notes.size(); ++k)
 	{
-		const auto &n = song.notes[k];
+		const auto& n = song.notes[k];
 		const auto r = noteRect(n);
 		const int previousFret = before[(size_t)n.string];
 		before[(size_t)n.string] = n.fret;
@@ -399,7 +403,7 @@ void RollView::paint(juce::Graphics &g)
 				juce::ColourGradient fade(c.withAlpha(0.32f), ringing.getRight(), 0.0f, c.withAlpha(0.04f), tail, 0.0f, false);
 				g.setGradientFill(fade);
 				g.fillRect(juce::Rectangle<float>(ringing.getRight() - 3.0f, r.getY() + r.getHeight() * 0.3f,
-												  tail - ringing.getRight() + 3.0f, r.getHeight() * 0.4f));
+					tail - ringing.getRight() + 3.0f, r.getHeight() * 0.4f));
 			}
 		}
 		g.setColour(c.withAlpha(0.25f));
@@ -417,15 +421,15 @@ void RollView::paint(juce::Graphics &g)
 			g.setColour(juce::Colours::black.withAlpha(0.35f));
 			for (float x = r.getX() - r.getHeight(); x < ringing.getRight(); x += 6.0f)
 				g.drawLine(std::max(x, r.getX()), r.getBottom() - std::max(0.0f, r.getX() - x),
-						   std::min(x + r.getHeight(), ringing.getRight()),
-						   r.getY() + std::max(0.0f, x + r.getHeight() - ringing.getRight()), 1.0f);
+					std::min(x + r.getHeight(), ringing.getRight()),
+					r.getY() + std::max(0.0f, x + r.getHeight() - ringing.getRight()), 1.0f);
 		}
 		g.setColour(selected ? juce::Colours::white : c.brighter(0.4f));
 		g.drawRoundedRectangle(r, 4.0f, selected ? 2.0f : 1.0f);
 		g.setColour(juce::Colours::black);
 		g.setFont(font(juce::jlimit(10.0f, 15.0f, r.getHeight() * 0.6f), true));
 		g.drawText(ArticulationMarks::fretLabel(n) + (n.palm ? " PM" : ""), r.reduced(4, 0).toNearestInt(),
-				   juce::Justification::centredLeft, true);
+			juce::Justification::centredLeft, true);
 		ArticulationMarks::drawOver(g, n, r);
 		ArticulationMarks::drawJoin(g, n, previousFret, r);
 	}
@@ -475,7 +479,7 @@ void RollView::paint(juce::Graphics &g)
 	g.setFont(font(12.0f, true));
 	g.drawText("Strums", 8, (int)laneTop(6), GUTTER - 10, STRUM_LANE, juce::Justification::centredLeft);
 	// moments one guitarist cannot play (a song loaded or written before the check, or pick/fingers changed)
-	for (const auto &p : problems)
+	for (const auto& p : problems)
 	{
 		const float x = beatToX(p.beat);
 		if (x < GUTTER || x > right)
@@ -529,14 +533,14 @@ void RollView::refreshFeel()
 {
 	// as far as notes can be written: past the pattern's end, what would play there
 	shownFeel = FeelGenerator::shown(song, FeelGenerator::max_steps(song));
-	for (auto &l : feelLanes)
+	for (auto& l : feelLanes)
 		if (l)
 			l->repaint();
 }
 
-bool RollView::feelSelection(int &from, int &to) const
+bool RollView::feelSelection(int& from, int& to) const
 {
-	for (const auto &l : feelLanes)
+	for (const auto& l : feelLanes)
 		if (l && l->selection(from, to))
 			return true;
 	return false;
@@ -560,7 +564,7 @@ void RollView::updateScroll()
 	scroll.setCurrentRange(viewBeat, visible, juce::dontSendNotification);
 }
 
-void RollView::scrollBarMoved(juce::ScrollBar *, double start)
+void RollView::scrollBarMoved(juce::ScrollBar*, double start)
 {
 	viewBeat = start;
 	repaint();
@@ -657,7 +661,7 @@ void RollView::refreshGhosts()
 				const auto patSong = processor.guitar(g).getPattern(curPattern);
 				if (!patSong.notes.empty() || !patSong.strums.empty())
 				{
-					ghosts.push_back({g, processor.guitar(g).openNotes(), patSong});
+					ghosts.push_back({ g, processor.guitar(g).openNotes(), patSong });
 				}
 			}
 		}
@@ -689,7 +693,7 @@ void RollView::refreshBlocked()
 		for (int i = 0; i < 6; ++i)
 		{
 			bool occupied = false;
-			for (const auto &n : song.notes)
+			for (const auto& n : song.notes)
 				occupied |= n.string == i && n.start <= t + 1e-9 && t < n.start + n.length - 1e-9;
 			if (occupied)
 				continue;
@@ -701,7 +705,7 @@ void RollView::refreshBlocked()
 			if (!grmg::playable_with(song, c, pick))
 			{
 				const float x = beatToX(t);
-				blocked.push_back({x, laneTop(rowOfString(i)), (float)(snap * ppb), laneHeight()});
+				blocked.push_back({ x, laneTop(rowOfString(i)), (float)(snap * ppb), laneHeight() });
 			}
 		}
 }
@@ -715,8 +719,8 @@ double RollView::stopBeat(float x) const
 
 void RollView::toggleStop(double beat)
 {
-	edit([&](Song &s)
-		 {
+	edit([&](Song& s)
+		{
 			const double tolerance = 4.0 / ppb;
 			auto it = std::find_if(s.stops.begin(), s.stops.end(), [&](double t) { return std::abs(t - beat) < tolerance; });
 			if (it != s.stops.end()) s.stops.erase(it);
@@ -728,17 +732,17 @@ std::array<int, NUM_STRINGS> RollView::openNotes() const { return processor.curr
 
 models::Chord RollView::currentChord() const { return grmg::chord_for(chordRoot, chordQuality, openNotes()); }
 
-bool RollView::selectionRange(double &from, double &to) const
+bool RollView::selectionRange(double& from, double& to) const
 {
 	from = 1e300;
 	to = -1e300;
-	for (const auto &n : song.notes)
+	for (const auto& n : song.notes)
 		if (n.selected)
 		{
 			from = std::min(from, n.start);
 			to = std::max(to, n.start + n.length);
 		}
-	for (const auto &t : song.strums)
+	for (const auto& t : song.strums)
 		if (t.selected)
 		{
 			from = std::min(from, t.start);
@@ -750,32 +754,32 @@ bool RollView::selectionRange(double &from, double &to) const
 void RollView::transposeSelected(int semitones)
 {
 	const auto open = openNotes();
-	changeSelected([semitones](models::RollNote &n)
-				   { n.fret = juce::jlimit(0, NUM_FRETS_UI - 1, n.fret + semitones); },
-				   [semitones, open](models::RollStrum &t)
-				   {
-					   const auto rq = grmg::parse_chord(t.chord);
-					   if (rq.first >= 0)
-					   { // a named chord: the same chord, a semitone away
-						   const auto c = grmg::chord_for(rq.first + semitones, rq.second, open);
-						   t.frets = c.frets;
-						   t.chord = c.name;
-					   }
-					   else
-					   { // a shape of its own: every fret moves
-						   for (auto &f : t.frets)
-							   if (f >= 0)
-								   f = juce::jlimit(0, NUM_FRETS_UI - 1, f + semitones);
-					   }
-				   });
+	changeSelected([semitones](models::RollNote& n)
+		{ n.fret = juce::jlimit(0, NUM_FRETS_UI - 1, n.fret + semitones); },
+		[semitones, open](models::RollStrum& t)
+		{
+			const auto rq = grmg::parse_chord(t.chord);
+			if (rq.first >= 0)
+			{ // a named chord: the same chord, a semitone away
+				const auto c = grmg::chord_for(rq.first + semitones, rq.second, open);
+				t.frets = c.frets;
+				t.chord = c.name;
+			}
+			else
+			{ // a shape of its own: every fret moves
+				for (auto& f : t.frets)
+					if (f >= 0)
+						f = juce::jlimit(0, NUM_FRETS_UI - 1, f + semitones);
+			}
+		});
 }
 
 void RollView::harmonizeSelected(int degrees)
 {
 	const auto open = openNotes();
 	const bool pick = processor.readSettings().pick;
-	edit([&](Song &s)
-		 {
+	edit([&](Song& s)
+		{
 			std::vector<models::RollNote> added;
 			for (const auto& n : s.notes) {
 				if (!n.selected || n.dead) continue;
@@ -811,10 +815,10 @@ void RollView::harmonizeSelected(int degrees)
 void RollView::copySelectedToGuitar(int target)
 {
 	Song items;
-	for (const auto &n : song.notes)
+	for (const auto& n : song.notes)
 		if (n.selected)
 			items.notes.push_back(n);
-	for (const auto &t : song.strums)
+	for (const auto& t : song.strums)
 		if (t.selected)
 			items.strums.push_back(t);
 	if (items.notes.empty() && items.strums.empty())
@@ -846,14 +850,14 @@ void RollView::findProblems()
 }
 
 // the first problem a change added to those there were (none when it added no more)
-static const models::Problem *addedProblem(const std::vector<models::Problem> &now, const std::vector<models::Problem> &before)
+static const models::Problem* addedProblem(const std::vector<models::Problem>& now, const std::vector<models::Problem>& before)
 {
 	if (now.size() <= before.size())
 		return nullptr;
-	for (const auto &p : now)
+	for (const auto& p : now)
 	{
-		const bool known = std::any_of(before.begin(), before.end(), [&](const models::Problem &q)
-									   { return std::abs(q.beat - p.beat) < 1e-9 && q.why == p.why; });
+		const bool known = std::any_of(before.begin(), before.end(), [&](const models::Problem& q)
+			{ return std::abs(q.beat - p.beat) < 1e-9 && q.why == p.why; });
 		if (!known)
 			return &p;
 	}
@@ -866,7 +870,7 @@ void RollView::commit(bool checkPlayable, bool fit)
 	(void)fit; // writing past the end does not change the song's length: the end flag does
 	const auto problemsBefore = problems, overlapsBefore = overlaps;
 	findProblems();
-	const models::Problem *added = checkPlayable ? addedProblem(overlaps, overlapsBefore) : nullptr;
+	const models::Problem* added = checkPlayable ? addedProblem(overlaps, overlapsBefore) : nullptr;
 	const bool overlap = added != nullptr;
 	if (!added && checkPlayable)
 		added = addedProblem(problems, problemsBefore);
@@ -890,7 +894,7 @@ void RollView::commit(bool checkPlayable, bool fit)
 		onChanged();
 }
 
-void RollView::edit(const std::function<void(Song &)> &change, bool fit)
+void RollView::edit(const std::function<void(Song&)>& change, bool fit)
 {
 	pushUndo();
 	change(song);
@@ -912,15 +916,15 @@ void RollView::redo()
 		updateView();
 }
 
-void RollView::changeSelected(const std::function<void(models::RollNote &)> &note, const std::function<void(models::RollStrum &)> &strum)
+void RollView::changeSelected(const std::function<void(models::RollNote&)>& note, const std::function<void(models::RollStrum&)>& strum)
 {
 	if (!anySelected())
 		return;
 	pushUndo();
-	for (auto &t : song.strums)
+	for (auto& t : song.strums)
 		if (t.selected && strum)
 			strum(t);
-	for (auto &n : song.notes)
+	for (auto& n : song.notes)
 		if (n.selected && note)
 		{
 			note(n);
@@ -934,7 +938,7 @@ void RollView::changeSelected(const std::function<void(models::RollNote &)> &not
 
 models::ArticulationBrush RollView::shownArticulation() const
 {
-	for (const auto &n : song.notes)
+	for (const auto& n : song.notes)
 		if (n.selected)
 			return ArticulationTool::of(n, brush);
 	return brush;
@@ -944,12 +948,12 @@ void RollView::setTool(ArticulationTool::Tool tool, bool on)
 {
 	if (!anySelected())
 		ArticulationTool::set(brush, tool, on);
-	changeSelected([&](models::RollNote &n)
-				   {
-					   auto b = ArticulationTool::of(n, brush);
-					   ArticulationTool::set(b, tool, on);
-					   ArticulationTool::apply(b, tool, n); },
-				   nullptr);
+	changeSelected([&](models::RollNote& n)
+		{
+			auto b = ArticulationTool::of(n, brush);
+			ArticulationTool::set(b, tool, on);
+			ArticulationTool::apply(b, tool, n); },
+		nullptr);
 	repaint();
 }
 
@@ -957,18 +961,18 @@ void RollView::chooseAmount(ArticulationTool::Tool tool, double amount, int shap
 {
 	if (!anySelected())
 		ArticulationTool::choose(brush, tool, amount, shape);
-	changeSelected([&](models::RollNote &n)
-				   {
-					   auto b = ArticulationTool::of(n, brush);
-					   ArticulationTool::choose(b, tool, amount, shape);
-					   ArticulationTool::apply(b, tool, n); },
-				   nullptr);
+	changeSelected([&](models::RollNote& n)
+		{
+			auto b = ArticulationTool::of(n, brush);
+			ArticulationTool::choose(b, tool, amount, shape);
+			ArticulationTool::apply(b, tool, n); },
+		nullptr);
 	repaint();
 }
 
 juce::Range<int> RollView::stringRows() const
 {
-	return {(int)laneTop(0), (int)laneTop(6) + STRUM_LANE};
+	return { (int)laneTop(0), (int)laneTop(6) + STRUM_LANE };
 }
 
 void RollView::deleteSelected()
@@ -976,12 +980,12 @@ void RollView::deleteSelected()
 	if (!anySelected())
 		return;
 	pushUndo();
-	song.notes.erase(std::remove_if(song.notes.begin(), song.notes.end(), [](const models::RollNote &n)
-									{ return n.selected; }),
-					 song.notes.end());
-	song.strums.erase(std::remove_if(song.strums.begin(), song.strums.end(), [](const models::RollStrum &t)
-									 { return t.selected; }),
-					  song.strums.end());
+	song.notes.erase(std::remove_if(song.notes.begin(), song.notes.end(), [](const models::RollNote& n)
+		{ return n.selected; }),
+		song.notes.end());
+	song.strums.erase(std::remove_if(song.strums.begin(), song.strums.end(), [](const models::RollStrum& t)
+		{ return t.selected; }),
+		song.strums.end());
 	sel = {};
 	commit();
 }
@@ -989,29 +993,29 @@ void RollView::deleteSelected()
 // ------------------------------------------------------------------ selection, clipboard
 bool RollView::anySelected() const
 {
-	return std::any_of(song.notes.begin(), song.notes.end(), [](const models::RollNote &n)
-					   { return n.selected; }) ||
-		   std::any_of(song.strums.begin(), song.strums.end(), [](const models::RollStrum &t)
-					   { return t.selected; });
+	return std::any_of(song.notes.begin(), song.notes.end(), [](const models::RollNote& n)
+		{ return n.selected; }) ||
+		std::any_of(song.strums.begin(), song.strums.end(), [](const models::RollStrum& t)
+			{ return t.selected; });
 }
 
 void RollView::clearSelection()
 {
-	for (auto &n : song.notes)
+	for (auto& n : song.notes)
 		n.selected = false;
-	for (auto &t : song.strums)
+	for (auto& t : song.strums)
 		t.selected = false;
 	sel = {};
 }
 
-bool RollView::isSelected(const Selection &s) const
+bool RollView::isSelected(const Selection& s) const
 {
 	if (s.index < 0)
 		return false;
 	return s.strum ? song.strums[(size_t)s.index].selected : song.notes[(size_t)s.index].selected;
 }
 
-void RollView::setSelected(const Selection &s, bool on)
+void RollView::setSelected(const Selection& s, bool on)
 {
 	if (s.index < 0)
 		return;
@@ -1021,7 +1025,7 @@ void RollView::setSelected(const Selection &s, bool on)
 		song.notes[(size_t)s.index].selected = on;
 }
 
-void RollView::selectOnly(const Selection &s)
+void RollView::selectOnly(const Selection& s)
 {
 	clearSelection();
 	setSelected(s, true);
@@ -1033,17 +1037,17 @@ void RollView::primaryFromFlags()
 	sel = {};
 	for (size_t k = 0; k < song.notes.size() && sel.index < 0; ++k)
 		if (song.notes[k].selected)
-			sel = {false, (int)k};
+			sel = { false, (int)k };
 	for (size_t k = 0; k < song.strums.size() && sel.index < 0; ++k)
 		if (song.strums[k].selected)
-			sel = {true, (int)k};
+			sel = { true, (int)k };
 }
 
 void RollView::selectAll()
 {
-	for (auto &n : song.notes)
+	for (auto& n : song.notes)
 		n.selected = true;
-	for (auto &t : song.strums)
+	for (auto& t : song.strums)
 		t.selected = true;
 	primaryFromFlags();
 	repaint();
@@ -1056,13 +1060,13 @@ std::string RollView::selectionText() const
 	clip.beats_per_bar = song.beats_per_bar;
 	clip.tempo = song.tempo;
 	double first = 1e300, last = -1e300;
-	for (const auto &n : song.notes)
+	for (const auto& n : song.notes)
 		if (n.selected)
 		{
 			first = std::min(first, n.start);
 			last = std::max(last, n.start + n.length);
 		}
-	for (const auto &t : song.strums)
+	for (const auto& t : song.strums)
 		if (t.selected)
 		{
 			first = std::min(first, t.start);
@@ -1128,24 +1132,24 @@ void RollView::paste(double at)
 	song.sort();
 	for (size_t k = 1; k < song.notes.size(); ++k)
 	{
-		auto &a = song.notes[k - 1];
-		auto &b = song.notes[k];
+		auto& a = song.notes[k - 1];
+		auto& b = song.notes[k];
 		if (a.string == b.string && std::abs(a.start - b.start) < 1e-9 && a.selected != b.selected)
 			(a.selected ? b : a).start = -1;
 	}
-	song.notes.erase(std::remove_if(song.notes.begin(), song.notes.end(), [](const models::RollNote &n)
-									{ return n.start < 0; }),
-					 song.notes.end());
+	song.notes.erase(std::remove_if(song.notes.begin(), song.notes.end(), [](const models::RollNote& n)
+		{ return n.start < 0; }),
+		song.notes.end());
 	for (size_t k = 1; k < song.strums.size(); ++k)
 	{
-		auto &a = song.strums[k - 1];
-		auto &b = song.strums[k];
+		auto& a = song.strums[k - 1];
+		auto& b = song.strums[k];
 		if (std::abs(a.start - b.start) < 1e-9 && a.selected != b.selected)
 			(a.selected ? b : a).start = -1;
 	}
-	song.strums.erase(std::remove_if(song.strums.begin(), song.strums.end(), [](const models::RollStrum &t)
-									 { return t.start < 0; }),
-					  song.strums.end());
+	song.strums.erase(std::remove_if(song.strums.begin(), song.strums.end(), [](const models::RollStrum& t)
+		{ return t.start < 0; }),
+		song.strums.end());
 	primaryFromFlags();
 	commit();
 }
@@ -1153,13 +1157,13 @@ void RollView::paste(double at)
 void RollView::duplicateSelection()
 {
 	double first = 1e300, last = -1e300;
-	for (const auto &n : song.notes)
+	for (const auto& n : song.notes)
 		if (n.selected)
 		{
 			first = std::min(first, n.start);
 			last = std::max(last, n.start + n.length);
 		}
-	for (const auto &t : song.strums)
+	for (const auto& t : song.strums)
 		if (t.selected)
 		{
 			first = std::min(first, t.start);
@@ -1183,24 +1187,24 @@ void RollView::showEmptyMenu()
 	menu.addItem(11, "Select all (Ctrl+A)");
 	menu.addItem(12, "Hand stop here: stop every string (Alt+click)");
 	menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(), [this](int id)
-					   {
+		{
 			if (id == 10) paste(pasteBeat);
 			else if (id == 11) selectAll();
 			else if (id == 12) toggleStop(stopAt); });
 }
 
-void RollView::showMenu(const Selection &s)
+void RollView::showMenu(const Selection& s)
 {
 	if (!isSelected(s))
 		selectOnly(s);
 	sel = s;
 	juce::PopupMenu menu;
-	const double velocities[5] = {0.3, 0.5, 0.7, 0.85, 1.0};
-	const char *dyn[5] = {"pp", "p", "mf", "f", "ff"};
+	const double velocities[5] = { 0.3, 0.5, 0.7, 0.85, 1.0 };
+	const char* dyn[5] = { "pp", "p", "mf", "f", "ff" };
 	juce::PopupMenu vel;
 	if (!s.strum)
 	{
-		const auto &n = song.notes[(size_t)s.index];
+		const auto& n = song.notes[(size_t)s.index];
 		juce::PopupMenu frets;
 		for (int f = 0; f < NUM_FRETS_UI; ++f)
 			frets.addItem(100 + f, juce::String(f), true, n.fret == f);
@@ -1217,7 +1221,7 @@ void RollView::showMenu(const Selection &s)
 	}
 	else
 	{
-		const auto &t = song.strums[(size_t)s.index];
+		const auto& t = song.strums[(size_t)s.index];
 		menu.addItem(3, juce::String::fromUTF8("Down \xe2\x86\x93"), true, !t.up);
 		menu.addItem(4, juce::String::fromUTF8("Up \xe2\x86\x91"), true, t.up);
 		menu.addItem(2, "Palm mute (P)", true, t.palm);
@@ -1239,13 +1243,13 @@ void RollView::showMenu(const Selection &s)
 	menu.addItem(4002, "Transpose down (-)");
 	{
 		juce::PopupMenu harm;
-		const char *names[] = {"a third above", "a fourth above", "a fifth above", "a sixth above", "an octave above",
-							   "a third below", "a sixth below"};
-		const int degrees[] = {2, 3, 4, 5, 7, -2, -5};
+		const char* names[] = { "a third above", "a fourth above", "a fifth above", "a sixth above", "an octave above",
+							   "a third below", "a sixth below" };
+		const int degrees[] = { 2, 3, 4, 5, 7, -2, -5 };
 		for (int k = 0; k < 7; ++k)
 			harm.addItem(3000 + 50 + degrees[k], names[k]);
 		menu.addSubMenu("Harmonize (in " + juce::String(grmg::ROOT_NAMES[song.key]) + " " + grmg::scales()[(size_t)song.scale].name + ")",
-						harm, !s.strum);
+			harm, !s.strum);
 		juce::PopupMenu to;
 		for (int g = 0; g < processor.getGuitarCount(); ++g)
 			if (g != processor.getSelectedGuitar())
@@ -1264,68 +1268,68 @@ void RollView::showMenu(const Selection &s)
 	menu.addItem(1, "Delete (Del)");
 	repaint();
 	menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this).withMousePosition(),
-					   [this, velocities](int id)
-					   {
-						   if (id == 0)
-							   return;
-						   if (id == 1)
-							   deleteSelected();
-						   else if (id == 5)
-							   copySelection();
-						   else if (id == 6)
-						   {
-							   copySelection();
-							   deleteSelected();
-						   }
-						   else if (id == 7)
-							   paste(pasteBeat);
-						   else if (id == 8)
-							   duplicateSelection();
-						   else if (id == 9)
-							   selectAll();
-						   else if (id == 2)
-							   changeSelected([](models::RollNote &n)
-											  { n.palm = !n.palm; }, [](models::RollStrum &t)
-											  { t.palm = !t.palm; });
-						   else if (id == 3 || id == 4)
-							   changeSelected(nullptr, [id](models::RollStrum &t)
-											  { t.up = id == 4; });
-						   else if (id == 10)
-							   changeSelected([](models::RollNote &n)
-											  { n.dead = !n.dead; }, nullptr);
-						   else if (id == 4001 || id == 4002)
-							   transposeSelected(id == 4001 ? 1 : -1);
-						   else if (id >= 3000 && id < 3100)
-							   harmonizeSelected(id - 3050);
-						   else if (id >= 2000 && id < 2100)
-							   copySelectedToGuitar(id == 2099 ? -1 : id - 2000);
-						   else if (id >= 1000 && id < 2000)
-						   {
-							   const auto c = grmg::chord_for((id - 1000) / 32, (id - 1000) % 32, openNotes());
-							   changeSelected(nullptr, [c](models::RollStrum &t)
-											  {
+		[this, velocities](int id)
+		{
+			if (id == 0)
+				return;
+			if (id == 1)
+				deleteSelected();
+			else if (id == 5)
+				copySelection();
+			else if (id == 6)
+			{
+				copySelection();
+				deleteSelected();
+			}
+			else if (id == 7)
+				paste(pasteBeat);
+			else if (id == 8)
+				duplicateSelection();
+			else if (id == 9)
+				selectAll();
+			else if (id == 2)
+				changeSelected([](models::RollNote& n)
+					{ n.palm = !n.palm; }, [](models::RollStrum& t)
+					{ t.palm = !t.palm; });
+			else if (id == 3 || id == 4)
+				changeSelected(nullptr, [id](models::RollStrum& t)
+					{ t.up = id == 4; });
+			else if (id == 10)
+				changeSelected([](models::RollNote& n)
+					{ n.dead = !n.dead; }, nullptr);
+			else if (id == 4001 || id == 4002)
+				transposeSelected(id == 4001 ? 1 : -1);
+			else if (id >= 3000 && id < 3100)
+				harmonizeSelected(id - 3050);
+			else if (id >= 2000 && id < 2100)
+				copySelectedToGuitar(id == 2099 ? -1 : id - 2000);
+			else if (id >= 1000 && id < 2000)
+			{
+				const auto c = grmg::chord_for((id - 1000) / 32, (id - 1000) % 32, openNotes());
+				changeSelected(nullptr, [c](models::RollStrum& t)
+					{
 						t.frets = c.frets;
 						t.chord = c.name; });
-						   }
-						   else if (id >= 400 && id <= 402)
-							   changeSelected([id](models::RollNote &n)
-											  { n.end = id - 400; }, nullptr);
-						   else if (id >= 200)
-							   changeSelected([&](models::RollNote &n)
-											  { n.velocity = velocities[id - 200]; },
-											  [&](models::RollStrum &t)
-											  { t.velocity = velocities[id - 200]; });
-						   else if (id >= 100)
-							   changeSelected([id](models::RollNote &n)
-											  { n.fret = id - 100; }, nullptr);
-					   });
+			}
+			else if (id >= 400 && id <= 402)
+				changeSelected([id](models::RollNote& n)
+					{ n.end = id - 400; }, nullptr);
+			else if (id >= 200)
+				changeSelected([&](models::RollNote& n)
+					{ n.velocity = velocities[id - 200]; },
+					[&](models::RollStrum& t)
+					{ t.velocity = velocities[id - 200]; });
+			else if (id >= 100)
+				changeSelected([id](models::RollNote& n)
+					{ n.fret = id - 100; }, nullptr);
+		});
 }
 
 // ------------------------------------------------------------------ mouse and keys
 // Click: select (and drag to move every selected object, or the right edge to resize them). Ctrl+click: add to or
 // remove from the selection. Ctrl+drag an object: drag copies. Ctrl or Shift+drag on an empty place: rectangle
 // selection. Click an empty place: a new note or strum.
-void RollView::mouseDown(const juce::MouseEvent &e)
+void RollView::mouseDown(const juce::MouseEvent& e)
 {
 	grabKeyboardFocus();
 	const auto p = e.position;
@@ -1395,9 +1399,9 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 			selectOnly(hit);
 		}
 		sel = hit;
-		drag = edge && !ctrl ? Drag::resize : hitLeftEdge && !ctrl					 ? Drag::resizeLeft
-										  : hitStackEdge != 0 && !ctrl && !hit.strum ? Drag::stack
-																					 : Drag::move;
+		drag = edge && !ctrl ? Drag::resize : hitLeftEdge && !ctrl ? Drag::resizeLeft
+			: hitStackEdge != 0 && !ctrl && !hit.strum ? Drag::stack
+			: Drag::move;
 		dragBase = song;
 		if (!hit.strum)
 			brushFret[song.notes[(size_t)hit.index].string] = song.notes[(size_t)hit.index].fret;
@@ -1432,7 +1436,7 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 		s.chord = c.name;
 		s.selected = true;
 		song.strums.push_back(s);
-		sel = {true, (int)song.strums.size() - 1};
+		sel = { true, (int)song.strums.size() - 1 };
 	}
 	else
 	{
@@ -1453,7 +1457,7 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 			processor.pluckFromInterface(n.string, n.fret, (float)n.velocity);
 		n.selected = true;
 		song.notes.push_back(n);
-		sel = {false, (int)song.notes.size() - 1};
+		sel = { false, (int)song.notes.size() - 1 };
 	}
 	dragBase = song;
 	drag = Drag::resize;
@@ -1462,7 +1466,7 @@ void RollView::mouseDown(const juce::MouseEvent &e)
 	repaint();
 }
 
-void RollView::mouseDrag(const juce::MouseEvent &e)
+void RollView::mouseDrag(const juce::MouseEvent& e)
 {
 	if (drag == Drag::none)
 		return;
@@ -1546,7 +1550,7 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 	}
 	// every selected object moves (or is resized) by the same amount, from where it was when the drag started
 	const double primaryStart = sel.strum ? dragBase.strums[std::min((size_t)sel.index, dragBase.strums.size() - 1)].start
-										  : dragBase.notes[std::min((size_t)sel.index, dragBase.notes.size() - 1)].start;
+		: dragBase.notes[std::min((size_t)sel.index, dragBase.notes.size() - 1)].start;
 	double shift = snapBeat(primaryStart + b - downBeat) - primaryStart;
 	int rowShift = 0;
 	if (drag == Drag::move && !sel.strum)
@@ -1559,7 +1563,7 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 	{
 		double minStart = 1e300, maxStart = -1e300;
 		int minString = 99, maxString = -99;
-		for (const auto &n : dragBase.notes)
+		for (const auto& n : dragBase.notes)
 			if (n.selected)
 			{
 				minStart = std::min(minStart, n.start);
@@ -1567,7 +1571,7 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 				minString = std::min(minString, n.string);
 				maxString = std::max(maxString, n.string);
 			}
-		for (const auto &t : dragBase.strums)
+		for (const auto& t : dragBase.strums)
 			if (t.selected)
 			{
 				minStart = std::min(minStart, t.start);
@@ -1586,7 +1590,7 @@ void RollView::mouseDrag(const juce::MouseEvent &e)
 void RollView::applyDrag(double amount, int stringShift)
 {
 	song = dragBase;
-	for (auto &n : song.notes)
+	for (auto& n : song.notes)
 		if (n.selected)
 		{
 			if (drag == Drag::move)
@@ -1603,7 +1607,7 @@ void RollView::applyDrag(double amount, int stringShift)
 			else
 				n.length = std::max(snap, n.length + amount);
 		}
-	for (auto &t : song.strums)
+	for (auto& t : song.strums)
 		if (t.selected)
 		{
 			if (drag == Drag::move)
@@ -1624,15 +1628,15 @@ void RollView::applyDrag(double amount, int stringShift)
 void RollView::placeDrag(double amount, int stringShift)
 {
 	auto others = dragBase; // what the selection must not overlap (the overlaps there already were stay)
-	others.notes.erase(std::remove_if(others.notes.begin(), others.notes.end(), [](const models::RollNote &n)
-									  { return n.selected; }),
-					   others.notes.end());
+	others.notes.erase(std::remove_if(others.notes.begin(), others.notes.end(), [](const models::RollNote& n)
+		{ return n.selected; }),
+		others.notes.end());
 	const size_t allowed = others.overlaps().size();
 	auto fits = [&](double a, int s)
-	{
-		applyDrag(a, s);
-		return song.overlaps().size() <= allowed;
-	};
+		{
+			applyDrag(a, s);
+			return song.overlaps().size() <= allowed;
+		};
 	if (fits(amount, stringShift))
 		return;
 	for (int s = stringShift; s != 0;)
@@ -1648,7 +1652,7 @@ void RollView::placeDrag(double amount, int stringShift)
 	applyDrag(0.0, 0);
 }
 
-void RollView::mouseUp(const juce::MouseEvent &)
+void RollView::mouseUp(const juce::MouseEvent&)
 {
 	if (drag == Drag::loopStart || drag == Drag::loopEnd)
 	{
@@ -1707,7 +1711,7 @@ int RollView::loopFlagAt(juce::Point<float> p) const
 	return -1;
 }
 
-void RollView::mouseMove(const juce::MouseEvent &e)
+void RollView::mouseMove(const juce::MouseEvent& e)
 {
 	if (loopFlagAt(e.position) >= 0)
 	{
@@ -1731,10 +1735,10 @@ void RollView::mouseMove(const juce::MouseEvent &e)
 	bool edge = false;
 	const auto hit = hitTest(e.position, edge);
 	setMouseCursor(hit.index >= 0 ? (edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::DraggingHandCursor)
-								  : juce::MouseCursor::NormalCursor);
+		: juce::MouseCursor::NormalCursor);
 }
 
-void RollView::mouseDoubleClick(const juce::MouseEvent &e)
+void RollView::mouseDoubleClick(const juce::MouseEvent& e)
 {
 	bool edge = false;
 	const auto hit = hitTest(e.position, edge);
@@ -1745,7 +1749,7 @@ void RollView::mouseDoubleClick(const juce::MouseEvent &e)
 	}
 }
 
-void RollView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelDetails &w)
+void RollView::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
 	if (e.mods.isCommandDown() || e.mods.isCtrlDown())
 	{
@@ -1769,13 +1773,13 @@ void RollView::mouseWheelMove(const juce::MouseEvent &e, const juce::MouseWheelD
 	repaint();
 }
 
-bool RollView::keyPressed(const juce::KeyPress &k)
+bool RollView::keyPressed(const juce::KeyPress& k)
 {
 	const auto mods = k.getModifiers();
 	const int code = k.getKeyCode();
 	const bool ctrl = mods.isCommandDown() || mods.isCtrlDown();
 	auto is = [&](char c)
-	{ return code == c || code == c + ('a' - 'A'); };
+		{ return code == c || code == c + ('a' - 'A'); };
 	bool redoKey = false;
 	if (EditHistory::isHistoryKey(k, redoKey))
 	{
@@ -1835,17 +1839,17 @@ bool RollView::keyPressed(const juce::KeyPress &k)
 		const int step = code == juce::KeyPress::upKey ? 1 : -1;
 		if (mods.isShiftDown())
 		{ // Shift: the notes to the next string, up or down
-			for (const auto &n : song.notes)
+			for (const auto& n : song.notes)
 				if (n.selected && (n.string + step < 0 || n.string + step > 5))
 					return true;
-			changeSelected([step](models::RollNote &n)
-						   { n.string += step; }, nullptr);
+			changeSelected([step](models::RollNote& n)
+				{ n.string += step; }, nullptr);
 		}
 		else
 		{
-			changeSelected([step](models::RollNote &n)
-						   { n.fret += step; }, [step](models::RollStrum &t)
-						   { t.up = step > 0; });
+			changeSelected([step](models::RollNote& n)
+				{ n.fret += step; }, [step](models::RollStrum& t)
+				{ t.up = step > 0; });
 		}
 		return true;
 	}
@@ -1854,29 +1858,29 @@ bool RollView::keyPressed(const juce::KeyPress &k)
 		// the selection by one grid step; with Shift, by one bar
 		const double step = (code == juce::KeyPress::rightKey ? 1 : -1) * (mods.isShiftDown() ? song.beats_per_bar : snap);
 		const double len = song.max_beats();
-		for (const auto &n : song.notes)
+		for (const auto& n : song.notes)
 			if (n.selected && (n.start + step < -1e-9 || n.start + step > len - snap + 1e-9))
 				return true;
-		for (const auto &t : song.strums)
+		for (const auto& t : song.strums)
 			if (t.selected && (t.start + step < -1e-9 || t.start + step > len - snap + 1e-9))
 				return true;
-		changeSelected([=](models::RollNote &n)
-					   { n.start += step; }, [=](models::RollStrum &t)
-					   { t.start += step; });
+		changeSelected([=](models::RollNote& n)
+			{ n.start += step; }, [=](models::RollStrum& t)
+			{ t.start += step; });
 		return true;
 	}
 	const juce::juce_wchar ch = k.getTextCharacter();
 	if (!ctrl && (ch == 'p' || ch == 'P'))
 	{
-		changeSelected([](models::RollNote &n)
-					   { n.palm = !n.palm; }, [](models::RollStrum &t)
-					   { t.palm = !t.palm; });
+		changeSelected([](models::RollNote& n)
+			{ n.palm = !n.palm; }, [](models::RollStrum& t)
+			{ t.palm = !t.palm; });
 		return true;
 	}
 	if (!ctrl && (ch == 'x' || ch == 'X'))
 	{
-		changeSelected([](models::RollNote &n)
-					   { n.dead = !n.dead; }, nullptr);
+		changeSelected([](models::RollNote& n)
+			{ n.dead = !n.dead; }, nullptr);
 		return true;
 	}
 	if (!ctrl && (ch == '+' || ch == '-'))
@@ -1898,8 +1902,8 @@ bool RollView::keyPressed(const juce::KeyPress &k)
 			typed = juce::String::charToString(ch);
 			f = typed.getIntValue();
 		}
-		changeSelected([f](models::RollNote &n)
-					   { n.fret = f; }, nullptr);
+		changeSelected([f](models::RollNote& n)
+			{ n.fret = f; }, nullptr);
 		return true;
 	}
 	return false;

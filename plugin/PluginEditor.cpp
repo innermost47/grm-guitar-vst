@@ -63,8 +63,6 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 	presets.showDialog = [this](std::unique_ptr<Modal> dialog)
 		{ openDialog(std::move(dialog)); };
 	contentRoot.addAndMakeVisible(presets);
-	rebuildGuitars();
-	restoreGuitarViewState(processor.getSelectedGuitar());
 
 	contentRoot.addAndMakeVisible(takeButton);
 	takeButton.onClick = [this]
@@ -342,13 +340,18 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		l->setColour(juce::Label::textColourId, TEXT);
 		l->setFont(font(12.0f));
 	}
-	refreshPatterns();
 
 	roll.onPlayToggle = [this]
 		{ togglePlay(); };
 	roll.onChanged = [this]
 		{ refreshTools(); };
 	contentRoot.addAndMakeVisible(roll);
+
+	rebuildGuitars();
+	activeGuitarIndex = processor.getSelectedGuitar();
+	restoreGuitarViewState(activeGuitarIndex);
+
+	refreshPatterns();
 	refreshTools();
 
 	vblank = std::make_unique<juce::VBlankAttachment>(this, [this]
@@ -426,15 +429,18 @@ void GRMGuitarEditor::updateEditor()
 		if (const auto release = updates->take())
 			showUpdate(*release);
 	status.setText(processor.getStatus(), juce::dontSendNotification);
-	if (processor.getGuitarVersion() != shownGuitarVersion)
-		rebuildGuitars();
 
-	// Detect guitar switch
 	const int currentSelectedGuitar = processor.getSelectedGuitar();
 	if (currentSelectedGuitar != activeGuitarIndex)
 	{
 		saveGuitarViewState(activeGuitarIndex);
+		activeGuitarIndex = currentSelectedGuitar;
+		rebuildGuitars();
 		restoreGuitarViewState(currentSelectedGuitar);
+	}
+	else if (processor.getGuitarVersion() != shownGuitarVersion)
+	{
+		rebuildGuitars();
 	}
 
 	syncCurrentViewState();
@@ -514,8 +520,6 @@ void GRMGuitarEditor::applyContentRootTransform()
 	if (appTheme.dimensions.editorWidth <= 0 || appTheme.dimensions.editorHeight <= 0)
 		return;
 
-	// In windowed mode, scaleX == scaleY because aspect ratio is locked.
-	// In fullscreen mode, width fits the screen strictly (scaleX) while height stretches slightly to fill (scaleY).
 	const float scaleX = static_cast<float>(getWidth()) / static_cast<float>(appTheme.dimensions.editorWidth);
 	const float scaleY = static_cast<float>(getHeight()) / static_cast<float>(appTheme.dimensions.editorHeight);
 
@@ -696,17 +700,15 @@ void GRMGuitarEditor::saveGuitarViewState(int guitarIndex)
 	if (tabs.getNumTabs() > 0)
 		gView.sidebarTab = tabs.getCurrentTabIndex();
 
-	gView.patternIndex = processor.getEditingPattern();
+	for (size_t t = 0; t < tabPanels.size(); ++t)
+	{
+		if (tabPanels[t] != nullptr)
+			gView.tabScrolls[static_cast<int>(t)] = tabPanels[t]->getScrollY();
+	}
 
 	gView.rollViewBeat = roll.getViewBeat();
 	gView.rollPpb = roll.getPixelsPerBeat();
 	gView.rollBar = roll.currentBar;
-
-	for (size_t t = 0; t < tabPanels.size(); ++t)
-	{
-		if (tabPanels[t] != nullptr)
-			gView.tabScrolls[(int)t] = tabPanels[t]->getScrollY();
-	}
 }
 
 void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
@@ -716,9 +718,21 @@ void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
 
 	activeGuitarIndex = guitarIndex;
 
+	roll.reload();
+	neck.repaint();
+
+	refreshPatterns();
+
 	const auto it = processor.sessionViewState.guitarViews.find(guitarIndex);
 	if (it == processor.sessionViewState.guitarViews.end())
+	{
+		if (tabs.getNumTabs() > 0)
+			tabs.setCurrentTabIndex(0);
+		roll.setViewBeat(0.0);
+		roll.currentBar = 0;
+		refreshTools();
 		return;
+	}
 
 	const auto& gView = it->second;
 
@@ -729,20 +743,20 @@ void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
 	{
 		if (tabPanels[t] != nullptr)
 		{
-			auto scrollIt = gView.tabScrolls.find((int)t);
+			auto scrollIt = gView.tabScrolls.find(static_cast<int>(t));
 			if (scrollIt != gView.tabScrolls.end())
 				tabPanels[t]->setScrollY(scrollIt->second);
 		}
 	}
 
-	if (gView.patternIndex >= 0 && gView.patternIndex < processor.getPatternCount())
-		processor.selectPattern(gView.patternIndex);
-
-	roll.setViewBeat(gView.rollViewBeat);
 	if (gView.rollPpb > 1.0)
 		roll.setPixelsPerBeat(gView.rollPpb);
+
+	roll.setViewBeat(gView.rollViewBeat);
 	roll.currentBar = gView.rollBar;
 	roll.repaint();
+
+	refreshTools();
 }
 
 void GRMGuitarEditor::refreshPatterns()

@@ -78,6 +78,10 @@ public:
 	double getViewBeat() const { return viewBeat; }
 	void setViewBeat(double b)
 	{
+		patternVersion = processor.getPatternVersion();
+		songVersion = processor.getSongVersion();
+		stateVersion = processor.getStateVersion();
+
 		viewBeat = b;
 		updateScroll();
 		repaint();
