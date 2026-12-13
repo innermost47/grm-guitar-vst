@@ -50,6 +50,9 @@ public:
 	void saveGuitarViewState(int guitarIndex);
 	void restoreGuitarViewState(int guitarIndex);
 
+	void savePatternViewState(int guitarIndex, int patternIndex);
+	void restorePatternViewState(int guitarIndex, int patternIndex);
+
 	void syncCurrentViewState();
 
 private:
@@ -115,6 +118,7 @@ private:
 	std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ghostsAttachment;
 	int shownGuitarVersion = -1;
 	int activeGuitarIndex = 0;
+	int activePatternIndex = 0;
 	void rebuildGuitars();
 	PresetBar presets; // the selected guitar's
 	juce::Label patternLabel, midiLabel, keyHint;

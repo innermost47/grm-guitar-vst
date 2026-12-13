@@ -315,15 +315,44 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 	patternBox.onChange = [this]
 		{
 			const int k = patternBox.getSelectedId() - 1;
-			if (k >= 0)
+			if (k >= 0 && k != activePatternIndex)
+			{
+				savePatternViewState(activeGuitarIndex, activePatternIndex);
+				activePatternIndex = k;
 				processor.selectPattern(k);
+				restorePatternViewState(activeGuitarIndex, k);
+				refreshTools();
+			}
 		};
 	newPattern.onClick = [this]
-		{ processor.addPattern(false); };
+		{
+			savePatternViewState(activeGuitarIndex, activePatternIndex);
+			processor.addPattern(false);
+			activePatternIndex = processor.getEditingPattern();
+			restorePatternViewState(activeGuitarIndex, activePatternIndex);
+			refreshPatterns();
+			refreshTools();
+		};
+
 	duplicatePattern.onClick = [this]
-		{ processor.addPattern(true); };
+		{
+			savePatternViewState(activeGuitarIndex, activePatternIndex);
+			processor.addPattern(true);
+			activePatternIndex = processor.getEditingPattern();
+			restorePatternViewState(activeGuitarIndex, activePatternIndex);
+			refreshPatterns();
+			refreshTools();
+		};
+
 	deletePatternButton.onClick = [this]
-		{ processor.deletePattern(); };
+		{
+			savePatternViewState(activeGuitarIndex, activePatternIndex);
+			processor.deletePattern();
+			activePatternIndex = processor.getEditingPattern();
+			restorePatternViewState(activeGuitarIndex, activePatternIndex);
+			refreshPatterns();
+			refreshTools();
+		};
 	copyPatternButton.onClick = [this]
 		{ processor.copyPattern(); };
 	pastePatternButton.onClick = [this]
@@ -348,8 +377,12 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 	contentRoot.addAndMakeVisible(roll);
 
 	rebuildGuitars();
+
 	activeGuitarIndex = processor.getSelectedGuitar();
+	activePatternIndex = processor.getEditingPattern();
+
 	restoreGuitarViewState(activeGuitarIndex);
+	restorePatternViewState(activeGuitarIndex, activePatternIndex);
 
 	refreshPatterns();
 	refreshTools();
@@ -428,12 +461,29 @@ void GRMGuitarEditor::updateEditor()
 	status.setText(processor.getStatus(), juce::dontSendNotification);
 
 	const int currentSelectedGuitar = processor.getSelectedGuitar();
+	const int currentPattern = processor.getEditingPattern();
+
 	if (currentSelectedGuitar != activeGuitarIndex)
 	{
 		saveGuitarViewState(activeGuitarIndex);
+		savePatternViewState(activeGuitarIndex, activePatternIndex);
+
 		activeGuitarIndex = currentSelectedGuitar;
+		activePatternIndex = currentPattern;
+
 		rebuildGuitars();
 		restoreGuitarViewState(currentSelectedGuitar);
+		restorePatternViewState(currentSelectedGuitar, currentPattern);
+	}
+	else if (currentPattern != activePatternIndex)
+	{
+		savePatternViewState(activeGuitarIndex, activePatternIndex);
+
+		activePatternIndex = currentPattern;
+
+		restorePatternViewState(activeGuitarIndex, currentPattern);
+		refreshPatterns();
+		refreshTools();
 	}
 	else if (processor.getGuitarVersion() != shownGuitarVersion)
 	{
@@ -683,6 +733,7 @@ void GRMGuitarEditor::syncCurrentViewState()
 	processor.sessionViewState.windowHeight = getHeight();
 	processor.sessionViewState.selectedGuitar = processor.getSelectedGuitar();
 	saveGuitarViewState(processor.getSelectedGuitar());
+	savePatternViewState(processor.getSelectedGuitar(), processor.getEditingPattern());
 }
 
 void GRMGuitarEditor::saveGuitarViewState(int guitarIndex)
@@ -700,10 +751,6 @@ void GRMGuitarEditor::saveGuitarViewState(int guitarIndex)
 		if (tabPanels[t] != nullptr)
 			gView.tabScrolls[static_cast<int>(t)] = tabPanels[t]->getScrollY();
 	}
-
-	gView.rollViewBeat = roll.getViewBeat();
-	gView.rollPpb = roll.getPixelsPerBeat();
-	gView.rollBar = roll.currentBar;
 }
 
 void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
@@ -713,19 +760,11 @@ void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
 
 	activeGuitarIndex = guitarIndex;
 
-	roll.reload();
-	neck.repaint();
-
-	refreshPatterns();
-
 	const auto it = processor.sessionViewState.guitarViews.find(guitarIndex);
 	if (it == processor.sessionViewState.guitarViews.end())
 	{
 		if (tabs.getNumTabs() > 0)
 			tabs.setCurrentTabIndex(0);
-		roll.setViewBeat(0.0);
-		roll.currentBar = 0;
-		refreshTools();
 		return;
 	}
 
@@ -743,15 +782,56 @@ void GRMGuitarEditor::restoreGuitarViewState(int guitarIndex)
 				tabPanels[t]->setScrollY(scrollIt->second);
 		}
 	}
+}
 
-	if (gView.rollPpb > 1.0)
-		roll.setPixelsPerBeat(gView.rollPpb);
+void GRMGuitarEditor::savePatternViewState(int guitarIndex, int patternIndex)
+{
+	if (guitarIndex < 0 || guitarIndex >= GRMGuitarProcessor::MAX_GUITARS || patternIndex < 0)
+		return;
 
-	roll.setViewBeat(gView.rollViewBeat);
-	roll.currentBar = gView.rollBar;
+	auto& gView = processor.sessionViewState.guitarViews[guitarIndex];
+	auto& pView = gView.patternViews[patternIndex];
+
+	pView.rollViewBeat = roll.getViewBeat();
+	pView.rollPpb = roll.getPixelsPerBeat();
+	pView.rollBar = roll.currentBar;
+}
+
+void GRMGuitarEditor::restorePatternViewState(int guitarIndex, int patternIndex)
+{
+	if (guitarIndex < 0 || guitarIndex >= GRMGuitarProcessor::MAX_GUITARS || patternIndex < 0)
+		return;
+
+	activePatternIndex = patternIndex;
+
+	roll.reload();
+
+	const auto gIt = processor.sessionViewState.guitarViews.find(guitarIndex);
+	if (gIt == processor.sessionViewState.guitarViews.end())
+	{
+		roll.setViewBeat(0.0);
+		roll.currentBar = 0;
+		roll.repaint();
+		return;
+	}
+
+	const auto pIt = gIt->second.patternViews.find(patternIndex);
+	if (pIt == gIt->second.patternViews.end())
+	{
+		roll.setViewBeat(0.0);
+		roll.currentBar = 0;
+		roll.repaint();
+		return;
+	}
+
+	const auto& pView = pIt->second;
+
+	if (pView.rollPpb > 1.0)
+		roll.setPixelsPerBeat(pView.rollPpb);
+
+	roll.setViewBeat(pView.rollViewBeat);
+	roll.currentBar = pView.rollBar;
 	roll.repaint();
-
-	refreshTools();
 }
 
 void GRMGuitarEditor::refreshPatterns()

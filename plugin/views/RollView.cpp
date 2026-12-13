@@ -594,7 +594,6 @@ void RollView::updateView()
 	{ // another pattern to edit
 		patternVersion = processor.getPatternVersion();
 		songVersion = processor.getSongVersion();
-		viewBeat = 0.0;
 		reload();
 		if (onChanged)
 			onChanged();
