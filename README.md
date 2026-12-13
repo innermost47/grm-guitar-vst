@@ -34,7 +34,7 @@ Thank you to all three for taking the time to try it and write about it.
 
 ## Videos demos
 
-[![The Trooper - Iron Maiden cover with the GRM Guitar VST](https://img.youtube.com/vi/wrU1KUZzvSs/maxresdefault.jpg)](https://www.youtube.com/watch?v=wrU1KUZzvSs)
+[![Two GRM Guitars (E Minor Acoustic Folk) - GRM Guitar VST](https://img.youtube.com/vi/7v2AkI0Y064/maxresdefault.jpg)](https://www.youtube.com/watch?v=7v2AkI0Y064)
 
 ## The GRM family
 
