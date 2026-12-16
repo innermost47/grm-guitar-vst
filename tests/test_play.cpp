@@ -8,6 +8,7 @@
 #include <set>
 
 #include "../core/engine.hpp"
+#include "../core/gesture_generator.hpp"
 #include "../core/chords.hpp"
 #include "../core/playability.hpp"
 
@@ -254,6 +255,40 @@ int main() {
             return rms(y, sr, 0.30, 0.48) / std::max(rms(y, sr, 0.0, 0.1), 1e-30);   // decay inside a note
         };
         ok("live palm: the roll's notes are muted", play(true) < 0.6 * play(false));
+    }
+
+    // Two performances start identically. The second pass keeps moving along the gesture.
+    {
+        Song song = Song::blank(1, 1);
+        song.notes.push_back({2, 2, 0, 0.4, 0.8, false});
+        Gesture gesture;
+        gesture.variation = 1;
+        GestureGenerator::apply(song, 6, 0, 6, gesture);
+        Compiler compiler;
+        CompileOptions options;
+        options.tempo = 240;
+        options.loop = true;
+        auto perf = compiler.compile(song, model, options);
+        auto play = [&] {
+            auto engine = std::make_unique<Engine>();
+            engine->prepare(sr);
+            engine->set_model(model.get());
+            engine->set_performance(perf.get());
+            Transport tr;
+            tr.playing = tr.loop = true;
+            tr.beats_per_sample = 4.0 / sr;
+            std::vector<float> out((size_t)sr);
+            for (size_t offset = 0; offset < out.size(); offset += 128) {
+                tr.beat = offset * tr.beats_per_sample;
+                engine->render(out.data() + offset, (int)std::min<size_t>(128, out.size() - offset), tr);
+            }
+            return out;
+        };
+        const auto first = play();
+        ok("motion: restarting reproduces the same samples", first == play());
+        for (auto &event : perf->events)
+            event.pluck.motion = 0;
+        ok("motion: cycling differs from static playback", first != play());
     }
 
     // ---- the loop's flags: in a loop only the part between them plays, from its start

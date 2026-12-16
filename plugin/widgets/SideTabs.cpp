@@ -4,19 +4,16 @@
 
 using namespace ui;
 
-void SideTabs::addTab(const juce::String &name, std::unique_ptr<juce::Component> page)
+void SideTabs::addTab(IconId icon, const juce::String &name, std::unique_ptr<juce::Component> page)
 {
-    Tab t;
-    t.button = std::make_unique<juce::TextButton>(name);
-    t.button->setClickingTogglesState(false);
-    t.button->setColour(juce::TextButton::buttonOnColourId, WAVE.darker(0.4f));
-    const int index = (int)tabs.size();
-    t.button->onClick = [this, index]
-    { setCurrentTabIndex(index); };
-    addAndMakeVisible(*t.button);
-    t.page = std::move(page);
-    addChildComponent(*t.page);
-    tabs.push_back(std::move(t));
+    const int index = getNumTabs();
+    auto button = std::make_unique<IconButton>(icon, name);
+    button->setColour(juce::TextButton::buttonOnColourId, WAVE.darker(0.4f));
+    button->onClick = [this, index] { setCurrentTabIndex(index); };
+    addAndMakeVisible(*button);
+    addChildComponent(*page);
+    buttons.push_back(std::move(button));
+    pages.push_back(std::move(page));
     if (current < 0)
         setCurrentTabIndex(0);
     resized();
@@ -24,40 +21,47 @@ void SideTabs::addTab(const juce::String &name, std::unique_ptr<juce::Component>
 
 void SideTabs::clearTabs()
 {
-    tabs.clear();
+    buttons.clear();
+    pages.clear();
     current = -1;
 }
 
 void SideTabs::setCurrentTabIndex(int index)
 {
-    if (tabs.empty())
+    if (pages.empty())
         return;
-    current = juce::jlimit(0, (int)tabs.size() - 1, index);
-    for (int k = 0; k < (int)tabs.size(); ++k)
+    current = juce::jlimit(0, getNumTabs() - 1, index);
+    for (int k = 0; k < getNumTabs(); ++k)
     {
-        tabs[(size_t)k].button->setToggleState(k == current, juce::dontSendNotification);
-        tabs[(size_t)k].page->setVisible(k == current);
+        buttons[(size_t)k]->setToggleState(k == current, juce::dontSendNotification);
+        pages[(size_t)k]->setVisible(k == current);
     }
-    resized();
+    repaint();
 }
 
 void SideTabs::paint(juce::Graphics &g)
 {
     g.fillAll(PANEL);
-    g.setColour(GRID);
-    g.drawVerticalLine(appTheme.dimensions.sideTabWidth, 0.0f, (float)getHeight());
+    if (current < 0)
+        return;
+    auto header = getLocalBounds().withTrimmedTop(appTheme.dimensions.sideTabHeight + appTheme.spacing.base);
+    g.setColour(BRIGHT);
+    g.setFont(brandFont(appTheme.typography.small));
+    g.drawText(buttons[(size_t)current]->getTooltip().toUpperCase(), header.removeFromTop(appTheme.dimensions.modalRowHeight),
+               juce::Justification::centredLeft);
 }
 
 void SideTabs::resized()
 {
     auto area = getLocalBounds();
-    auto column = area.removeFromLeft(appTheme.dimensions.sideTabWidth).reduced(appTheme.spacing.sm, appTheme.spacing.sm);
-    for (auto &t : tabs)
+    auto row = area.removeFromTop(appTheme.dimensions.sideTabHeight);
+    area.removeFromTop(appTheme.spacing.base + appTheme.dimensions.modalRowHeight);
+    const int gap = appTheme.spacing.base;
+    for (int k = 0; k < getNumTabs(); ++k)
     {
-        t.button->setBounds(column.removeFromTop(appTheme.dimensions.sideTabHeight));
-        column.removeFromTop(appTheme.spacing.xs);
+        const int right = (k + 1) * (getWidth() + gap) / getNumTabs() - gap;
+        buttons[(size_t)k]->setBounds(row.removeFromLeft(right - row.getX()));
+        row.removeFromLeft(gap);
+        pages[(size_t)k]->setBounds(area);
     }
-    area.removeFromLeft(1);
-    for (auto &t : tabs)
-        t.page->setBounds(area);
 }

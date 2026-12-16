@@ -11,6 +11,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/views/MixerView.h"
+#include "../core/playability.hpp"
 
 static int failures = 0, checks = 0;
 
@@ -86,10 +87,52 @@ static bool enabled(const juce::PopupMenu &menu, const juce::String &text)
     return false;
 }
 
-int main()
+static bool intro(const juce::String &output)
+{
+    std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+    auto &p = dynamic_cast<GRMGuitarProcessor &>(*plugin);
+    check(p.getGuitarCount() == 2 && plain(p, 0, "mix_pan") < 0 && plain(p, 1, "mix_pan") > 0,
+          "opening duo has separate stereo positions");
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto song = p.guitar(i).getSong();
+        const auto rig = p.guitar(i).readSettings();
+        check(rig.string_set == grmg::INTRO_NYLON + i && rig.pick && rig.room_size == grmg::INTRO_CHURCH &&
+              rig.room_material == grmg::INTRO_BRICK && std::abs(rig.room_distance - 0.3) < 1e-5,
+              "picked nylon in a painted brick church");
+        check(std::abs(rig.pluck - (i ? 0.11 : 0.09)) < 1e-5, "distinct near-bridge pluck points");
+        auto issues = grmg::impossible_moments(song, rig.pick, true);
+        for (const auto &issue : issues)
+            std::printf("part %d beat %.3f: %s\\n", i, issue.beat, issue.why.c_str());
+        check(issues.empty() && song.overlaps().empty(), "intro lies under the hands");
+        grmg::Song copy;
+        check(song.zones.all().size() == 3 * grmg::INTRO_BARS && copy.from_text(song.to_text()) &&
+              copy.to_text() == song.to_text(), "intro gesture regions survive save and recall");
+    }
+    if (output.isEmpty()) return true;
+    const auto file = juce::File::getCurrentWorkingDirectory().getChildFile(output);
+    if (file.exists()) return false;
+    p.setPlayConfigDetails(0, 2, 48000, 512);
+    p.prepareToPlay(48000, 512);
+    juce::AudioBuffer<float> block(2, 512);
+    juce::MidiBuffer midi;
+    block.clear();
+    p.processBlock(block, midi);
+    p.exportSong(file);
+    while (p.isExporting()) juce::Thread::sleep(50);
+    p.releaseResources();
+    return file.getSize() > 0;
+}
+
+int main(int argc, char **argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (!intro(argc > 1 ? juce::String(argv[1]) : juce::String{})) return 1;
     GRMGuitarProcessor processor;
+    const auto initial = processor.captureStructure();
+    processor.loadIntro();
+    check(processor.getHistory().undo() && processor.captureStructure() == initial &&
+          std::abs(plain(processor, 0, "mix_pan")) < 1e-6f, "one undo restores the session before loading the duo");
     processor.addGuitar();
     processor.addGuitar(); // three guitars
     for (int g = 0; g < 3; ++g)

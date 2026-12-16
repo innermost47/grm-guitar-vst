@@ -3,8 +3,7 @@
 //
 // SideTabs.h
 //
-// Tabs for a narrow, tall column (the settings' sidebar): their names stacked on the left, one under the other,
-// the chosen tab's page beside them. It owns its pages.
+// The selected settings page below a row of icon tabs.
 #pragma once
 
 #include <memory>
@@ -12,28 +11,24 @@
 
 #include <JuceHeader.h>
 
-#include "../../constants/ui.hpp"
+#include "IconButton.h"
 
 class SideTabs : public juce::Component
 {
 public:
     SideTabs() = default;
-    void addTab(const juce::String &name, std::unique_ptr<juce::Component> page);
+    void addTab(ui::IconId icon, const juce::String &name, std::unique_ptr<juce::Component> page);
     void clearTabs();
     int getCurrentTabIndex() const { return current; }
     void setCurrentTabIndex(int index);
-    int getNumTabs() const { return (int)tabs.size(); }
+    int getNumTabs() const { return (int)pages.size(); }
 
     void paint(juce::Graphics &) override;
     void resized() override;
 
 private:
-    struct Tab
-    {
-        std::unique_ptr<juce::TextButton> button;
-        std::unique_ptr<juce::Component> page;
-    };
-    std::vector<Tab> tabs;
+    std::vector<std::unique_ptr<IconButton>> buttons;
+    std::vector<std::unique_ptr<juce::Component>> pages;
     int current = -1;
     const ui::theme::AppTheme appTheme = ui::theme::AppTheme::fromScale(1.0f);
 

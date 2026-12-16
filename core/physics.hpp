@@ -707,6 +707,11 @@ namespace grmg
 
     // ============================================================ the player
 
+    inline double stroke_speed(double amplitude, double step)
+    {
+        return PI * amplitude / step;
+    }
+
     // strokes: (grid time in s, sixteenth from the song's start); feel: what the player aims at for each (PlayerFeel:
     // its accent, its lead or lag, its force, hand and depth). One network for the whole sequence: what the arm does
     // at one stroke depends on the strokes around it (a pendulum does not jump), so the aims are weighed against the
@@ -757,7 +762,7 @@ namespace grmg
         {
             const std::string s = std::to_string(k);
             const double A = r["A" + s];
-            out.push_back({r["t" + s], A, PI * A / step, A / swing, r["p" + s], r["d" + s], r["x" + s], r["N" + s]});
+            out.push_back({r["t" + s], A, stroke_speed(A, step), A / swing, r["p" + s], r["d" + s], r["x" + s], r["N" + s]});
         }
         return out;
     }

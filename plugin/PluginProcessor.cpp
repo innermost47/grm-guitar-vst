@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "PluginProcessor.h"
+#include "../core/flamenco_intro.hpp"
 #include "PluginEditor.h"
 #include "audio/CheckedWavStream.h"
 #include "history/StructureStep.h"
@@ -35,7 +36,7 @@ GRMGuitarProcessor::~GRMGuitarProcessor()
 namespace
 {
 	// a level meter's peak, raised by the audio thread to the highest since the interface last took it
-	void raisePeak(std::atomic<float> &peak, float value)
+	void raisePeak(std::atomic<float>& peak, float value)
 	{
 		float was = peak.load();
 		while (value > was && !peak.compare_exchange_weak(was, value))
@@ -50,26 +51,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 	std::vector<std::unique_ptr<RangedAudioParameter>> p;
 	String prefix, idPrefix; // the guitar the next parameters belong to ("G2 ", "g2_"; empty for guitar 1)
 	// centre: the value at the middle of the slider (0: linear)
-	auto real = [&](const String &id, const String &name, float lo, float hi, float def, float centre = 0.0f, float step = 0.0f)
-	{
-		NormalisableRange<float> r(lo, hi, step);
-		if (centre > lo && centre < hi)
-			r.setSkewForCentre(centre);
-		const int decimals = hi - lo > 50 ? 0 : hi - lo > 5 ? 1
-															: 2;
-		p.push_back(std::make_unique<AudioParameterFloat>(
-			ParameterID{idPrefix + id, 1}, prefix + name, r, def,
-			AudioParameterFloatAttributes().withStringFromValueFunction([decimals](float v, int)
-																		{ return String(v, decimals); })));
-	};
-	auto flag = [&](const String &id, const String &name, bool def)
-	{
-		p.push_back(std::make_unique<AudioParameterBool>(ParameterID{idPrefix + id, 1}, prefix + name, def));
-	};
-	auto choice = [&](const String &id, const String &name, const StringArray &c, int def)
-	{
-		p.push_back(std::make_unique<AudioParameterChoice>(ParameterID{idPrefix + id, 1}, prefix + name, c, def));
-	};
+	auto real = [&](const String& id, const String& name, float lo, float hi, float def, float centre = 0.0f, float step = 0.0f)
+		{
+			NormalisableRange<float> r(lo, hi, step);
+			if (centre > lo && centre < hi)
+				r.setSkewForCentre(centre);
+			const int decimals = hi - lo > 50 ? 0 : hi - lo > 5 ? 1
+				: 2;
+			p.push_back(std::make_unique<AudioParameterFloat>(
+				ParameterID{ idPrefix + id, 1 }, prefix + name, r, def,
+				AudioParameterFloatAttributes().withStringFromValueFunction([decimals](float v, int)
+					{ return String(v, decimals); })));
+		};
+	auto flag = [&](const String& id, const String& name, bool def)
+		{
+			p.push_back(std::make_unique<AudioParameterBool>(ParameterID{ idPrefix + id, 1 }, prefix + name, def));
+		};
+	auto choice = [&](const String& id, const String& name, const StringArray& c, int def)
+		{
+			p.push_back(std::make_unique<AudioParameterChoice>(ParameterID{ idPrefix + id, 1 }, prefix + name, c, def));
+		};
 	for (int g = 0; g < MAX_GUITARS; ++g)
 	{
 		prefix = g == 0 ? String() : "G" + String(g + 1) + " ";
@@ -94,7 +95,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 		real("core", "Wound core", 0.2f, 1.0f, 0.45f);
 		flag("stiff", "Stiff strings", true);
 		// attack
-		choice("attack", "Attack", StringArray{"Pick", "Fingers"}, 0);
+		choice("attack", "Attack", StringArray{ "Pick", "Fingers" }, 0);
 		real("pluck", "Pluck point", 0.05f, 0.5f, 0.22f);
 		real("force", "Pluck force (N)", 0.3f, 6.0f, 2.0f, 1.5f);
 		real("pick", "Pick (mm)", 0.4f, 1.5f, 0.71f);
@@ -117,7 +118,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 		real("density_pct", "Wood density (% of the species)", -30.0f, 30.0f, 0.0f, 0.0f, 1.0f);
 		real("hollow", "Body: solid (0) to hollow (1)", 0.0f, 1.0f, 1.0f);
 		// sensor
-		choice("sensor", "Sensor", StringArray{"Microphone (body and room)", "Magnetic pickup", "Piezo under the saddle", "Three pickups (HSS)"}, 0);
+		choice("sensor", "Sensor", StringArray{ "Microphone (body and room)", "Magnetic pickup", "Piezo under the saddle", "Three pickups (HSS)" }, 0);
 		real("pickup_mm", "Pickup from the saddle (mm)", 20.0f, 200.0f, 100.0f, 0.0f, 1.0f);
 		real("pickup_height_mm", "Pickup height under the strings (mm)", 1.5f, 8.0f, 3.0f, 0.0f, 0.1f);
 		choice("pickup_type", "Pickup", ui::namesOf(PICKUP_TYPES), 0);
@@ -133,26 +134,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 
 		// the amplifier: the rig, each channel's voicing and knobs, the overdrive pedal, the cabinet
 		flag("amp_on", "Amp", false);
-		for (const auto &channel : AMP_CHANNELS)
+		for (const auto& channel : AMP_CHANNELS)
 		{
-			const auto &knobs = models::AmpSettings{}.*channel.channel;
+			const auto& knobs = models::AmpSettings{}.*channel.channel;
 			choice(channel.voicing, String(channel.label) + "amp", ui::namesOf(AMP_VOICINGS), knobs.voicing);
-			for (const auto &t : AMP_CHANNEL_TUNABLES)
+			for (const auto& t : AMP_CHANNEL_TUNABLES)
 				real(String(amp_channel_id(channel, t.id)), String(channel.label) + t.name, t.lo, t.hi, (float)(knobs.*t.field), t.centre);
 		}
 		flag("amp_od_on", "Overdrive", false);
-		for (const auto &t : OVERDRIVE_TUNABLES)
+		for (const auto& t : OVERDRIVE_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::OverdriveSettings{}.*t.field), t.centre);
 		choice("amp_cab", "Cabinet", ui::namesOf(CABINETS), models::CabinetSettings{}.kind);
-		for (const auto &t : CABINET_TUNABLES)
+		for (const auto& t : CABINET_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::CabinetSettings{}.*t.field), t.centre);
-		for (const auto &t : AMP_TUNABLES)
+		for (const auto& t : AMP_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::AmpSettings{}.*t.field), t.centre);
 
 		// acoustic feedback (larsen)
 		real("feedback_amount", "Feedback intensity", 0.0f, 1.0f, 0.0f);
 		real("feedback_distance", "Amp distance (m)", 0.2f, 4.0f, 1.0f, 1.0f, 0.05f);
-		choice("feedback_target", "Feedback harmonic", StringArray{"Auto (acoustic phase)", "Fundamental (1st)", "Octave (2nd)", "5th (3rd)", "Double Octave (4th)"}, 0);
+		choice("feedback_target", "Feedback harmonic", StringArray{ "Auto (acoustic phase)", "Fundamental (1st)", "Octave (2nd)", "5th (3rd)", "Double Octave (4th)" }, 0);
 		flag("sympathy", "Sympathetic strings", true);
 		// room
 		flag("room_on", "Room", true);
@@ -170,11 +171,11 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 		real("palm_coupling", "Palm against the accents", -1.0f, 1.0f, 0.0f);
 		flag("finger_noises", "Finger noises", true);
 		real("finger_force", "Finger force (N)", 0.1f, 2.0f, 0.6f, 0.6f);
-		for (const auto &t : HAND_TUNABLES)
+		for (const auto& t : HAND_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::Settings{}.*t.field), t.centre);
-		for (const auto &t : VOICE_TUNABLES)
+		for (const auto& t : VOICE_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::Voicing{}.*t.field), t.centre);
-		for (const auto &t : KNOB_TUNABLES)
+		for (const auto& t : KNOB_TUNABLES)
 			real(t.id, t.name, t.lo, t.hi, (float)(models::GuitarKnobs{}.*t.field), t.centre);
 		// mixer strip
 		real("mix_gain", "Gain (dB)", -24.0f, 24.0f, 0.0f, 0.0f, 0.1f);
@@ -182,21 +183,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout GRMGuitarProcessor::createLa
 		real("mix_pan", "Pan", -1.0f, 1.0f, 0.0f);
 		flag("mix_mute", "Mute", false);
 		flag("mix_solo", "Solo", false);
-		choice("mix_out", "Output", StringArray{"Main", "Own output"}, 0);
+		choice("mix_out", "Output", StringArray{ "Main", "Own output" }, 0);
 	}
 	prefix = idPrefix = String();
 	// the plugin
 	real("volume", "Volume", 0.0f, 2.0f, 1.0f, 1.0f);
-	choice("midi_strings", "MIDI to strings", StringArray{"Lowest fret", "Channel = string"}, 0);
-	choice("midi_route", "MIDI to guitars", StringArray{"Selected guitar", "Channel = guitar"}, 0);
+	choice("midi_strings", "MIDI to strings", StringArray{ "Lowest fret", "Channel = string" }, 0);
+	choice("midi_route", "MIDI to guitars", StringArray{ "Selected guitar", "Channel = guitar" }, 0);
 	flag("loop", "Loop the roll", true);
 	flag("follow_host", "Follow the host", true);
-	choice("midi_mode", "MIDI keys", StringArray{"Play notes", "Play patterns"}, 0);
+	choice("midi_mode", "MIDI keys", StringArray{ "Play notes", "Play patterns" }, 0);
 	flag("follow_playhead", "Roll follows the playhead", true);
 	flag("ghosts", "Show the other guitars", true);
 	flag("audition", "Hear the notes written", true);
 	real("tempo", "Tempo (standalone)", 40.0f, 220.0f, 90.0f, 1.0f, 1.0f);
-	return {p.begin(), p.end()};
+	return { p.begin(), p.end() };
 }
 
 // ================================================================== guitars
@@ -217,15 +218,14 @@ void GRMGuitarProcessor::addGuitar()
 		return;
 	StructureStep step(*this); // the slot's reset, its pattern and the guitar shown: one step of the history
 	// a fresh slot: its parameters at their defaults, one empty pattern
-	for_each_guitar_param([&](const std::string &id)
-						  {
-		if (auto *p = params.getParameter(GuitarTrack::paramId(count, id)))
-			p->setValueNotifyingHost(p->getDefaultValue()); });
-	grmg::Song empty;
-	empty.bars = 4;
+	for_each_guitar_param([&](const std::string& id)
+		{
+			if (auto* p = params.getParameter(GuitarTrack::paramId(count, id)))
+				p->setValueNotifyingHost(p->getDefaultValue()); });
+	auto empty = grmg::Song::blank();
 	empty.key = getPersistentSongKey();
 	empty.scale = getPersistentSongScale();
-	tracks[(size_t)count]->setPatterns({empty}, 0, {});
+	tracks[(size_t)count]->setPatterns({ empty }, 0, {});
 	setPresetName(count, {});
 	guitarCount.store(count + 1);
 	selected.store(count);
@@ -266,18 +266,57 @@ void GRMGuitarProcessor::duplicateGuitar(int g)
 
 void GRMGuitarProcessor::copySlot(int from, int to)
 {
-	for_each_guitar_param([&](const std::string &id)
-						  {
-		auto *target = params.getParameter(GuitarTrack::paramId(to, id));
-		auto *source = params.getParameter(GuitarTrack::paramId(from, id));
-		if (target && source)
-			target->setValueNotifyingHost(source->getValue()); });
+	for_each_guitar_param([&](const std::string& id)
+		{
+			auto* target = params.getParameter(GuitarTrack::paramId(to, id));
+			auto* source = params.getParameter(GuitarTrack::paramId(from, id));
+			if (target && source)
+				target->setValueNotifyingHost(source->getValue()); });
 	tracks[(size_t)to]->setPatterns(tracks[(size_t)from]->getPatterns(), tracks[(size_t)from]->getEditingPattern(),
-									tracks[(size_t)from]->getArrangement());
+		tracks[(size_t)from]->getArrangement());
 	setPresetName(to, getPresetName(from));
 }
 
-void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar> &guitars)
+void GRMGuitarProcessor::loadIntro()
+{
+	StructureStep step(*this);
+	auto set = [&](const juce::String& id, float value)
+	{
+		auto* p = params.getParameter(id);
+		const auto v = p->convertTo0to1(value);
+		if (std::abs(v - p->getValue()) > 1e-7f)
+			p->setValueNotifyingHost(v);
+	};
+	set("tempo", INTRO_TEMPO);
+	set("midi_mode", 0);
+	for (int g = 0; g < 2; ++g)
+	{
+		const bool lead = g == 1;
+		const std::map<std::string, float> values{
+			{"string_set", (float)(INTRO_NYLON + (lead ? 1 : 0))}, {"scale_mm", 650},
+			{"wood", lead ? (float)INTRO_CEDAR : 0.0f}, {"attack", 0}, {"pluck", lead ? 0.11f : 0.09f},
+			{"force", lead ? 2.45f : 1.8f}, {"body_amount", 0.94f}, {"mix_gain", lead ? -1.0f : -3.0f},
+			{"mix_pan", lead ? INTRO_PAN : -INTRO_PAN}, {"room_on", 1}, {"room_size", INTRO_CHURCH},
+			{"room_material", INTRO_BRICK}, {"room_distance", INTRO_DISTANCE}, {"human", 0},
+			{"finger_force", 0.36f}, {"imperfection", 0}};
+		for_each_guitar_param([&](const std::string& id)
+		{
+			const auto key = GuitarTrack::paramId(g, id);
+			auto* p = params.getParameter(key);
+			const auto it = values.find(id);
+			if (p)
+				set(key, it == values.end() ? p->convertFrom0to1(p->getDefaultValue()) : it->second);
+		});
+		guitar(g).setPatterns({FlamencoIntro::part(lead)}, 0, {});
+		setPresetName(g, {});
+	}
+	guitarCount.store(2);
+	selected.store(0);
+	guitarVersion.fetch_add(1);
+	solver.notify();
+}
+
+void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar>& guitars)
 {
 	const int wanted = juce::jmin((int)guitars.size(), MAX_GUITARS);
 	if (wanted == 0)
@@ -289,14 +328,14 @@ void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar
 		removeGuitar(guitarCount.load() - 1);
 	for (int g = 0; g < wanted; ++g)
 	{
-		const auto &tab = guitars[(size_t)g];
+		const auto& tab = guitars[(size_t)g];
 		auto patterns = tab.patterns;
 		if (patterns.empty())
 			patterns.emplace_back();
 		if ((int)patterns.size() > MAX_PATTERNS)
 			patterns.resize((size_t)MAX_PATTERNS);
 		tracks[(size_t)g]->tuneTo(tab.open);
-		tracks[(size_t)g]->setPatterns(patterns, 0, grmg::Arrangement{tab.order});
+		tracks[(size_t)g]->setPatterns(patterns, 0, grmg::Arrangement{ tab.order });
 	}
 	selected.store(0);
 	guitarVersion.fetch_add(1);
@@ -306,45 +345,45 @@ void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar
 juce::String GRMGuitarProcessor::getGuitarName(int g) const { return "Guitar " + juce::String(g + 1); }
 
 // ================================================================== presets
-grmg::models::Preset GRMGuitarProcessor::capturePreset(int g, const std::string &name) const
+grmg::models::Preset GRMGuitarProcessor::capturePreset(int g, const std::string& name) const
 {
 	grmg::models::Preset preset;
 	preset.name = name;
 	preset.category = ui::PRESET_CUSTOM_CATEGORY;
-	for_each_guitar_param([&](const std::string &id)
-						  {
-		if (is_mixer_param(id))
-			return;
-		if (auto *p = params.getParameter(GuitarTrack::paramId(g, id)))
-			preset.values[id] = p->convertFrom0to1(p->getValue()); });
+	for_each_guitar_param([&](const std::string& id)
+		{
+			if (is_mixer_param(id))
+				return;
+			if (auto* p = params.getParameter(GuitarTrack::paramId(g, id)))
+				preset.values[id] = p->convertFrom0to1(p->getValue()); });
 	return preset;
 }
 
-void GRMGuitarProcessor::applyPreset(int g, const grmg::models::Preset &preset)
+void GRMGuitarProcessor::applyPreset(int g, const grmg::models::Preset& preset)
 {
 	if (g < 0 || g >= guitarCount.load())
 		return;
 	// a preset is one step of the history: every parameter it sets, and the name it shows
 	EditHistory::Group step(history);
 	const juce::String previousName = getPresetName(g);
-	for_each_guitar_param([&](const std::string &id)
-						  {
-		if (is_mixer_param(id))
-			return;
-		auto *p = params.getParameter(GuitarTrack::paramId(g, id));
-		if (p == nullptr)
-			return;
-		const auto value = preset.values.find(id);
-		const float target = value == preset.values.end() ? p->getDefaultValue() : p->convertTo0to1(value->second);
-		if (std::abs(target - p->getValue()) > 1e-7f)
+	for_each_guitar_param([&](const std::string& id)
 		{
-			p->beginChangeGesture();
-			p->setValueNotifyingHost(target);
-			p->endChangeGesture();
-		} });
-	setPresetName(g, preset.name);
-	history.recordPresetName(g, previousName, preset.name);
-	solver.notify();
+			if (is_mixer_param(id))
+				return;
+			auto* p = params.getParameter(GuitarTrack::paramId(g, id));
+			if (p == nullptr)
+				return;
+			const auto value = preset.values.find(id);
+			const float target = value == preset.values.end() ? p->getDefaultValue() : p->convertTo0to1(value->second);
+			if (std::abs(target - p->getValue()) > 1e-7f)
+			{
+				p->beginChangeGesture();
+				p->setValueNotifyingHost(target);
+				p->endChangeGesture();
+			} });
+			setPresetName(g, preset.name);
+			history.recordPresetName(g, previousName, preset.name);
+			solver.notify();
 }
 
 juce::String GRMGuitarProcessor::getPresetName(int g) const
@@ -353,7 +392,7 @@ juce::String GRMGuitarProcessor::getPresetName(int g) const
 	return g >= 0 && g < MAX_GUITARS ? presetNames[(size_t)g] : juce::String();
 }
 
-void GRMGuitarProcessor::setPresetName(int g, const juce::String &name)
+void GRMGuitarProcessor::setPresetName(int g, const juce::String& name)
 {
 	std::lock_guard<std::mutex> lock(presetLock);
 	if (g >= 0 && g < MAX_GUITARS)
@@ -361,7 +400,7 @@ void GRMGuitarProcessor::setPresetName(int g, const juce::String &name)
 }
 
 // ================================================================== the roll of the selected guitar
-void GRMGuitarProcessor::setSong(const grmg::Song &s)
+void GRMGuitarProcessor::setSong(const grmg::Song& s)
 {
 	current().setSong(s);
 	solver.notify();
@@ -381,24 +420,38 @@ void GRMGuitarProcessor::deletePattern()
 	solver.notify();
 }
 
-void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song &items)
+void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song& items)
 {
 	if (g < 0 || g >= guitarCount.load())
 		return;
-	auto &t = *tracks[(size_t)g];
+	auto& t = *tracks[(size_t)g];
 	auto song = t.getSong();
 	const auto before = song.to_text();
+	grmg::FeelGenerator::refine(song, items.feel_rate);
+	auto copyAttack = [&](double beat)
+	{
+		song.set_pick(beat, items.pick_at(beat));
+		if (!items.feel.technique.empty() || !song.feel.technique.empty())
+		{
+			const int step = song.feel_step(beat);
+			grmg::FeelGenerator::technique(song, song.feel_rate, step, step + 1, (int)items.control(items.feel.technique, beat));
+		}
+	};
 	for (auto n : items.notes)
 	{
 		if (!song.string_free(n.string, n.start, n.length))
 			continue; // a string plays one note at a time: the notes already there stay
 		n.selected = false;
 		song.notes.push_back(n);
+		copyAttack(n.start);
 	}
 	for (auto st : items.strums)
 	{
+		if (!song.lane_free(grmg::STRUM_ROW, st.start, st.length))
+			continue;
 		st.selected = false;
 		song.strums.push_back(st);
+		copyAttack(st.start);
 	}
 	song.sort();
 	t.setSong(song);
@@ -416,7 +469,7 @@ grmg::models::Structure GRMGuitarProcessor::captureStructure() const
 	for (int g = 0; g < structure.guitars; ++g)
 	{
 		grmg::models::GuitarShape shape;
-		for (const auto &song : tracks[(size_t)g]->getPatterns())
+		for (const auto& song : tracks[(size_t)g]->getPatterns())
 			shape.patterns.push_back(song.to_text());
 		shape.editing = tracks[(size_t)g]->getEditingPattern();
 		shape.arrangement = tracks[(size_t)g]->getArrangement().to_text();
@@ -427,15 +480,15 @@ grmg::models::Structure GRMGuitarProcessor::captureStructure() const
 }
 
 // false when it cannot be read back: nothing is written then
-bool GRMGuitarProcessor::restoreStructure(const grmg::models::Structure &structure)
+bool GRMGuitarProcessor::restoreStructure(const grmg::models::Structure& structure)
 {
 	if (structure.guitars < 1 || structure.guitars > MAX_GUITARS || (int)structure.shapes.size() != structure.guitars)
 		return false;
 	std::vector<std::vector<grmg::Song>> songs;
-	for (const auto &shape : structure.shapes)
+	for (const auto& shape : structure.shapes)
 	{
 		std::vector<grmg::Song> patterns;
-		for (const auto &text : shape.patterns)
+		for (const auto& text : shape.patterns)
 		{
 			grmg::Song song;
 			if (!song.from_text(text))
@@ -448,7 +501,7 @@ bool GRMGuitarProcessor::restoreStructure(const grmg::models::Structure &structu
 	}
 	for (int g = 0; g < structure.guitars; ++g)
 	{
-		const auto &shape = structure.shapes[(size_t)g];
+		const auto& shape = structure.shapes[(size_t)g];
 		tracks[(size_t)g]->setPatterns(songs[(size_t)g], shape.editing, grmg::Arrangement::from_text(shape.arrangement, (int)songs[(size_t)g].size()));
 		setPresetName(g, juce::String(shape.preset));
 	}
@@ -459,7 +512,7 @@ bool GRMGuitarProcessor::restoreStructure(const grmg::models::Structure &structu
 	return true;
 }
 
-bool GRMGuitarProcessor::restorePattern(int g, int k, const grmg::Song &s)
+bool GRMGuitarProcessor::restorePattern(int g, int k, const grmg::Song& s)
 {
 	if (g < 0 || g >= guitarCount.load() || !tracks[(size_t)g]->setPatternAt(k, s))
 		return false;
@@ -490,9 +543,9 @@ bool GRMGuitarProcessor::pastePattern()
 	grmg::Song s;
 	if (text.isEmpty() || !s.from_text(text.toStdString()))
 		return false;
-	for (auto &n : s.notes)
+	for (auto& n : s.notes)
 		n.selected = false;
-	for (auto &t : s.strums)
+	for (auto& t : s.strums)
 		t.selected = false;
 	const auto cur = current().getSong();
 	if (s.key == 0 && cur.key != 0)
@@ -546,7 +599,7 @@ juce::String GRMGuitarProcessor::getStatus() const
 }
 
 // ================================================================== export: every guitar, mixed
-void GRMGuitarProcessor::exportSong(const juce::File &file)
+void GRMGuitarProcessor::exportSong(const juce::File& file)
 {
 	if (exporting.exchange(true))
 		return;
@@ -565,15 +618,15 @@ void GRMGuitarProcessor::exportSong(const juce::File &file)
 		solo |= tracks[(size_t)g]->param("mix_solo") > 0.5f;
 	for (int g = 0; g < guitarCount.load(); ++g)
 	{
-		const auto &t = *tracks[(size_t)g];
+		const auto& t = *tracks[(size_t)g];
 		if (t.param("mix_mute") > 0.5f || (solo && t.param("mix_solo") < 0.5f))
 			continue;
-		parts.push_back({t.readSettings(), t.getSong(), dbToGain(t.param("mix_gain")) * t.param("mix_level"), t.param("mix_pan"), g});
+		parts.push_back({ t.readSettings(), t.getSong(), dbToGain(t.param("mix_gain")) * t.param("mix_level"), t.param("mix_pan"), g });
 	}
 	const double tempo = currentTempo.load();
 	const unsigned sd = seed.load();
 	exportThread = std::thread([this, parts, tempo, sd, file]
-							   {
+		{
 			juce::String result;
 			try {
 				if (parts.empty()) throw std::runtime_error("No audible guitars to export");
@@ -649,12 +702,12 @@ void GRMGuitarProcessor::exportSong(const juce::File &file)
 // ================================================================== audio
 void GRMGuitarProcessor::prepareToPlay(double sr, int samplesPerBlock)
 {
-	for (auto &t : tracks)
+	for (auto& t : tracks)
 		t->prepare(sr, samplesPerBlock);
-	for (auto &r : rooms)
+	for (auto& r : rooms)
 	{
-		r.conv = std::make_unique<juce::dsp::Convolution>(juce::dsp::Convolution::NonUniform{512});
-		r.conv->prepare({sr, (juce::uint32)samplesPerBlock, 2});
+		r.conv = std::make_unique<juce::dsp::Convolution>(juce::dsp::Convolution::NonUniform{ 512 });
+		r.conv->prepare({ sr, (juce::uint32)samplesPerBlock, 2 });
 		r.buf.setSize(2, samplesPerBlock);
 		r.key = -1;
 	}
@@ -671,21 +724,21 @@ void GRMGuitarProcessor::prepareToPlay(double sr, int samplesPerBlock)
 	solver.notify();
 }
 
-bool GRMGuitarProcessor::isBusesLayoutSupported(const BusesLayout &layouts) const
+bool GRMGuitarProcessor::isBusesLayoutSupported(const BusesLayout& layouts) const
 {
 	const auto main = layouts.getMainOutputChannelSet();
 	if (main != juce::AudioChannelSet::mono() && main != juce::AudioChannelSet::stereo())
 		return false;
 	for (int b = 1; b < layouts.outputBuses.size(); ++b)
 	{
-		const auto &set = layouts.outputBuses.getReference(b);
+		const auto& set = layouts.outputBuses.getReference(b);
 		if (!set.isDisabled() && set != juce::AudioChannelSet::stereo())
 			return false;
 	}
 	return true;
 }
 
-void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::MidiBuffer &midi)
+void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
 	juce::ScopedNoDenormals noDenormals;
 	const int n = buffer.getNumSamples();
@@ -699,7 +752,7 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 	clock.loop = params.getRawParameterValue("loop")->load() > 0.5f;
 	double tempo = params.getRawParameterValue("tempo")->load();
 	if (params.getRawParameterValue("follow_host")->load() > 0.5f)
-		if (auto *ph = getPlayHead())
+		if (auto* ph = getPlayHead())
 			if (auto pos = ph->getPosition())
 			{
 				if (auto bpm = pos->getBpm())
@@ -740,7 +793,7 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 	}
 	// the host stopped: what MIDI keys were holding stops too (some hosts send no note-off on stop)
 	bool hostNow = false;
-	if (auto *ph = getPlayHead())
+	if (auto* ph = getPlayHead())
 		if (auto pos = ph->getPosition())
 			hostNow = pos->getIsPlaying();
 
@@ -772,11 +825,11 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		const int at = juce::jlimit(0, n, meta.samplePosition);
 		const int channel = msg.getChannel();
 		auto dispatch = [&](int g)
-		{
-			auto &track = *tracks[(size_t)g];
-			track.renderTo(at, clock);
-			track.midi(msg);
-		};
+			{
+				auto& track = *tracks[(size_t)g];
+				track.renderTo(at, clock);
+				track.midi(msg);
+			};
 
 		if (msg.isNoteOff() || msg.isAllNotesOff() || msg.isAllSoundOff())
 		{
@@ -811,13 +864,13 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 	bool solo = false;
 	for (int g = 0; g < count; ++g)
 	{
-		auto &values = mix[(size_t)g];
+		auto& values = mix[(size_t)g];
 		values = tracks[(size_t)g]->mixerValues();
 		solo |= values.solo;
 	}
 
 	// the rooms: guitars in the same room, going to the same output, share one (it costs as much as the strings)
-	for (auto &r : rooms)
+	for (auto& r : rooms)
 	{
 		r.used = false;
 		if (r.buf.getNumSamples() < n)
@@ -827,7 +880,7 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 	const int tailBlocks = (int)(4.0 * sr / juce::jmax(1, n)); // a room rings on after its guitars stop
 	for (int g = 0; g < count; ++g)
 	{
-		auto &t = *tracks[(size_t)g];
+		auto& t = *tracks[(size_t)g];
 		roomOf[(size_t)g] = -1;
 		const long key = t.roomKey();
 		if (key < 0)
@@ -840,11 +893,11 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		if (slot < 0) // a free room (or one whose tail has died out)
 			for (int k = 0; k < MAX_GUITARS && slot < 0; ++k)
 				if (rooms[(size_t)k].conv && (rooms[(size_t)k].key < 0 || rooms[(size_t)k].idle > tailBlocks))
-					if (auto *share = t.roomShare())
+					if (auto* share = t.roomShare())
 					{
 						rooms[(size_t)k].conv->loadImpulseResponse(std::move(*share), sr, juce::dsp::Convolution::Stereo::yes,
-																   juce::dsp::Convolution::Trim::no,
-																   juce::dsp::Convolution::Normalise::no);
+							juce::dsp::Convolution::Trim::no,
+							juce::dsp::Convolution::Normalise::no);
 						share->setSize(0, 0);
 						rooms[(size_t)k].conv->reset();
 						rooms[(size_t)k].key = key;
@@ -878,7 +931,7 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		{ // the end of the longest guitar, and 4 s of ringing
 			double longest = 0.0;
 			for (int g = 0; g < count; ++g)
-				if (const auto *p = tracks[(size_t)g]->engine.performance())
+				if (const auto* p = tracks[(size_t)g]->engine.performance())
 					longest = std::max(longest, p->length_beats);
 			if (internalStart + internalElapsed > longest + 4.0 * tempo / 60.0)
 				internalPlaying.store(false);
@@ -890,15 +943,15 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		buffer.clear(ch, 0, n);
 	// an output the host enabled and gave channels for (a host may pass fewer channels than the layout says)
 	auto usable = [&](int b)
-	{
-		auto *bus = getBus(false, b);
-		return bus && bus->isEnabled() && bus->getNumberOfChannels() > 0 && getChannelIndexInProcessBlockBuffer(false, b, bus->getNumberOfChannels() - 1) < buffer.getNumChannels();
-	};
+		{
+			auto* bus = getBus(false, b);
+			return bus && bus->isEnabled() && bus->getNumberOfChannels() > 0 && getChannelIndexInProcessBlockBuffer(false, b, bus->getNumberOfChannels() - 1) < buffer.getNumChannels();
+		};
 	auto mainBus = getBusBuffer(buffer, false, 0);
 	for (int g = 0; g < count; ++g)
 	{
-		auto &t = *tracks[(size_t)g];
-		const auto &values = mix[(size_t)g];
+		auto& t = *tracks[(size_t)g];
+		const auto& values = mix[(size_t)g];
 		const bool silent = values.mute || (solo && !values.solo);
 		stripGain[(size_t)g].setTargetValue(silent ? 0.0f : dbToGain(values.gainDb) * values.level);
 		stripPan[(size_t)g].setTargetValue(values.pan);
@@ -908,13 +961,13 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		// the direct sound to the output, what it sends to its shared room (if it is in one) to that room, and while
 		// it changes rooms, to the one it leaves (fading out)
 		auto roomSide = [&](int slot, int ch)
-		{ return slot >= 0 && rooms[(size_t)slot].key >= 0 ? rooms[(size_t)slot].buf.getWritePointer(ch) : nullptr; };
-		float *roomL = roomSide(room, 0), *roomR = roomSide(room, 1);
+			{ return slot >= 0 && rooms[(size_t)slot].key >= 0 ? rooms[(size_t)slot].buf.getWritePointer(ch) : nullptr; };
+		float* roomL = roomSide(room, 0), * roomR = roomSide(room, 1);
 		const int leaving = roomFadeLeft[(size_t)g] > 0 ? roomLeaving[(size_t)g] : -1;
-		float *leftL = roomSide(leaving, 0), *leftR = roomSide(leaving, 1);
-		int &fadeLeft = roomFadeLeft[(size_t)g];
-		const float *l = t.out.getReadPointer(0), *r = t.out.getReadPointer(1);
-		const float *sendL = t.send.getReadPointer(0), *sendR = t.send.getReadPointer(1);
+		float* leftL = roomSide(leaving, 0), * leftR = roomSide(leaving, 1);
+		int& fadeLeft = roomFadeLeft[(size_t)g];
+		const float* l = t.out.getReadPointer(0), * r = t.out.getReadPointer(1);
+		const float* sendL = t.send.getReadPointer(0), * sendR = t.send.getReadPointer(1);
 		float peakL = 0.0f, peakR = 0.0f;
 		for (int k = 0; k < n; ++k)
 		{
@@ -950,7 +1003,7 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		raisePeak(stripPeaks[(size_t)g][1], peakR);
 	}
 	// the shared rooms, each into its output
-	for (auto &r : rooms)
+	for (auto& r : rooms)
 	{
 		if (r.key < 0 || !r.conv)
 			continue;
@@ -981,7 +1034,7 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 		if (b > 0 && !usable(b))
 			continue;
 		auto bus = getBusBuffer(buffer, false, b);
-		float &lg = limiterGain[(size_t)b];
+		float& lg = limiterGain[(size_t)b];
 		for (int k = 0; k < n; ++k)
 		{
 			float peak = 0.0f;
@@ -1000,23 +1053,25 @@ void GRMGuitarProcessor::processBlock(juce::AudioBuffer<float> &buffer, juce::Mi
 
 std::pair<float, float> GRMGuitarProcessor::takeMasterPeaks()
 {
-	return {masterPeaks[0].exchange(0.0f), masterPeaks[1].exchange(0.0f)};
+	return { masterPeaks[0].exchange(0.0f), masterPeaks[1].exchange(0.0f) };
 }
 
 std::pair<float, float> GRMGuitarProcessor::takeStripPeaks(int g)
 {
 	if (g < 0 || g >= MAX_GUITARS)
-		return {0.0f, 0.0f};
-	return {stripPeaks[(size_t)g][0].exchange(0.0f), stripPeaks[(size_t)g][1].exchange(0.0f)};
+		return { 0.0f, 0.0f };
+	return { stripPeaks[(size_t)g][0].exchange(0.0f), stripPeaks[(size_t)g][1].exchange(0.0f) };
 }
 
-juce::AudioProcessorEditor *GRMGuitarProcessor::createEditor() { return new GRMGuitarEditor(*this); }
+juce::AudioProcessorEditor* GRMGuitarProcessor::createEditor() { return new GRMGuitarEditor(*this); }
 
 // ================================================================== state
 // Guitar 1 keeps the keys of the one-guitar versions ("song", "pattern_count", "pattern_0"...), so that an older
 // session opens as it was and an older version still reads guitar 1 of a newer session.
-void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock &destData)
+void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock& destData)
 {
+	if (auto* ed = dynamic_cast<GRMGuitarEditor*>(getActiveEditor()))
+		ed->syncCurrentViewState();
 	auto state = params.copyState();
 	const int count = guitarCount.load();
 	state.setProperty("guitars", count, nullptr);
@@ -1024,8 +1079,8 @@ void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock &destData)
 	for (int g = 0; g < count; ++g)
 	{
 		const auto patterns = tracks[(size_t)g]->getPatterns();
-		auto key = [g](const juce::String &k)
-		{ return GuitarTrack::paramId(g, k); };
+		auto key = [g](const juce::String& k)
+			{ return GuitarTrack::paramId(g, k); };
 		if (g == 0)
 			state.setProperty("song", juce::String(patterns[0].to_text()), nullptr);
 		state.setProperty(key("pattern_count"), (int)patterns.size(), nullptr);
@@ -1046,11 +1101,17 @@ void GRMGuitarProcessor::getStateInformation(juce::MemoryBlock &destData)
 	state.setProperty("ui_arp_pattern", persistentArpPattern.load(), nullptr);
 	state.setProperty("ui_fill_count", persistentFillCount.load(), nullptr);
 
+	auto existingView = state.getChildWithName("ViewState");
+	if (existingView.isValid())
+		state.removeChild(existingView, nullptr);
+
+	state.appendChild(sessionViewState.toValueTree(), nullptr);
+
 	if (auto xml = state.createXml())
 		copyXmlToBinary(*xml, destData);
 }
 
-void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
+void GRMGuitarProcessor::setStateInformation(const void* data, int sizeInBytes)
 {
 	auto xml = getXmlFromBinary(data, sizeInBytes);
 	if (!xml || !xml->hasTagName(params.state.getType()))
@@ -1059,8 +1120,8 @@ void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
 	const int count = juce::jlimit(1, MAX_GUITARS, (int)tree.getProperty("guitars", 1));
 	for (int g = 0; g < count; ++g)
 	{
-		auto key = [g](const juce::String &k)
-		{ return GuitarTrack::paramId(g, k); };
+		auto key = [g](const juce::String& k)
+			{ return GuitarTrack::paramId(g, k); };
 		std::vector<grmg::Song> loaded;
 		const int n = tree.getProperty(key("pattern_count"), 0);
 		for (int k = 0; k < juce::jmin(n, MAX_PATTERNS); ++k)
@@ -1077,9 +1138,7 @@ void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
 		}
 		if (loaded.empty())
 		{
-			grmg::Song empty;
-			empty.bars = 4;
-			loaded.push_back(empty);
+			loaded.push_back(grmg::Song::blank());
 		}
 		const auto arrangement = grmg::Arrangement::from_text(tree.getProperty(key("arrangement")).toString().toStdString(), (int)loaded.size());
 		tracks[(size_t)g]->setPatterns(loaded, (int)tree.getProperty(key("editing"), 0), arrangement);
@@ -1113,10 +1172,17 @@ void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
 	if (tree.hasProperty("ui_fill_count"))
 		persistentFillCount.store((int)tree.getProperty("ui_fill_count", 1));
 
-	for (auto id : {"song", "guitars", "selected", "seed",
+	for (auto id : { "song", "guitars", "selected", "seed",
 					"ui_key", "ui_scale", "ui_chord_root", "ui_chord_quality",
-					"ui_snap_index", "ui_strum_pattern", "ui_arp_pattern", "ui_fill_count"})
+					"ui_snap_index", "ui_strum_pattern", "ui_arp_pattern", "ui_fill_count" })
 		tree.removeProperty(id, nullptr);
+
+	auto viewTree = tree.getChildWithName("ViewState");
+	if (viewTree.isValid())
+	{
+		sessionViewState.fromValueTree(viewTree);
+		tree.removeChild(viewTree, nullptr);
+	}
 
 	params.replaceState(tree);
 	history.invalidate(); // another session: what the history holds belongs to the one before
@@ -1125,4 +1191,10 @@ void GRMGuitarProcessor::setStateInformation(const void *data, int sizeInBytes)
 	solver.notify();
 }
 
-juce::AudioProcessor *JUCE_CALLTYPE createPluginFilter() { return new GRMGuitarProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+	auto processor = std::make_unique<GRMGuitarProcessor>();
+	processor->loadIntro();
+	processor->getHistory().invalidate();
+	return processor.release();
+}

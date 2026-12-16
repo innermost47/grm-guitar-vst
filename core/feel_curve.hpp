@@ -3,7 +3,7 @@
 //
 // feel_curve.hpp
 //
-// The Feel of a pattern as the player plays it: its three lanes (force, timing, palm), one step per sixteenth,
+// The Feel of a pattern as the player plays it: its three lanes (force, timing, palm), at the stored resolution,
 // written in notches but played as a smooth curve through them (a monotone cubic: it never overshoots the steps), so
 // a stroke between two steps takes a value between theirs and nothing jumps. A pattern without lanes plays its Feel
 // preset, drawn from its meter (Meter): the Natural preset is the bar's accents of a pattern without lanes.
@@ -21,11 +21,11 @@ namespace grmg
     class FeelCurve
     {
     public:
-        // lanes: one step per sixteenth (empty: the preset's) over the pattern's `steps` sixteenths: the curve repeats
+        // lanes: at the stored resolution (empty: the preset's) over the pattern's `steps` sixteenths: the curve repeats
         // every `steps` (what is written past the pattern's end waits there, as notes do, until the pattern reaches it),
         // or every lane's length when the lanes are shorter
-        FeelCurve(const models::FeelLanes &lanes, int preset, const Meter &meter, int steps)
-            : lanes_(lanes.empty() ? preset_lanes(preset, meter, steps) : lanes),
+        FeelCurve(const models::FeelLanes &lanes, int preset, const Meter &meter, int steps, int rate = FEEL_BASE)
+            : lanes_(lanes.empty() ? preset_lanes(preset, meter, steps, rate) : lanes), rate_(rate),
               period_(std::max(1, std::min(steps, (int)lanes_.force.size())))
         {
         }
@@ -60,7 +60,7 @@ namespace grmg
         }
 
         // a preset's lanes over `steps` sixteenths: its force from the weights, no timing nor palm
-        static models::FeelLanes preset_lanes(int preset, const Meter &meter, int steps)
+        static models::FeelLanes preset_lanes(int preset, const Meter &meter, int steps, int rate = FEEL_BASE)
         {
             double mean = 0.0;
             for (int s = 0; s < meter.sixteenths(); ++s)
@@ -69,7 +69,7 @@ namespace grmg
             models::FeelLanes l;
             for (int s = 0; s < std::max(steps, 1); ++s)
             {
-                l.force.push_back(std::clamp((weight(preset, meter, s) - mean) / FEEL_WEIGHT_SPAN, -1.0, 1.0));
+                l.force.push_back(std::clamp((weight(preset, meter, s * FEEL_BASE / rate) - mean) / FEEL_WEIGHT_SPAN, -1.0, 1.0));
                 l.timing.push_back(0.0);
                 l.palm.push_back(0.0);
             }
@@ -77,14 +77,14 @@ namespace grmg
         }
 
     private:
-        // the curve through the steps of a lane at `beat` (a step every quarter of a beat): monotone cubic Hermite
+        // the curve through the steps of a lane at `beat` (at the stored resolution): monotone cubic Hermite
         // (Fritsch-Carlson slopes), wrapping every `period` steps
-        static double at(const std::vector<double> &lane, double beat, int period)
+        double at(const std::vector<double> &lane, double beat, int period) const
         {
             const int n = std::min(period, (int)lane.size());
             if (n <= 0)
                 return 0.0;
-            const double x = beat * 4.0;
+            const double x = beat * rate_;
             const int k = (int)std::floor(x);
             const double u = x - k;
             auto y = [&](int i) { return lane[(size_t)(((i % n) + n) % n)]; };
@@ -102,7 +102,7 @@ namespace grmg
         }
 
         models::FeelLanes lanes_;
-        int period_;
+        int rate_, period_;
     };
 
 } // namespace grmg

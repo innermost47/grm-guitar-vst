@@ -12,6 +12,15 @@ namespace ui
 {
     // Phosphor icons (fill style, MIT license) and the glyphs drawn for GRM Guitar (strum, arpeggio, the Feel steps', the loop and the full screen)
     inline constexpr std::array<IconFile, ICON_COUNT> ICON_FILES = {{
+        {IconId::tabStrings, "preview-strings.svg"},
+        {IconId::tabAttack, "preview-attack.svg"},
+        {IconId::tabBody, "preview-body.svg"},
+        {IconId::tabSensor, "preview-sensor.svg"},
+        {IconId::tabAmp, "preview-amp.svg"},
+        {IconId::tabRoom, "preview-room.svg"},
+        {IconId::tabPlayer, "preview-player.svg"},
+        {IconId::tabPlayback, "preview-playback.svg"},
+        {IconId::tabSpeaker, "preview-speaker.svg"},
         {IconId::play, "play.svg"},
         {IconId::stop, "stop.svg"},
         {IconId::arrowsClockwise, "arrows-clockwise.svg"},
@@ -40,7 +49,7 @@ namespace ui
         {IconId::floppyDisk, "floppy-disk.svg"},
         {IconId::stepsClone, "steps-clone.svg"},
         {IconId::stepsVary, "steps-vary.svg"},
-        {IconId::stepsDice, "steps-dice.svg"},
+        {IconId::stepsGesture, "steps-gesture.svg"},
         {IconId::loop, "loop.svg"},
         {IconId::cornersOut, "corners-out.svg"},
         {IconId::pick, "pick.svg"},
@@ -119,6 +128,8 @@ namespace ui
     // the Feel lanes under the roll (StepLane): force, timing, palm
     inline const juce::Colour FEEL_FORCE{juce::Colour(theme::defaultPalette.gold)};
     inline const juce::Colour FEEL_TIMING{juce::Colour(theme::defaultPalette.cyan)};
+    inline const juce::Colour PICK_DOWN{juce::Colour(theme::defaultPalette.sageGreen)};
+    inline const juce::Colour PICK_UP{juce::Colour(theme::defaultPalette.terracottaPale)};
     inline const juce::Colour FEEL_PALM{juce::Colour(theme::defaultPalette.mauve)};
     // the time grid of the roll and its lanes (TimeGrid): a bar, a beat, a step; the line between two lanes
     inline const juce::Colour GRID_BAR{TEXT.withAlpha(0.6f)};

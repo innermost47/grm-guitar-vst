@@ -166,7 +166,7 @@ namespace grmg
                 out.push_back({t, "left hand: " + hand.why});
             if (!strum_here)
             {
-                const std::string why = right_hand(struck, pick);
+                const std::string why = right_hand(struck, song.uses_pick(t, pick));
                 if (!why.empty())
                     out.push_back({t, "right hand: " + why});
             }
@@ -185,6 +185,8 @@ namespace grmg
         const double a = extra.start, b = extra.start + extra.length;
         Song local;
         local.bars = song.bars;
+        local.feel_rate = song.feel_rate;
+        local.feel.technique = song.feel.technique;
         local.beats_per_bar = song.beats_per_bar;
         for (const auto &n : song.notes)
             if (n.start < b - 1e-9 && n.start + n.length > a + 1e-9)

@@ -21,6 +21,7 @@
 #include "../core/engine.hpp"
 #include "../core/listener_path.hpp"
 #include "../core/output_punch.hpp"
+#include "../models/ui.hpp"
 #include "services/GuitarTuning.h"
 
 using namespace grmg;
@@ -77,6 +78,7 @@ public:
 	// ------------------------------------------------------------ patterns (message thread)
 	grmg::Song getSong() const; // the pattern being edited
 	void setSong(const grmg::Song &s);
+	void previewGesture(int pattern, const grmg::Song *song);
 	bool setPatternAt(int k, const grmg::Song &s); // false: there is no such pattern
 	std::vector<grmg::Song> getPatterns() const;
 	grmg::Arrangement getArrangement() const; // the order the patterns play in through the song
@@ -138,8 +140,9 @@ public:
 	double shownBeat() const { return engine.shown_beat.load(); }
 	bool patternMode = false, keys = false;
 
-	// interface -> audio thread: strings struck on the neck
-	void pluckFromInterface(int string, int fret, float velocity);
+	// Neck and roll previews from the interface to the audio thread.
+	void pluckFromInterface(int string, int fret, float velocity, double beat = 0.0, double pick = 0.0, int technique = 0);
+	void strumFromInterface(const models::RollStrum &strum, double tempo, double pick, int technique);
 	grmg::Song getPattern(int k) const;
 
 private:
@@ -174,7 +177,10 @@ private:
 	models::Settings solvedFor, compiledPlayer;
 	std::shared_ptr<const grmg::Model> model;
 	grmg::Compiler compiler;
-	int compiledSong = -1;
+	int compiledSong = -1, compiledPreview = -1;
+	std::atomic<int> previewVersion{0};
+	std::unique_ptr<grmg::Song> previewSong;
+	int previewPattern = -1;
 	unsigned compiledSeed = 0;
 	double compiledTempo = 0.0, modelRate = 0.0;
 	bool compiledLoop = false;
@@ -201,11 +207,7 @@ private:
 	void playPattern(int k, bool carry);
 	double patternBeat = 0.0;
 	int pos = 0;
-	struct UiPluck
-	{
-		int string, fret;
-		float velocity;
-	};
-	juce::AbstractFifo uiFifo{64};
-	std::array<UiPluck, 64> uiPlucks{};
+	void enqueuePreview(ui::Preview preview, int technique);
+	std::array<ui::Preview, 64> previews{};
+	juce::AbstractFifo uiFifo{(int)previews.size()};
 };

@@ -19,6 +19,7 @@ class Modal : public juce::Component
 public:
     explicit Modal(const juce::String &title);
 
+    void setBody(std::unique_ptr<juce::Component> body, int height);
     void setMessage(const juce::String &text);
 
     // a row under the message (the dialog owns it), as tall as one row of the design system
@@ -56,6 +57,8 @@ public:
     int getNumButtons() const { return (int)buttons.size(); }
 
 private:
+    std::unique_ptr<juce::Component> customBody;
+    int bodyHeight = 0;
     EquationsPanel side;
     juce::Label title, message;
     std::vector<std::unique_ptr<juce::Component>> rows;

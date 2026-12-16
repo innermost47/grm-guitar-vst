@@ -129,7 +129,7 @@ void MixerView::resized()
     {
         auto a = juce::Rectangle<int>((int)k * w, 0, w, getHeight()).reduced(appTheme.spacing.md);
         auto &s = strips[k];
-        s.name->setBounds(a.removeFromTop(appTheme.dimensions.modalRowHeight));
+        s.name->setBounds(a.removeFromTop(appTheme.dimensions.mixerNameHeight));
         a.removeFromTop(appTheme.spacing.md);
         s.out->setBounds(a.removeFromBottom(appTheme.dimensions.modalRowHeight));
         a.removeFromBottom(appTheme.spacing.base);
@@ -137,7 +137,8 @@ void MixerView::resized()
         s.mute->setBounds(ms.removeFromLeft(ms.getWidth() / 2).withSizeKeepingCentre(iconSize, muteSoloHeight));
         s.solo->setBounds(ms.withSizeKeepingCentre(iconSize, muteSoloHeight));
         a.removeFromBottom(appTheme.spacing.base);
-        auto knobs = a.removeFromBottom(juce::jmin(64, a.getHeight() / 3));
+        const int knob = appTheme.dimensions.mixerChannelKnob;
+        auto knobs = a.removeFromBottom(juce::jlimit(knob + 12, 2 * knob, a.getHeight() / 3));
         s.gain->setBounds(knobs.removeFromLeft(knobs.getWidth() / 2).withTrimmedTop(12));
         s.pan->setBounds(knobs.withTrimmedTop(12));
         a.removeFromBottom(appTheme.spacing.base);

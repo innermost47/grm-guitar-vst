@@ -31,9 +31,7 @@ GuitarTrack::GuitarTrack(juce::AudioProcessorValueTreeState &s, int i)
 		knobParams[k] = s.getRawParameterValue(paramId(KNOB_TUNABLES[k].id));
 	if (i > 0)
 	{
-		grmg::Song empty;
-		empty.bars = 4;
-		patterns = {empty};
+		patterns = {grmg::Song::blank()};
 	}
 }
 
@@ -139,6 +137,14 @@ grmg::Song GuitarTrack::getSong() const
 	return patterns[(size_t)juce::jlimit(0, (int)patterns.size() - 1, editing.load())];
 }
 
+void GuitarTrack::previewGesture(int pattern, const grmg::Song *song)
+{
+	std::lock_guard<std::mutex> lock(songLock);
+	previewPattern = pattern;
+	previewSong = song ? std::make_unique<grmg::Song>(*song) : nullptr;
+	previewVersion.fetch_add(1);
+}
+
 void GuitarTrack::setSong(const grmg::Song &s)
 {
 	{
@@ -219,9 +225,8 @@ void GuitarTrack::addPattern(bool duplicate)
 		}
 		else
 		{
-			fresh.bars = 1;
+			fresh = grmg::Song::blank(1, current.beats_per_bar);
 			fresh.tempo = current.tempo;
-			fresh.beats_per_bar = current.beats_per_bar;
 		}
 		fresh.key = current.key;
 		fresh.scale = current.scale;
@@ -357,9 +362,16 @@ void GuitarTrack::solveStep(double sr, unsigned seed, double tempo, bool loop, s
 	// 2) the patterns, played by the player network (only the changed ones when nothing else moved)
 	const int version = songVersion.load();
 	const bool everything = seed != compiledSeed || std::abs(tempo - compiledTempo) > 0.01 || loop != compiledLoop || model.get() != compiledModel || !samePlayer(s, compiledPlayer);
-	if (model && (version != compiledSong || everything))
+	const int audition = previewVersion.load();
+	if (model && (version != compiledSong || audition != compiledPreview || everything))
 	{
-		const auto songs = getPatterns();
+		std::vector<grmg::Song> songs;
+		{
+			std::lock_guard<std::mutex> lock(songLock);
+			songs = patterns;
+			if (previewSong && previewPattern >= 0 && previewPattern < (int)songs.size())
+				songs[(size_t)previewPattern] = *previewSong;
+		}
 		try
 		{
 			models::Settings ps = model->s; // the player settings of now, with the model's networks
@@ -393,6 +405,7 @@ void GuitarTrack::solveStep(double sr, unsigned seed, double tempo, bool loop, s
 			DBG("GRM compiler: " << e.what());
 		}
 		compiledSong = version;
+		compiledPreview = audition;
 		compiledSeed = seed;
 		compiledTempo = tempo;
 		compiledLoop = loop;
@@ -475,14 +488,26 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 		engine.knobs.*KNOB_TUNABLES[k].field = knobParams[k]->load();
 	engine.midi_strings = state.getRawParameterValue("midi_strings")->load() > 0.5f ? grmg::Engine::MidiStrings::channel_per_string
 																					: grmg::Engine::MidiStrings::automatic;
-	// strings struck on the neck
+	// A roll strum reaches each string at its own sample, even across audio blocks.
 	const auto scope = uiFifo.read(uiFifo.getNumReady());
 	auto play = [&](int start, int size)
 	{
 		for (int k = 0; k < size; ++k)
 		{
-			const auto &u = uiPlucks[(size_t)(start + k)];
-			engine.pluck_string(u.string, u.fret, u.velocity);
+			const auto &preview = previews[(size_t)(start + k)];
+			int first = -1;
+			for (int j = 0; j < NUM_STRINGS; ++j)
+			{
+				const int i = preview.up ? NUM_STRINGS - 1 - j : j;
+				const int fret = preview.frets[(size_t)i];
+				if (fret < 0 || fret >= NUM_FRETS)
+					continue;
+				if (first < 0)
+					first = j;
+				const auto &attack = preview.attacks[(size_t)i];
+				engine.pluck_string(i, fret, preview.velocity, -1.0, (j - first) * preview.secondsPerString,
+									preview.up, preview.pickDepth, attack.y0 > 0 ? &attack : nullptr);
+			}
 		}
 	};
 	play(scope.startIndex1, scope.blockSize1);
@@ -490,13 +515,45 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 	pos = 0;
 }
 
-void GuitarTrack::pluckFromInterface(int string, int fret, float velocity)
+void GuitarTrack::pluckFromInterface(int string, int fret, float velocity, double beat, double pick, int technique)
 {
+	ui::Preview preview;
+	preview.frets[(size_t)string] = fret;
+	preview.velocity = velocity;
+	preview.up = PickStroke::up(pick, beat);
+	preview.pickDepth = std::abs(pick);
+	enqueuePreview(preview, technique);
+}
+
+void GuitarTrack::strumFromInterface(const models::RollStrum &strum, double tempo, double pick, int technique)
+{
+	const double step = 60.0 / std::max(tempo, 1.0) / 4.0;
+	const double speed = stroke_speed(param("swing_cm") / 100.0, step);
+	enqueuePreview({strum.frets, strum.velocity, STRING_SPACING / speed, PickStroke::up(pick, strum.start), std::abs(pick)}, technique);
+}
+
+void GuitarTrack::enqueuePreview(ui::Preview preview, int technique)
+{
+	// Solve only the overridden contacts here. The audio thread consumes plain values.
+	const bool pick = technique == 0 ? param("attack") == 0 : technique > 0;
+	if (!pick)
+	{
+		preview.up = false;
+		preview.pickDepth = 0;
+	}
+	if (auto shown = getShownModel(); shown && shown->s.pick != pick)
+		for (int i = 0; i < NUM_STRINGS; ++i)
+		{
+			const int fret = preview.frets[(size_t)i];
+			if (fret < 0 || fret >= NUM_FRETS) continue;
+			const auto &sp = shown->string(i);
+			const auto &s = shown->s;
+			const auto a = pluck_network(sp.mu, sp.L, shown->tension[(size_t)i], fret, s.pluck, s.force, pick, s.pick_mm);
+			preview.attacks[(size_t)i] = {a["y0"], a["tau"], pick};
+		}
 	const auto scope = uiFifo.write(1);
 	if (scope.blockSize1 > 0)
-		uiPlucks[(size_t)scope.startIndex1] = {string, fret, velocity};
-	else if (scope.blockSize2 > 0)
-		uiPlucks[(size_t)scope.startIndex2] = {string, fret, velocity};
+		previews[(size_t)scope.startIndex1] = preview;
 }
 
 bool GuitarTrack::holdsMidiNote(int channel, int pitch) const
