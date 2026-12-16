@@ -422,14 +422,10 @@ void RollView::paint(juce::Graphics& g)
 		}
 	}
 	const auto& rings = ringCache;
-	std::array<int, NUM_STRINGS> before; // the fret of the note before on each string (its articulation's mark)
-	before.fill(-1);
 	for (size_t k = 0; k < song.notes.size(); ++k)
 	{
 		const auto& n = song.notes[k];
 		const auto r = noteRect(n);
-		const int previousFret = before[(size_t)n.string];
-		before[(size_t)n.string] = n.fret;
 		if (r.getRight() < GUTTER || r.getX() > right)
 			continue;
 		const auto c = STRING_COLOURS[n.string];
@@ -473,7 +469,11 @@ void RollView::paint(juce::Graphics& g)
 		g.drawText(ArticulationMarks::fretLabel(n) + (n.palm ? " PM" : ""), r.reduced(4, 0).toNearestInt(),
 			juce::Justification::centredLeft, true);
 		ArticulationMarks::drawOver(g, n, r);
-		ArticulationMarks::drawJoin(g, n, previousFret, r);
+		if (n.attack != models::RollNote::picked)
+		{
+			const int previous = contact_before(song, rings, k, song.length_beats(), looping, 60.0 / processor.getTempo()).fret;
+			ArticulationMarks::drawJoin(g, n, previous, r);
+		}
 	}
 	// gutter: the strings
 	g.setColour(PANEL);
@@ -682,7 +682,8 @@ void RollView::updateView()
 		findProblems();
 		repaint();
 	}
-	if (processor.readSettings().pick != problemsPick)
+	const auto settings = processor.readSettings();
+	if (settings.pick != problemsPick || settings.scale_mm != reachScale || processor.getTempo() != reachTempo)
 	{ // pick or fingers: other limits for the right hand
 		findProblems();
 		repaint();
@@ -943,9 +944,26 @@ void RollView::pushUndo()
 
 void RollView::findProblems()
 {
-	problemsPick = processor.readSettings().pick;
+	const auto settings = processor.readSettings();
+	problemsPick = settings.pick;
+	reachScale = settings.scale_mm;
+	reachTempo = processor.getTempo();
 	feelLanes[PICK_LANE]->setEnabled(song.has_pick(problemsPick));
 	problems = grmg::impossible_moments(song, problemsPick, true);
+	const double length = song.max_beats();
+	const auto contacts = ringing(song, length, false);
+	canJoin.assign(song.notes.size(), false);
+	for (size_t k = 0; k < song.notes.size(); ++k)
+	{
+		const auto& n = song.notes[k];
+		const auto previous = contact_before(song, contacts, k, length, false, 60.0 / reachTempo);
+		canJoin[k] = !n.dead && legato_reachable(n.string, previous, n.fret, reachScale / 1000.0);
+		if (n.attack == models::RollNote::tap && (n.dead || n.fret <= 0))
+			problems.push_back({n.start, "a tap needs a fretted note"});
+		if (n.attack == models::RollNote::legato && previous.fret > 0 && n.fret > 0 &&
+			n.fret != previous.fret && !canJoin[k])
+			problems.push_back({n.start, "legato stretch too wide, use Slide or Tap"});
+	}
 	overlaps = song.overlaps();
 }
 
@@ -1049,8 +1067,23 @@ models::ArticulationBrush RollView::shownArticulation() const
 	return brush;
 }
 
+bool RollView::canUseTool(ArticulationTool::Tool tool) const
+{
+	if (tool != ArticulationTool::tap && tool != ArticulationTool::legato && tool != ArticulationTool::slide)
+		return true;
+	for (size_t k = 0; k < song.notes.size(); ++k)
+	{
+		const auto& n = song.notes[k];
+		if (!n.selected) continue;
+		if (n.dead || (tool == ArticulationTool::legato ? k >= canJoin.size() || !canJoin[k] : n.fret <= 0))
+			return false;
+	}
+	return true;
+}
+
 void RollView::setTool(ArticulationTool::Tool tool, bool on)
 {
+	if (on && !canUseTool(tool)) return;
 	if (!anySelected())
 		ArticulationTool::set(brush, tool, on);
 	changeSelected([&](models::RollNote& n)
@@ -1564,10 +1597,11 @@ void RollView::mouseDown(const juce::MouseEvent& e)
 		ArticulationTool::apply(brush, n); // the palette's articulation
 		n.string = lane;
 		n.fret = brushFret[n.string];
+		if (n.attack == models::RollNote::tap && n.fret == 0) n.fret = 1;
 		n.start = start;
 		n.length = length;
 		if (audition)
-			processor.current().pluckFromInterface(n.string, n.fret, (float)n.velocity, start, song.pick_at(start), (int)song.control(song.feel.technique, start));
+			processor.current().pluckFromInterface(n.string, n.fret, (float)n.velocity, start, song.pick_at(start), (int)song.control(song.feel.technique, start), n.attack == grmg::models::RollNote::tap);
 		n.selected = true;
 		song.notes.push_back(n);
 		sel = { false, (int)song.notes.size() - 1 };

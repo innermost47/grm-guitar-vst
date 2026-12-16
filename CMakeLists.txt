@@ -182,6 +182,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/harmonic.svg
             assets/icons/headphones.svg
             assets/icons/legato.svg
+            assets/icons/tap.svg
             assets/icons/minus.svg
             assets/icons/music-notes.svg
             assets/icons/pick.svg

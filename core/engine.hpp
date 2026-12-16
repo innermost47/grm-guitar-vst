@@ -311,6 +311,14 @@ namespace grmg
 				s.on = false;
 			sym_set_ = false;
 		}
+		void tap_string(int i, int fret, double velocity)
+		{
+			if (!model_ || fret <= 0 || fret >= NUM_FRETS)
+				return;
+			++string_gen_[(size_t)i];
+			start(FrettingHand::contact(*model_, i, 0, fret, velocity / 0.8, true, live_palm_at(i, fret)));
+		}
+
 		// string i struck at `fret`, the pick at `at` (a share of the vibrating length; < 0: where the player strikes)
 		void pluck_string(int i, int fret, double velocity, double at = -1.0, double delay = 0.0, bool up = false, double pick_depth = 0.0, const models::PreviewAttack *attack = nullptr)
 		{
@@ -450,20 +458,17 @@ namespace grmg
 			if (slide && from > 0 && to > 0 && from != to)
 			{
 				const double L = m.string(i).L;
-				const double seconds = std::min(FrettingHand::slide_time(L, from, to, 1e9), LIVE_SLIDE_MAX_S);
+				const double seconds = std::min(FrettingHand::slide_time(m, i, from, to, 1e9), LIVE_SLIDE_MAX_S);
 				int at = from;
-				FrettingHand::slide(L, from, to, seconds, [&](double dt, int fret, bool up)
-									{
-					const models::Pluck p = up ? FrettingHand::land(m, i, fret, 0.0, live_palm_at(i, fret))
-											   : FrettingHand::leave(m, i, at, fret, 0.0, live_palm_at(i, fret));
+				FrettingHand::slide(L, from, to, seconds, [&](double dt, int fret, double speed)
+				{
+					const auto p = FrettingHand::wire(m, i, at, fret, speed, share, live_palm_at(i, fret));
 					at = fret;
 					schedule(dt, i, &p); });
 				return;
 			}
-			if (to > from)
-				start(FrettingHand::land(m, i, to, HAMMER_SHARE * share, live_palm_at(i, to)));
-			else if (to < from)
-				start(FrettingHand::leave(m, i, from, to, PULL_OFF_DEPTH * share, live_palm_at(i, to)));
+			if (to != from)
+				start(FrettingHand::contact(m, i, from, to, share, false, live_palm_at(i, to)));
 		}
 
 		// a gesture on string i in `seconds` (a pluck, or the fretting hand's damp when null)
@@ -543,6 +548,7 @@ namespace grmg
 		struct SqueakPlay
 		{
 			const std::vector<float> *sound = nullptr;
+			bool sliding = false;
 			size_t at = 0;
 			int string = 0;
 			void clear() { sound = nullptr; }
@@ -731,6 +737,7 @@ namespace grmg
 					if (!s.sound)
 					{
 						s.sound = &perf_->squeaks[(size_t)e.squeak];
+						s.sliding = e.sliding;
 						s.at = 0;
 						s.string = e.string;
 						break;
@@ -875,7 +882,20 @@ namespace grmg
 				for (int t = 0; t < n; ++t)
 					f[(size_t)t] = 0.0;
 
-				voices_[(size_t)i].render(f.data(), n, heard, fb_ptr);
+				double *drag = nullptr;
+				for (const auto &s : squeaks_)
+					if (s.sound && s.sliding && s.string == i)
+					{
+						if (!drag)
+						{
+							drag = others_.data();
+							std::fill_n(drag, n, 0.0);
+						}
+						const double coupled = model_->fingers[(size_t)i].transfer;
+						for (int t = 0; t < n && s.at + t < s.sound->size(); ++t)
+							drag[t] += coupled * (*s.sound)[s.at + t];
+					}
+				voices_[(size_t)i].render(f.data(), n, heard, fb_ptr, drag);
 				fading_[(size_t)i].render(f.data(), n, heard, fb_ptr);
 			}
 

@@ -3,8 +3,8 @@
 //
 // articulation_tool.hpp
 //
-// The roll's articulation tools (03/12/2026): what each one does to a note. An attack (pick, legato, slide) is one
-// of three; a bend, a vibrato, a harmonic (touched or pinched) is switched on or off, with how much of it. A brush
+// The roll's articulation tools (03/12/2026): what each one does to a note. An attack (pick, legato, slide, tap) is one
+// of four; a bend, a vibrato, a harmonic (touched or pinched) is switched on or off, with how much of it. A brush
 // holds them all: new notes take it, and a tool applied to notes changes only what that tool writes (switching a
 // vibrato on keeps the bend each note had).
 #pragma once
@@ -30,9 +30,10 @@ namespace grmg
 			bend,
 			vibrato,
 			harmonic, // touched: a finger lightly on a node
+			tap,
 			pinch	  // the thumb on the string just after the pick
 		};
-		static constexpr int TOOLS = 7;
+		static constexpr int TOOLS = 8;
 
 		// the bend of a shape (points over the note's length)
 		static std::vector<models::BendPoint> bend_points(int shape, double semitones)
@@ -84,6 +85,8 @@ namespace grmg
 			{
 			case pick:
 				return b.attack == models::RollNote::picked;
+			case tap:
+				return b.attack == models::RollNote::tap;
 			case legato:
 				return b.attack == models::RollNote::legato;
 			case slide:
@@ -108,9 +111,10 @@ namespace grmg
 			{
 			case pick:
 			case legato:
+			case tap:
 			case slide:
 				if (state)
-					b.attack = t == pick ? models::RollNote::picked : t == legato ? models::RollNote::legato
+					b.attack = t == tap ? models::RollNote::tap : t == pick ? models::RollNote::picked : t == legato ? models::RollNote::legato
 																				  : models::RollNote::slide;
 				break;
 			case bend:
@@ -164,6 +168,7 @@ namespace grmg
 			{
 			case pick:
 			case legato:
+			case tap:
 			case slide:
 				n.attack = b.attack;
 				break;

@@ -32,6 +32,10 @@ namespace grmg
             double end;
             bool lifted = false;
         };
+        const auto tapping = [&song](const Item &item)
+        {
+            return item.note >= 0 && song.notes[(size_t)item.note].attack == models::RollNote::tap;
+        };
         std::vector<Item> items;
         for (size_t k = 0; k < song.notes.size(); ++k)
         {
@@ -112,7 +116,7 @@ namespace grmg
                     std::vector<std::pair<int, int>> held;
                     for (size_t q = 0; q < items.size(); ++q)
                     {
-                        if (q == k)
+                        if (q == k || tapping(items[q]) != tapping(it))
                             continue;
                         const auto &o = items[q];
                         for (double shift : {0.0, loop ? length : FAR})
@@ -124,9 +128,9 @@ namespace grmg
                                 held.push_back({o.string, o.fret});
                         }
                     }
-                    const bool without = left_hand(held, thumb).possible;
+                    const bool without = left_hand(held, thumb && !tapping(it)).possible;
                     held.push_back({it.string, it.fret});
-                    if (without && !left_hand(held, thumb).possible)
+                    if (without && !left_hand(held, thumb && !tapping(it)).possible)
                     {
                         end = t;
                         break;
@@ -178,4 +182,47 @@ namespace grmg
         return r;
     }
 
+
+    // the note q's string rings up to its start: the note or strum string before it there (in a loop, one cycle
+    // earlier too) is not dead and rings to within LEGATO_GAP_S of it. A legato or slide note takes it over.
+    inline models::StringContact contact_before(const Song &song, const models::Ringing &rings, size_t q, double length, bool loop, double spb)
+    {
+        const auto &n = song.notes[q];
+        double latest = -1e300, until = -1e300;
+        models::StringContact source;
+        auto consider = [&](double start, double end, int fret, bool tapped)
+        {
+            for (int cycle = 0; cycle < (loop ? 2 : 1); ++cycle)
+            {
+                const double shift = cycle * length;
+                if (start - shift < n.start - 1e-9 && start - shift > latest)
+                {
+                    latest = start - shift;
+                    until = end - shift;
+                    source = {fret, tapped};
+                }
+            }
+        };
+        for (size_t j = 0; j < song.notes.size(); ++j)
+        {
+            const auto &o = song.notes[j];
+            if (j != q && o.string == n.string && o.start < length && o.fret >= 0 && o.fret < NUM_FRETS)
+                consider(o.start, rings.note_end[j], o.dead ? -1 : o.fret, o.attack == models::RollNote::tap);
+        }
+        for (size_t k = 0; k < song.strums.size(); ++k)
+        {
+            const auto &t = song.strums[k];
+            if (t.start < length && t.frets[(size_t)n.string] >= 0 && t.frets[(size_t)n.string] < NUM_FRETS)
+                consider(t.start, rings.strum_end[k][(size_t)n.string], t.frets[(size_t)n.string], false);
+        }
+        return until >= n.start - LEGATO_GAP_S / spb ? source : models::StringContact{};
+    }
+
+    inline bool legato_reachable(int string, models::StringContact from, int to, double scale)
+    {
+        if (from.fret < 0 || from.fret == to) return false;
+        // An open end needs no second finger. A tapped high note can release onto the other hand.
+        if (from.fret == 0 || to == 0 || (from.tapped && to < from.fret)) return true;
+        return left_hand({{string, from.fret}, {string, to}}, false, scale).possible;
+    }
 } // namespace grmg

@@ -56,16 +56,56 @@ namespace grmg
 			return pluck(m, i, to, depth / Y_REF, TAU_LIFT, at, models::Kind::lift, palm);
 		}
 
-		// how long a slide from `from` to `to` takes: the finger's travel at SLIDE_SPEED, at least SLIDE_MIN_S, at most
-		// SLIDE_SHARE_MAX of `room` (the time it has)
-		static double slide_time(double L, int from, int to, double room)
+		// The driver is the solved grip response, scaled by the player's attack.
+		static models::Pluck contact(const Model &m, int i, int from, int to, double effort, bool tap, const models::Palm *palm)
 		{
-			const double travel = std::abs(fret_x(L, to) - fret_x(L, from)) / SLIDE_SPEED;
+			const auto &finger = m.fingers[(size_t)i];
+			const double drive = effort * finger.drive * (tap ? std::sqrt(TAP_TRAVEL_RATIO) : 1.0);
+			const bool hammer = tap || to > from;
+			auto p = hammer ? land(m, i, to, HAMMER_SHARE * std::min(1.0, drive), palm)
+							: leave(m, i, from, to, PULL_OFF_DEPTH * drive, palm);
+			p.tau = finger.duration * (hammer ? 1.0 : TAU_LIFT / TAU_LAND) / std::max(drive / finger.drive, 0.1);
+			p.retained = finger.retain;
+			return p;
+		}
+
+		static double slide_time(const Model &m, int i, int from, int to, double room)
+		{
+			const double L = m.string(i).L;
+			const double travel = (PI / 2) * std::abs(fret_x(L, to) - fret_x(L, from)) / m.fingers[(size_t)i].speed;
 			return std::min(std::max(travel, SLIDE_MIN_S), SLIDE_SHARE_MAX * std::max(room, 0.0));
 		}
 
-		// the finger slides from `from` to `to` in `seconds`, at a steady speed from behind one fret to behind the
-		// other: step(dt, fret, up) each time a fret wire stops the string at `fret` (going up, once the finger is over
+		// Normalised half-cosine displacement, inverted at each wire. The same
+		// phase drives the winding noise, the vibrating length and the impact.
+		static double crossing(double fraction)
+		{
+			return std::acos(1 - 2 * std::clamp(fraction, 0.0, 1.0)) / PI;
+		}
+
+		static models::Pluck wire(const Model &m, int i, int from, int to, double speed, double effort, const models::Palm *palm)
+		{
+			const auto &finger = m.fingers[(size_t)i];
+			auto p = to > from ? land(m, i, to, 0, palm) : leave(m, i, from, to, 0, palm);
+			const double x = fret_x(p.place.L, to);
+			const double compliance = x * p.place.Leff / p.place.L;
+			const double speedRatio = speed / finger.speed;
+			// A wire changes the speaking length under continuous pressure.
+			// Combine the normal and tangential deflections into one initial
+			// shape. No separate impulse is sent straight to the soundboard.
+			const double gap = std::abs(fret_x(p.place.L, from) - x);
+			const double a = std::min(FINGER_BEHIND, gap / 2);
+			const double normal = gap > 0 ? finger.deflection * a * (gap - a) / gap : 0;
+			const double drag = compliance * finger.drag;
+			const double depth = std::hypot(drag, normal) * std::min(1.0, speedRatio) * effort;
+			p.gain = m.s.finger_noises ? std::min(depth, m.action[(size_t)to].h) / Y_REF : 0;
+			p.tau = CONTACT_TRAVEL / std::max(speed, 0.01);
+			p.retained = finger.retain;
+			return p;
+		}
+
+		// the finger slides from `from` to `to` in `seconds`, accelerating and braking from behind one fret to behind the
+		// other: step(dt, fret, speed) each time a fret wire stops the string at `fret` (going up, once the finger is over
 		// the wire behind it; going down, once it is behind the wire)
 		template <class Step>
 		static void slide(double L, int from, int to, double seconds, Step step)
@@ -77,7 +117,9 @@ namespace grmg
 			for (int f = from + dir;; f += dir)
 			{
 				const double wire = fret_x(L, dir > 0 ? f - 1 : f);
-				step(seconds * std::clamp((wire - r0) / (r1 - r0), 0.0, 1.0), f, dir > 0);
+				const double phase = crossing((wire - r0) / (r1 - r0));
+				const double speed = std::abs(r1 - r0) * (PI / 2) * std::sin(PI * phase) / std::max(seconds, 1e-6);
+				step(seconds * phase, f, speed);
 				if (f == to)
 					break;
 			}

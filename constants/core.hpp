@@ -186,8 +186,10 @@ namespace grmg
     constexpr double LEGATO_TIMING_SD = 0.004; // the fretting hand's own timing error (s, Looseness 1)
     // a hammer-on: the finger slams the string onto its fret from the action's height there (times the velocity
     // over 0.8); a pull-off: the finger drags the string aside by this (m) before it slips off and plucks it
+    // Reference grip (N), effective pad travel (m) and extra free travel for a tap.
+    constexpr double GRIP_REF = 0.6, CONTACT_TRAVEL = 0.00032, TAP_TRAVEL_RATIO = 1.6;
     constexpr double HAMMER_SHARE = 1.0, PULL_OFF_DEPTH = 0.0015;
-    // a slide: the finger travels at this speed along the neck (m/s), the string stopped by each fret wire it
+    // a slide: the finger peaks at this speed along the neck (m/s), the string stopped by each fret wire it
     // passes, at least SLIDE_MIN_S, at most SLIDE_SHARE_MAX of the note it leaves; from below, SLIDE_IN_FRETS lower
     constexpr double SLIDE_SPEED = 0.8, SLIDE_MIN_S = 0.03, SLIDE_SHARE_MAX = 0.5;
     constexpr int SLIDE_IN_FRETS = 3;

@@ -113,7 +113,7 @@ static void interfaceIconButtonsAreDescribedAndSquare()
               "host keeps Space");
         const auto theme = ui::theme::AppTheme::fromScale(1.0f);
         editor->setSize(theme.dimensions.editorMinWidth, theme.dimensions.editorMinHeight);
-        checkIconButtons(*editor, 46, "editor");
+        checkIconButtons(*editor, 47, "editor");
         std::vector<IconButton *> buttons;
         collectIconButtons(*editor, buttons);
         auto bounds = [&](IconId id)
@@ -140,7 +140,7 @@ static void interfaceIconButtonsAreDescribedAndSquare()
             if (button->getShownIcon() == IconId::arrowClockwise || button->getShownIcon() == IconId::arrowCounterClockwise)
                 check(button->findParentComponentOfClass<TransportBar>() != nullptr, "history buttons belong to the transport");
         editor->setSize(theme.dimensions.editorWidth * 2, theme.dimensions.editorHeight * 2);
-        checkIconButtons(*editor, 46, "scaled editor");
+        checkIconButtons(*editor, 47, "scaled editor");
         aligned(IconId::stepsGesture, IconId::ghost);
 
         // mute and solo on each guitar's strip

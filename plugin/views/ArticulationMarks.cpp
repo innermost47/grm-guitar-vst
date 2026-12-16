@@ -27,6 +27,12 @@ void ArticulationMarks::drawJoin(juce::Graphics &g, const RollNote &n, int previ
 		return;
 	const float x = r.getX(), reach = std::min(JOIN_REACH, r.getWidth() * 0.5f);
 	g.setColour(BETWEEN);
+	if (n.attack == RollNote::tap)
+	{
+		g.setFont(ui::font(LABEL_SIZE, true));
+		g.drawText("T", r.withHeight(12).translated(0, -13), juce::Justification::centred, false);
+		return;
+	}
 	if (n.attack == RollNote::legato)
 	{ // a slur over the note's start, its letter above it
 		juce::Path slur;

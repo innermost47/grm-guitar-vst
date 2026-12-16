@@ -37,6 +37,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 
 	contentRoot.addAndMakeVisible(neck);
 	contentRoot.addAndMakeVisible(tools);
+	tools.available = [this](ToolPalette::Tool t) { return roll.canUseTool(t); };
 	tools.shown = [this]
 		{ return roll.shownArticulation(); };
 	tools.onSet = [this](ToolPalette::Tool t, bool on)

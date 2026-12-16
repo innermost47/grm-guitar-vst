@@ -25,7 +25,17 @@ void ToolPalette::refresh()
 	const auto b = shown();
 	for (int k = 0; k < ArticulationTool::TOOLS; ++k)
 	{
-		const bool on = ArticulationTool::on(b, (Tool)k);
+		const auto tool = (Tool)k;
+		const bool enabled = !available || available(tool);
+		auto& button = *buttons[(size_t)k];
+		if (enabled != button.isEnabled())
+		{
+			button.setEnabled(enabled);
+			button.setTooltip(enabled ? ui::ARTICULATION_TOOLS[(size_t)k].tooltip :
+				tool == ArticulationTool::legato ? "Needs a ringing note within reach. Try Tap or Slide." :
+				"Select a fretted, sounding note.");
+		}
+		const bool on = ArticulationTool::on(b, tool);
 		if (buttons[(size_t)k]->getToggleState() != on)
 			buttons[(size_t)k]->setToggleState(on, juce::dontSendNotification);
 	}
@@ -33,7 +43,8 @@ void ToolPalette::refresh()
 
 void ToolPalette::click(Tool t)
 {
-	const bool attack = t == ArticulationTool::pick || t == ArticulationTool::legato || t == ArticulationTool::slide;
+	if (available && !available(t)) return;
+	const bool attack = t == ArticulationTool::tap || t == ArticulationTool::pick || t == ArticulationTool::legato || t == ArticulationTool::slide;
 	const bool on = shown && ArticulationTool::on(shown(), t);
 	if (attack || !on)
 	{
@@ -100,7 +111,8 @@ void ToolPalette::showAmounts(Tool t)
 
 void ToolPalette::resized()
 {
-	const int n = ArticulationTool::TOOLS, size = appTheme.dimensions.iconButton;
+	const int n = ArticulationTool::TOOLS;
+	const int size = std::max(1, std::min(appTheme.dimensions.iconButton, (getHeight() - (n + 1) * appTheme.spacing.xs) / n));
 	const int gap = juce::jlimit(appTheme.spacing.xs, appTheme.spacing.xl, (getHeight() - n * size) / (n + 1));
 	int y = gap;
 	for (auto &b : buttons)
