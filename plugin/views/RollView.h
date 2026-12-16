@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The guitar roll: six lanes, one per string (string 1 on top, as in a tablature), a lane of strums, and under them
-// the pattern's three Feel lanes (force, timing, palm: StepLane).
+// the pattern's four Feel lanes (force, timing, palm, pick: StepLane).
 // A note is a fret on a string; it rings until its end or until its string plays again.
 #pragma once
 
@@ -15,6 +15,7 @@
 #include "../../constants/ui.hpp"
 
 #include "../../core/articulation_tool.hpp"
+#include <optional>
 #include "../../core/chords.hpp"
 #include "../../core/playability.hpp"
 #include "../../core/ringing.hpp"
@@ -34,7 +35,7 @@ public:
 	~RollView() override;
 
 	// the tools of the toolbar
-	int chordRoot = 7, chordQuality = 0;			// the chord of new strums and fills (G major)
+	int chordRoot = 0, chordQuality = 0;			// the chord of new strums and fills
 	models::Chord currentChord() const;				// its shape on this guitar's tuning (chords.hpp: the hand chooses it)
 	std::array<int, NUM_STRINGS> openNotes() const; // this guitar's open strings, low to high
 	// the span of the selection (false: nothing selected)
@@ -52,12 +53,18 @@ public:
 	void setTool(ArticulationTool::Tool tool, bool on);
 	void chooseAmount(ArticulationTool::Tool tool, double amount, int shape);
 	juce::Range<int> stringRows() const; // from the top of string 1 to the bottom of the strum lane
-	std::function<void()> onPlayToggle, onChanged;
+	std::function<void()> onChanged;
 
 	void reload();	   // the processor's song (after a state load)
 	void updateView(); // follows the processor (the pattern, the guitar, a song written by the history): every frame
 	// the stretch selected in a Feel lane (steps [from, to)); false: none
-	bool feelSelection(int& from, int& to) const;
+	bool noteSteps(int& first, int& end) const;
+	bool feelSelection(int& from, int& to, int lane = -1) const;
+	int gridRate() const { return (int)std::lround(1.0 / snap); }
+	void setSnap(double value);
+	std::function<void(int)> onGenerate;
+	int openedStep = -1;
+	void flushFeelClicks();
 	const grmg::Song& getSong() const { return song; }
 	// one undoable change; fit: the song grows to hold what was written (not when its length is chosen)
 	void edit(const std::function<void(grmg::Song&)>& change, bool fit = true);
@@ -95,7 +102,12 @@ public:
 		repaint();
 	}
 
+	void useKeyChord();
+
 private:
+	void rememberChord(const models::RollStrum& strum);
+	std::optional<models::Chord> lastChordShape;
+	std::array<int, NUM_STRINGS> chordTuning{};
 	GRMGuitarProcessor& processor;
 	grmg::Song song;
 	std::string before; // the pattern's text as the edit under way found it: what the history records the edit from
@@ -123,7 +135,7 @@ private:
 	std::vector<juce::Rectangle<float>> blocked;
 	std::string blockedKey;
 	void refreshBlocked();
-	double fittedLength(int string, double start) const;
+	double fittedLength(int lane, double start) const;
 	models::Ringing ringCache;
 	std::string ringKey; // a new note: no longer than the room before the next one
 	int brushFret[6] = { 0, 0, 0, 0, 0, 0 };
@@ -176,7 +188,7 @@ private:
 	void toggleStop(double beat);					  // a hand stop there (or none if there was one)
 	double stopBeat(float x) const;					  // the beat a hand stop goes to: on the grid's steps and between them
 	double stopAt = 0.0;							  // where the last right click was (the menu's hand stop)
-	double nextPluck(int string, double after) const; // when the string is played again
+	double nextPluck(int lane, double after) const; // next attack on this string or in the strum lane
 	void showMenu(const Selection& s);
 	void changeSelected(const std::function<void(models::RollNote&)>& note, const std::function<void(models::RollStrum&)>& strum);
 	void deleteSelected();
@@ -214,11 +226,11 @@ private:
 	std::array<int, NUM_STRINGS> shownOpenNotes{};
 
 	// the Feel lanes: the pattern's lanes as shown (written, or its preset's), one StepLane each
-	std::array<std::unique_ptr<StepLane>, 3> feelLanes;
+	std::array<std::unique_ptr<StepLane>, FEEL_LANES> feelLanes;
 	models::FeelLanes shownFeel;
 	void refreshFeel();
 	int feelHeight() const;
-	std::vector<double>& feelLane(models::FeelLanes& l, int k) const { return k == 0 ? l.force : (k == 1 ? l.timing : l.palm); }
+
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RollView)
 };

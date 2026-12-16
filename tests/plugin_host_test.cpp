@@ -17,7 +17,7 @@
 
 int main(int argc, char** argv) {
     juce::ScopedJuceInitialiser_GUI init;
-    std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
+    std::unique_ptr<juce::AudioProcessor> plugin = std::make_unique<GRMGuitarProcessor>(); // single-track host fixture
     const double sr = 48000.0;
     const int block = 512;
     plugin->setPlayConfigDetails(0, 2, sr, block);

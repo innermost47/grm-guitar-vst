@@ -50,6 +50,7 @@ namespace ui::theme
 	{
 		int baseModalWidth = 600;
 		int baseModalHeight = 400;
+		int gestureHeight = 428;
 		int modalSideWidth = 150; // the column of the equations on the left of every dialog
 		int modalMinHeight = 300; // a dialog grows with its text from there (up to baseModalHeight)
 		int modalPadding = 18;
@@ -65,25 +66,25 @@ namespace ui::theme
 		int editorHeight = 820;
 		int editorMinWidth = 1480; // the roll's two bars fit beside the sidebar
 		int editorMinHeight = 760;
-		int sidebarPercent = 25;
-		int sideTabWidth = 108;
-		int sideTabHeight = 30;
+		int sidebarPercent = 23;
+		int sideTabHeight = 22;
 		int presetRowHeight = 34;
 		int mixerStripWidth = 100;
 		int vuMeterWidth = 16;
-		int feelLaneHeight = 50;
+		int feelLaneHeight = 38;
 		// the top line (presets, transport, title), the networks' figures under the settings, the mixer's share of the
 		// height above the roll, the neck's share of the width beside the mixer and its height
 		int topLineHeight = 44;
 		int titleWidth = 300;
 		int networksHeight = 180;
 		int mixerPercent = 30;
-		int neckPercent = 42;
+		int neckPercent = 44;
 		int neckHeight = 160;
 		int minSmallBtnWidth = 24;
 		int minSmallBtnHeight = 24;
 		int iconButton = 24;
-		int mixerToggleHeight = 20; // the mute and solo of a mixer strip: as wide as an icon button, lower on purpose
+		int mixerNameHeight = 21;
+		int mixerToggleHeight = 18; // the mute and solo of a mixer strip: as wide as an icon button, lower on purpose
 		int iconButtonPadding = 5;
 		int sampleDetailHeightVst = 122;
 		int sampleDetailHeightStandalone = 94;
@@ -158,6 +159,7 @@ namespace ui::theme
 
 			theme.dimensions.baseModalWidth = static_cast<int>(600 * uiScale);
 			theme.dimensions.baseModalHeight = static_cast<int>(400 * uiScale);
+			theme.dimensions.gestureHeight = static_cast<int>(428 * uiScale);
 			theme.dimensions.modalSideWidth = static_cast<int>(150 * uiScale);
 			theme.dimensions.modalMinHeight = static_cast<int>(300 * uiScale);
 			theme.dimensions.modalPadding = static_cast<int>(18 * uiScale);
@@ -171,12 +173,11 @@ namespace ui::theme
 			theme.dimensions.editorHeight = static_cast<int>(820 * uiScale);
 			theme.dimensions.editorMinWidth = static_cast<int>(1480 * uiScale);
 			theme.dimensions.editorMinHeight = static_cast<int>(760 * uiScale);
-			theme.dimensions.sideTabWidth = static_cast<int>(108 * uiScale);
-			theme.dimensions.sideTabHeight = static_cast<int>(30 * uiScale);
+			theme.dimensions.sideTabHeight = static_cast<int>(22 * uiScale);
 			theme.dimensions.presetRowHeight = static_cast<int>(34 * uiScale);
 			theme.dimensions.mixerStripWidth = static_cast<int>(100 * uiScale);
 			theme.dimensions.vuMeterWidth = static_cast<int>(16 * uiScale);
-			theme.dimensions.feelLaneHeight = static_cast<int>(50 * uiScale);
+			theme.dimensions.feelLaneHeight = static_cast<int>(38 * uiScale);
 			theme.dimensions.topLineHeight = static_cast<int>(44 * uiScale);
 			theme.dimensions.titleWidth = static_cast<int>(300 * uiScale);
 			theme.dimensions.networksHeight = static_cast<int>(180 * uiScale);
@@ -184,7 +185,8 @@ namespace ui::theme
 			theme.dimensions.minSmallBtnWidth = static_cast<int>(24 * uiScale);
 			theme.dimensions.minSmallBtnHeight = static_cast<int>(24 * uiScale);
 			theme.dimensions.iconButton = static_cast<int>(24 * uiScale);
-			theme.dimensions.mixerToggleHeight = static_cast<int>(20 * uiScale);
+			theme.dimensions.mixerNameHeight = static_cast<int>(21 * uiScale);
+			theme.dimensions.mixerToggleHeight = static_cast<int>(18 * uiScale);
 			theme.dimensions.iconButtonPadding = static_cast<int>(5 * uiScale);
 			theme.dimensions.sampleDetailHeightVst = static_cast<int>(122 * uiScale);
 			theme.dimensions.sampleDetailHeightStandalone = static_cast<int>(94 * uiScale);

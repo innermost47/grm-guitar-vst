@@ -67,6 +67,7 @@ public:
 	juce::String getGuitarName(int g) const;
 	// a tablature's guitars in place of these: as many guitars as it has (the first ones keep their sound), each with
 	// its track's tuning, its patterns and their arrangement; the first one selected
+	void loadIntro();
 	void openTablature(const std::vector<grmg::models::TabGuitar> &guitars);
 
 	// presets: the sound of guitar g, every parameter but its mixer strip (applied: one the preset does not name goes
@@ -85,6 +86,11 @@ public:
 	// ------------------------------------------------------------ the guitar roll of the selected guitar
 	grmg::Song getSong() const { return current().getSong(); }
 	void setSong(const grmg::Song &s);
+	void previewGesture(int track, int pattern, const grmg::Song *s)
+	{
+		guitar(track).previewGesture(pattern, s);
+		solver.notify();
+	}
 	// pattern k of guitar g written back by the history (an undo or a redo), and shown: false if it is not there
 	bool restorePattern(int g, int k, const grmg::Song &s);
 	EditHistory &getHistory() { return history; }

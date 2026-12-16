@@ -144,7 +144,7 @@ namespace grmg
 							t.fret = s.frets[(size_t)i];
 							t.velocity = s.velocity;
 							t.palm = s.palm;
-							all.push_back({shift + s.start, shift + s.start + s.length, t, s.up ? models::TabBeat::up : models::TabBeat::down});
+							all.push_back({shift + s.start, shift + s.start + s.length, t, song.up_at(s.start) ? models::TabBeat::up : models::TabBeat::down});
 						}
 				if (period <= 0.0)
 					break;

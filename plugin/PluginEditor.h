@@ -38,6 +38,7 @@ public:
 	void mouseEnter(const juce::MouseEvent& e) override;
 	bool keyPressed(const juce::KeyPress& key) override;
 
+	void showGestures(int lane);
 	void openTablatureFile(const juce::File& file);
 
 	void paintContent(juce::Graphics& g);
@@ -82,18 +83,17 @@ private:
 	IconButton exportButton{ Icon::exportFile, "Export WAV: render the whole roll with the body and the room to a WAV file" };
 	IconButton openTabButton{ Icon::tablature, "Open a tablature (Guitar Pro): its guitars, their tunings and patterns take this session's place" };
 	std::unique_ptr<juce::FileChooser> chooser;
-	juce::Label status;
+	juce::Label status, networkTitle, mixerTitle, fillLabel;
+	void layoutRollControls(juce::Rectangle<int> area);
 
-	juce::ComboBox rootBox, qualityBox, strumBox, arpBox, snapBox, barsBox, fillCount;
+	juce::ComboBox strumBox, arpBox, snapBox, barsBox, fillCount;
 	juce::ComboBox keyBox, scaleBox;
 	juce::Label keyLabel;
 	IconButton fillStrums{ Icon::strum, "Fill strums: the selection (or the bars from the current one) strummed with the chord" };
 	IconButton fillArp{ Icon::arpeggio, "Fill arpeggio: the selection (or the bars from the current one) picked string by string with the chord" };
 	IconButton clearBar{ Icon::eraser, "Clear bar: remove every note of the current bar" };
-	IconButton undoButton{ Icon::arrowCounterClockwise, "Undo (Ctrl+Z)" };
-	IconButton redoButton{ Icon::arrowClockwise, "Redo (Ctrl+Y)" };
-	IconButton demoButton{ Icon::musicNotes, "Demo song: replace the roll with the demo song (undo brings it back)" };
-	juce::Label chordLabel, barLabel, snapLabel, songLabel, help;
+	IconButton demoButton{ Icon::musicNotes, "Load Patio de luz, the two-guitar flamenco demo (undo brings the session back)" };
+	juce::Label strumLabel, arpLabel, nextChord, snapLabel, songLabel, help;
 
 	// the pattern's Feel: its preset (it draws the lanes again), its depth, and what writes its lanes for the player
 	juce::ComboBox feelBox;
@@ -102,7 +102,7 @@ private:
 	std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment> feelDepthAttachment;
 	IconButton cloneSteps{ Icon::stepsClone, "Clone: the Feel of the selected steps (or of the current bar) over the bars after it" };
 	IconButton varySteps{ Icon::stepsVary, "Variation: the selected steps (or the current bar) played another way, the strong beats kept" };
-	IconButton grooveSteps{ Icon::stepsDice, "New groove: a Feel drawn at random from the meter (the selected steps, or the whole pattern)" };
+	IconButton grooveSteps{ Icon::stepsGesture, "Generate a performance across the Feel lanes. Click a lane name for its own curves." };
 	void feelRange(int& from, int& to) const; // the steps the Feel buttons act on
 
 	juce::ComboBox patternBox, midiModeBox;
@@ -114,6 +114,8 @@ private:
 
 	IconButton addGuitarButton{ Icon::plus, "Add a guitar to this plugin (up to 8), with its own settings, patterns and mixer strip" };
 	IconButton removeGuitarButton{ Icon::minus, "Remove the selected guitar (the ones after it move down)" };
+	IconButton auditionButton{ Icon::tabSpeaker, "Hear notes and strums when writing in the roll", Behaviour::toggle };
+	std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> auditionAttachment;
 	IconButton ghostsButton{ Icon::ghost, "Other guitars: show their notes, faint, behind this guitar's roll", Behaviour::toggle };
 	std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> ghostsAttachment;
 	int shownGuitarVersion = -1;
@@ -121,7 +123,7 @@ private:
 	int activePatternIndex = 0;
 	void rebuildGuitars();
 	PresetBar presets; // the selected guitar's
-	juce::Label patternLabel, midiLabel, keyHint;
+	juce::Label patternLabel, midiLabel;
 	std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> midiModeAttachment;
 	int shownPatterns = -1, shownEditing = -1;
 	void refreshPatterns();
@@ -135,7 +137,6 @@ private:
 	void showUpdate(const grmg::models::Release& release);
 
 	void updateEditor();
-	void togglePlay();
 	void refreshTools();
 
 	class ContentRoot : public juce::Component

@@ -67,6 +67,7 @@ namespace grmg
     constexpr int NUM_FRETS = 20;
     constexpr int NUM_FRETS_UI = 20;
     constexpr int NUM_STRINGS = 6;
+    constexpr int STRUM_ROW = NUM_STRINGS; // the roll lane after the six strings
     constexpr int SYMPATHY_MODES = 40;
 
     // ---- the hard attack (Voicing): frets, pick contact, tension
@@ -269,8 +270,34 @@ namespace grmg
     // gives the bar's accents as before the lanes), a timing step of 1 this late (s), a palm step of 1 this share of
     // the full palm's pressure (a light palm: the note's Palm mute is the full one); edited in FEEL_NOTCHES notches
     constexpr double FEEL_LANE_DEX = 0.105, FEEL_LANE_TIMING_S = 0.03, PALM_LANE_SHARE = 0.35;
+    constexpr int FEEL_LANES = 4;
+    constexpr int PICK_LANE = FEEL_LANES - 1;
+    constexpr double PICK_LIGHT = 0.25; // gentle alternate strokes on a fresh roll
+    constexpr double PICK_NOMINAL = 0.5; // the configured angle in either direction
+    constexpr double PICK_MAX_DEGREES = 90.0;
     constexpr int FEEL_NOTCHES = 16;
-    constexpr double FEEL_STEP_BEATS = 0.25; // a Feel lane's step: a sixteenth
+    constexpr int TECHNIQUE_LANE = FEEL_LANES + 2;
+    constexpr int FEEL_STORAGE_LANES = TECHNIQUE_LANE + 1;
+    inline constexpr const char *GESTURE_LANES[] = {"Force", "Timing", "Palm", "Pick"};
+    inline constexpr const char *GESTURE_PROFILES[] = {"Natural", "Tight", "Laid back", "Aggressive", "Punk",
+        "Thrash", "Djent", "Funk", "Blues", "Folk", "Waltz", "Gallop", "Backbeat", "Offbeat", "Flat"};
+    inline constexpr const char *GESTURE_SHAPES[FEEL_LANES][12] = {
+        {"Crescendo", "Decrescendo", "Swell", "Pulse", "Backbeat", "Gallop", "Ghost notes", "Organic", "Fatigue", "Offbeat", "Waltz", "Flat"},
+        {"On grid", "Laid back", "Pushed", "Swing", "Shuffle", "Rush", "Drag", "Push and pull", "Organic drift", "Phrase ending", "Rise", "Fall"},
+        {"Tighten", "Open up", "Swell", "Chug", "Accent release", "Breathing", "Gallop", "Breakdown", "Organic contact", "Progressive release", "Light touch", "Open"},
+        {"Alternate light", "Alternate heavy", "Downpicking", "Upstrokes", "Gallop", "Reverse gallop", "Economy", "Crescendo", "Relaxation", "Organic wrist", "Fatigue", "Automatic"}};
+    // Force, Timing, Palm, Pick, intensity and motion (percent).
+    inline constexpr int GESTURE_PARTS[][6] = {
+        {3,8,10,0,65,25}, {3,0,10,0,36,4}, {7,1,1,0,52,30}, {3,2,3,1,92,24},
+        {4,2,8,2,80,30}, {3,0,3,1,90,16}, {6,0,4,2,96,12}, {6,7,4,9,83,36},
+        {7,4,10,9,76,45}, {3,8,11,9,58,35}, {10,7,10,0,70,25}, {5,0,6,4,86,20},
+        {4,1,4,0,76,25}, {9,3,4,9,70,27}, {11,0,11,11,0,0}};
+    static_assert(std::size(GESTURE_PARTS) == std::size(GESTURE_PROFILES));
+    constexpr int INTRO_BARS = 6, INTRO_BEATS = 12, INTRO_TEMPO = 184;
+    constexpr int INTRO_CHURCH = 3, INTRO_BRICK = 0, INTRO_NYLON = 7, INTRO_CEDAR = 2;
+    constexpr float INTRO_PAN = 0.32f, INTRO_DISTANCE = 0.3f;
+    constexpr int FEEL_BASE = 4, FEEL_RESOLUTION = 24; // common denominator of binary and triplet snap
+    constexpr double FEEL_STEP_BEATS = 1.0 / FEEL_BASE; // a Feel lane's step: a sixteenth
     // the Feel presets: the weight of each place of the bar, as the force step it gives is (weight - mean) / span
     constexpr double FEEL_WEIGHT_SPAN = 0.7;
     enum FeelPreset

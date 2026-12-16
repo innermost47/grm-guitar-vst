@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.7.1 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.8.0 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -187,6 +187,15 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/pick.svg
             assets/icons/pinch-harmonic.svg
             assets/icons/play.svg
+            assets/icons/preview-strings.svg
+            assets/icons/preview-attack.svg
+            assets/icons/preview-body.svg
+            assets/icons/preview-sensor.svg
+            assets/icons/preview-amp.svg
+            assets/icons/preview-room.svg
+            assets/icons/preview-player.svg
+            assets/icons/preview-playback.svg
+            assets/icons/preview-speaker.svg
             assets/icons/plus.svg
             assets/icons/slide.svg
             assets/icons/speaker-slash.svg
@@ -195,7 +204,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/tablature.svg
             assets/icons/steps-clone.svg
             assets/icons/steps-vary.svg
-            assets/icons/steps-dice.svg
+            assets/icons/steps-gesture.svg
             assets/icons/loop.svg
             assets/icons/corners-out.svg
             assets/icons/trash.svg
@@ -229,6 +238,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/widgets/VuMeter.cpp
         plugin/widgets/SideTabs.cpp
         plugin/widgets/StepLane.cpp
+        plugin/widgets/GesturePanel.cpp
         plugin/widgets/StepSelection.cpp
         plugin/widgets/TimeGrid.cpp
         plugin/widgets/ToolPalette.cpp

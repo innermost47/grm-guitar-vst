@@ -17,7 +17,13 @@ Curious how it works, want to add a feature, or build your own instrument on the
 
 Thank you to all three for taking the time to try it and write about it.
 
-![GRM Guitar playing its demo song](docs/screenshot.png)
+![GRM Guitar playing Patio de luz](docs/screenshot.png)
+
+**Patio de luz** opens a new session with a flamenco duet for two nylon-string guitars.
+Both guitars are picked close to the bridge. The rhythm guitar sits 32% left and the melody 32% right. Both use Church with Painted brick
+and the listener at 0.3 m. Six twelve-beat cycles at 184 bpm each have their own Force, Timing
+and Palm curves. Double-click a curve to explore the phrasing. **Load duo** restores the piece
+after confirmation and can be undone in one step.
 
 ## Tracks composed with GRM Guitar
 
@@ -193,7 +199,9 @@ One lane per string (string 1 on top, as in a tablature) and a lane of strums.
 - **Strums**: a chord shape swept down or up. **Chords**: every root with its sharp and flat names, 16 kinds
   (major, minor, 7, m7, maj7, 6, m6, sus2, sus4, add9, 9, power, dim, aug, m7b5, dim7). The shapes are not written by
   hand: the left-hand network chooses the easiest playable one for the guitar's tuning (the usual open shapes stay
-  in standard tuning).
+  in standard tuning). Click a strum or edit it to reuse its shape. **Next** under the neck shows the chord
+  for the next strum or fill. Changing **Key** sets the pattern's harmony and suggests its tonic chord.
+  The speaker button previews notes and strums when placed.
 - **Fill strums / Fill arpeggio**: over the selection (any length) or over the bars from the current one. The
   chords already written there are kept: the pattern only gives the rhythm (select held notes and fill strums to
   strum them).
@@ -203,7 +211,7 @@ One lane per string (string 1 on top, as in a tablature) and a lane of strums.
 - **Loop**: two flags in the ruler. Writing past the end does not change the length or the loop; pulling the end
   flag past the end makes the song longer.
 - Multiple selection (Ctrl+click, Ctrl or Shift+drag a rectangle, Ctrl+A), copy, cut, paste, duplicate (also
-  between two instances), undo, arrows, Ctrl+wheel zoom, Space play. The roll follows the playhead or not
+  between two instances), undo, arrows, Ctrl+wheel zoom, Space to play or stop in the standalone editor outside text entry and dialogs. The roll follows the playhead or not
   ("Follow playhead").
 
 ## Undo and redo
@@ -216,17 +224,51 @@ loading a session clears the history.
 
 ## The Feel lanes
 
-Under the roll, three lanes give each pattern its feel, one step per sixteenth: **Force** (which strokes hit
-harder), **Timing** (which ones lean ahead or behind) and **Palm** (a light palm on some strokes; the Palm mute of a
-note stays the full one).
-- Steps are drawn in notches (Shift: freely); the player plays a smooth curve through them.
+The four lanes below the roll follow **Snap**, from quarters to thirty-seconds, including eighth
+and sixteenth triplets. Switching the viewing grid preserves finer edits. Drawing replaces the
+interval under the edited step.
+- **Force**, **Timing** and **Palm** control accents, timing and palm contact. Draw in notches or
+  hold Shift to draw freely. The player follows a smooth curve through the steps.
+- **Pick** controls notes and strums. Drag above the centre for a downstroke or below for an upstroke.
+  New patterns alternate gently every sixteenth.
+  Moving farther from the centre increases the angle. Halfway to either edge uses the instrument's
+  configured angle. The centre follows the arm automatically. Right-click the Pick lane for Arm, Alternate,
+  All down or All up. Alternate writes gentle down and up strokes on the selected steps or the
+  whole pattern, starting down and skipping finger passages.
+- **Right-click any Feel lane** to choose **Pick**, **Fingers** or **Guitar setting**. Selected steps
+  on that lane take priority, followed by the time span of selected notes and strums. With no selection,
+  right-click a bar to change that bar or the lane name to change the pattern. The menu shows the scope.
+  The menu reopens on the explicit choice even when it matches the guitar setting.
+  Notes and strums use the technique at their start. Finger passages ignore stored angles and show a
+  subdued line. Switching back to Pick restores the angles. The whole Pick lane dims for an all-finger part.
 - Edited as the roll's notes: Ctrl+drag draws a lasso (Ctrl+Shift adds), Ctrl+click adds or removes a step, Ctrl+drag
   a selected step moves the selection (by steps and notches); copy, cut, paste (where the marker shows, past the
   pattern's end too), duplicate, undo and redo (Ctrl+Z, Ctrl+Shift+Z, Ctrl+Y).
 - Notes copied, pasted or duplicated on the roll take the Feel steps under them along.
+  Deleting notes or strums clears Force, Timing and Palm and restores gentle alternate picking on
+  vacated steps. Shared steps keep their settings. Removing the last event resets all four lanes.
 - **Feel presets** drawn from the pattern's signature: Natural, Backbeat, Offbeat, Gallop, Waltz, Flat. Odd
   signatures are grouped (7/4 as 2+2+3, 3+2+2...), set in the transport bar.
-- **Clone** a bar over the next ones, ask for a **variation**, or roll the dice for a **new groove**.
+- **Clone** repeats a bar or selection. **Variation** reshapes the weaker strokes along a continuous curve.
+- **Click a lane name** to open its curve editor. The curve icon beside Variation opens complete
+  performance profiles. Pick a range, preview it during playback and use **Apply** for a single undoable
+  edit. **Cancel** or Escape leaves the pattern untouched. In a plug-in, start the host transport.
+- **Palm example.** Choose Tighten for a progressive mute, adjust Start, End and Curve, then try
+  Follow Force with Link at −100% to open the accents and damp the quieter hits. A generated Palm curve
+  controls the full pressure range, including muted strums. Untouched legacy steps retain light contact
+  and their original mute flags.
+- Select steps or a passage of notes or strums to limit the edit to that time range on the current grid.
+  Double-click a generated region to reopen its settings and see the curve with its manual edits.
+  **Reset manual edits** clears those overrides when applying a new curve.
+- **Source** keeps lanes connected. Positive links follow the source and negative links invert it.
+  Editing the source updates linked curves while preserving manual edits. Circular links are blocked.
+  Pick uses angle magnitude for linking and keeps the direction chosen by the picking shape.
+  **Bake** keeps the displayed values and removes the generator and its link in the chosen range.
+- **Variation** adds smooth movement. **Next phrase** advances its phase by one bar. On repeated playback,
+  the gesture continues to vary attack gain and pick angle slightly. Starting again reproduces the gesture.
+  The separate Human Feel and New take controls remain available.
+- **Save** stores a named generator recipe in the local Feel library, separate from the pattern.
+  Recall it on a different range or grid. The written steps travel with the project.
 - **Palm against the accents** (Player tab): the harder a stroke, the less palm, or the other way round.
 
 ## Patterns
@@ -295,7 +337,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
 - `test_core`: 210 checks that the C++ GRM gives the same numbers as the Python one (values to 1e-9).
 - `test_physics`: 140 checks of the networks (body, bridge, room, palm, finger, action, player, strum, string
   losses, loaded top, the listener's distance) and of one string's sound against the proof of concept.
-- `test_play`: 77 checks of the playing (hands, sweep, pinch, muscle, picking, palm, loop flags, ringing, endings,
+- `test_play`: 79 checks of the playing (hands, sweep, pinch, muscle, picking, palm, loop flags, ringing, endings,
   hand stops, chords on every tuning, scales, fills, dead notes, endings across a pattern change (only the ringing
   note's ending is carried, a string played again forgets it), legato on one
   string, the string's two planes, the hard attack: frets, pick push and scrape, pitch glide).
@@ -332,12 +374,12 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   the selection or the next notes, one undo per click, another guitar showing its own).
 - `test_hand_contact`: 4 checks of a hand on a ringing string (the palm landing and lifting, what it keeps and
   takes).
-- `test_feel_lanes`: 34 checks of the Feel lanes (the meter and its groupings, the curve through the steps, the
+- `test_feel_lanes`: 60 checks of the Feel lanes (the meter and its groupings, the curve through the steps, the
   presets, a new preset keeping the Timing and Palm lanes, lanes written past the pattern's end, clone, variation,
-  the dice, palm against the accents, notes copied with the Feel under them, saved and loaded).
-- `test_feel_editing`: 18 checks of editing the lanes with a simulated mouse and keyboard (lasso, Ctrl+click,
-  moving a selection, undo and redo, copy and paste with gaps, the steps pasted past the pattern's end shown).
-- `test_guitars`: 14 checks of duplicating and deleting a guitar (settings, patterns, arrangement and mixer strip
+  mixed grids, gesture profiles and inverse links, palm against the accents, notes copied with the Feel under them, saved and loaded).
+- `test_feel_editing`: 54 checks of editing the lanes with a simulated mouse and keyboard (lasso, Ctrl+click,
+  moving a selection, undo and redo, copy and paste, preview, curve recall, region editing, curve name focus, menu position and scope, baking and triplet snap).
+- `test_guitars`: 24 checks of the opening duet, its mix and undo, duplicating and deleting a guitar (settings, patterns, arrangement and mixer strip
   copied, the guitars after it moved up, the selection) and of a guitar's arrangement (following its patterns, saved
   with the session).
 - `test_tabs`: 41 checks of tablatures as guitars and back (sections, repeats unfolded with their endings, the same
@@ -357,8 +399,8 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   the save dialog going through without a key typed).
 - `test_performance_stability`: 20 checks that playing a note never changes how the others are played (a slide,
   a note added, moved or deleted, a pinch or a strum: the same dice for the same written beat, whatever the seed).
-- `test_note_overlap`: 22 checks that two notes never overlap on a string (writing, dragging, duplicating, an
-  arpeggio fill, a tab, a copy to another guitar).
+- `test_note_overlap`: 47 checks of notes and strums, including drawing, dragging, filling, copying,
+  chord recall and audio preview.
 - `test_global_undo`: 22 checks of the one history (the roll's edits, in order, from any focus, going back to where
   the edit was made, a session load clearing it).
 - `test_parameter_undo`: 35 checks of the settings in the history (knobs, buttons and menus as steps, a gesture as
@@ -443,7 +485,7 @@ off, so that the tests link quickly. To rebuild only what you need: `--target GR
 
 ## Next
 
-Saving to Guitar Pro 5, opening Guitar Pro 6 to 8 and TuxGuitar files, and an arrangement view; a slide between chords; a Pick lane (down and up strokes, written);
+Saving to Guitar Pro 5, opening Guitar Pro 6 to 8 and TuxGuitar files, and an arrangement view; a slide between chords;
 more lanes under the roll
 (automation) and Feel curves recorded from your own playing; signatures in eighth notes; a classical guitar body;
 the guitar drawn as it is at each moment; custom tunings shared between projects; a strum and arpeggio editor;

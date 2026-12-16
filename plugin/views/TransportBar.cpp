@@ -10,8 +10,10 @@ using namespace ui;
 
 TransportBar::TransportBar(GRMGuitarProcessor& p, RollView& r) : processor(p), roll(r)
 {
+	undoButton.onClick = [this] { roll.undo(); };
+	redoButton.onClick = [this] { roll.redo(); };
 	play.onClick = [this]
-		{ processor.setInternalPlaying(!processor.isInternalPlaying()); };
+		{ togglePlay(); };
 	fullScreen.onClick = [this]
 		{
 			if (auto* editor = findParentComponentOfClass<GRMGuitarEditor>())
@@ -50,7 +52,7 @@ TransportBar::TransportBar(GRMGuitarProcessor& p, RollView& r) : processor(p), r
 		l->setColour(juce::Label::textColourId, BRIGHT);
 		l->setFont(font(appTheme.typography.subtitle, true));
 	}
-	for (auto* c : std::initializer_list<juce::Component*>{ &play, &loop, &follow, &fullScreen, &where, &clock, &tempo, &signature, &grouping })
+	for (auto* c : std::initializer_list<juce::Component*>{ &undoButton, &redoButton, &play, &loop, &follow, &fullScreen, &where, &clock, &tempo, &signature, &grouping })
 		addAndMakeVisible(c);
 	play.setVisible(standalone());
 	fullScreen.setVisible(standalone());
@@ -84,6 +86,14 @@ void TransportBar::refreshSignature()
 	grouping.setEnabled(groupings.size() > 1);
 }
 
+bool TransportBar::togglePlay()
+{
+	if (!standalone())
+		return false;
+	processor.setInternalPlaying(!processor.isInternalPlaying());
+	return true;
+}
+
 void TransportBar::update()
 {
 	refreshSignature();
@@ -115,7 +125,7 @@ void TransportBar::update()
 int TransportBar::preferredWidth() const
 {
 	const int icon = appTheme.dimensions.iconButton, gap = appTheme.spacing.md;
-	const int icons = 2 + (standalone() ? 2 : 0);
+	const int icons = 4 + (standalone() ? 2 : 0);
 	const int fields = WHERE_W + CLOCK_W + SIGNATURE_W + GROUPING_W + (standalone() ? TEMPO_W : 0);
 	const int items = icons + 4 + (standalone() ? 1 : 0);
 	return 2 * appTheme.spacing.lg + icons * icon + fields + items * gap;
@@ -150,4 +160,6 @@ void TransportBar::resized()
 	place(follow, icon);
 	if (fullScreen.isVisible())
 		place(fullScreen, icon);
+	place(undoButton, icon);
+	place(redoButton, icon);
 }

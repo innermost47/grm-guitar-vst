@@ -16,6 +16,15 @@ Modal::Modal(const juce::String &titleText)
     addAndMakeVisible(message);
 }
 
+void Modal::setBody(std::unique_ptr<juce::Component> body, int height)
+{
+    customBody = std::move(body);
+    bodyHeight = height;
+    side.setVisible(false);
+    addAndMakeVisible(*customBody);
+    resized();
+}
+
 void Modal::setMessage(const juce::String &text)
 {
     message.setText(text, juce::dontSendNotification);
@@ -114,6 +123,9 @@ juce::Rectangle<int> Modal::panelBounds() const
     const auto &d = appTheme.dimensions;
     const int width = std::min(d.baseModalWidth, getWidth());
     const int body = width - d.modalSideWidth - 2 * d.modalPadding;
+    if (customBody)
+        return getLocalBounds().withSizeKeepingCentre(width, std::min(getHeight(), bodyHeight + 2 * d.modalPadding +
+            d.modalTitleHeight + d.modalButtonHeight + appTheme.spacing.lg));
     const int content = 2 * d.modalPadding + d.modalTitleHeight + messageHeight(body) + appTheme.spacing.lg +
                         (int)rows.size() * d.modalRowHeight + appTheme.spacing.xl + d.modalButtonHeight;
     const int height = std::min(std::clamp(content, d.modalMinHeight, d.baseModalHeight), getHeight());
@@ -129,6 +141,8 @@ void Modal::paint(juce::Graphics &g)
     g.fillRoundedRectangle(panel, corner);
     g.setColour(ui::GRID);
     g.drawRoundedRectangle(panel, corner, appTheme.borders.base);
+    if (customBody)
+        return;
     const float divider = panel.getX() + (float)appTheme.dimensions.modalSideWidth;
     g.drawVerticalLine((int)divider, panel.getY() + (float)appTheme.spacing.xl, panel.getBottom() - (float)appTheme.spacing.xl);
 }
@@ -137,7 +151,8 @@ void Modal::resized()
 {
     const auto &d = appTheme.dimensions;
     auto panel = panelBounds();
-    side.setBounds(panel.removeFromLeft(d.modalSideWidth));
+    if (!customBody)
+        side.setBounds(panel.removeFromLeft(d.modalSideWidth));
     auto body = panel.reduced(d.modalPadding);
     title.setBounds(body.removeFromTop(d.modalTitleHeight));
 
@@ -146,6 +161,11 @@ void Modal::resized()
     {
         (*it)->setBounds(buttonRow.removeFromRight(d.modalButtonWidth));
         buttonRow.removeFromRight(appTheme.spacing.lg);
+    }
+    if (customBody)
+    {
+        customBody->setBounds(body.withTrimmedBottom(appTheme.spacing.lg));
+        return;
     }
     body.removeFromBottom(appTheme.spacing.xl);
     for (auto it = rows.rbegin(); it != rows.rend(); ++it)

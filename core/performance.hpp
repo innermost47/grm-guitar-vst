@@ -203,7 +203,10 @@ namespace grmg
 						}
 					longest = std::max(longest, st.length);
 				}
-				const bool palm_here = hi >= 0;
+				// A printed Palm gesture owns the pressure in its range, including explicitly muted strums.
+				const bool full = song.control(song.feel.pressure, mo.beat) > 0;
+				const double light = std::round(FEEL_NOTCHES * (full ? feel.palm(mo.beat) : light_palm(feel, s, mo.beat))) / FEEL_NOTCHES;
+				const bool palm_here = hi >= 0 && (!full || light > 0.0);
 				const bool palm_down = palm_here && m.s.palm_intensity >= PALM_OFF;
 				auto palm_share = [&](int i)
 				{
@@ -211,9 +214,6 @@ namespace grmg
 						return 0.0;
 					return (i >= lo && i <= hi) ? 1.0 : PALM_EDGE;
 				};
-				// the Feel's light palm where no note asks a palm mute: its lane, less where the stroke hits harder
-				// (Palm coupling), in notches (a few palm networks, not one per stroke), at the palm's home
-				const double light = std::round(FEEL_NOTCHES * light_palm(feel, s, mo.beat)) / FEEL_NOTCHES;
 				auto palm_for = [&](int i, int fret) -> const models::Palm *
 				{
 					const double share = palm_share(i);
@@ -221,9 +221,9 @@ namespace grmg
 					{
 						if (light <= 0.0 || m.s.palm_intensity < PALM_OFF)
 							return nullptr;
-						return keep(*perf, palms.get(m, i, fret, PALM_X, PALM_FORCE * PALM_LANE_SHARE * light));
+						return keep(*perf, palms.get(m, i, fret, PALM_X, PALM_FORCE * (full ? 1.0 : PALM_LANE_SHARE) * light));
 					}
-					const double press = share * std::pow(std::max(stroke.force, 0.2), PALM_FORCE_FOLLOW);
+					const double press = share * (full ? light : 1.0) * std::pow(std::max(stroke.force, 0.2), PALM_FORCE_FOLLOW);
 					return keep(*perf, palms.get(m, i, fret, stroke.palm_x, stroke.palm_N * press));
 				};
 				// what can go wrong in this stroke (Imperfection): one draw for the notes, one for the strum
@@ -253,7 +253,8 @@ namespace grmg
 				// beat, up between); with the fingers, a pinch
 				if (!mo.strikes.empty())
 				{
-					const bool up = s.pick && (std::lround(mo.beat * 4.0) % 2 != 0);
+					const bool pick = song.uses_pick(mo.beat, s.pick);
+					const bool up = pick && song.up_at(mo.beat);
 					std::vector<const models::Strike *> by_string;
 					for (const auto &st : mo.strikes)
 						by_string.push_back(&st);
@@ -269,7 +270,7 @@ namespace grmg
 						velocity.push_back(st->velocity);
 						aim += st->string / (double)by_string.size();
 					}
-					const auto contacts = s.pick ? across(m, strings, frets, velocity, stroke, up, aim, note_slips)
+					const auto contacts = pick ? across(m, strings, frets, velocity, stroke, up, aim, note_slips)
 												 : pinch(strings, shares(velocity), (s.human && mo.beat > 1e-4) ? &dice : nullptr, key(mo.beat), s.human_amount);
 					keep_after_start(contacts);
 					for (const auto &c : contacts)
@@ -304,13 +305,14 @@ namespace grmg
 					for (int i = 0; i < NUM_STRINGS; ++i)
 						if (st.frets[(size_t)i] >= 0 && st.frets[(size_t)i] < NUM_FRETS)
 							crossing.push_back(i);
-					if (st.up)
+					const bool up = song.uses_pick(st.start, s.pick) && song.up_at(st.start);
+					if (up)
 						std::reverse(crossing.begin(), crossing.end()); // index 0 is string 6: down = from the bass
 					if (crossing.empty())
 						continue;
 					for (int i : crossing)
 						frets.push_back(st.frets[(size_t)i]);
-					const auto contacts = across(m, crossing, frets, std::vector<double>(crossing.size(), st.velocity), stroke, st.up, -1.0, strum_slips);
+					const auto contacts = across(m, crossing, frets, std::vector<double>(crossing.size(), st.velocity), stroke, up, -1.0, strum_slips);
 					keep_after_start(contacts);
 					for (size_t q = 0; q < contacts.size(); ++q)
 					{
@@ -319,14 +321,14 @@ namespace grmg
 						const auto at = std::find(crossing.begin(), crossing.end(), c.string);
 						if (at == crossing.end())
 						{ // a string brushed beside the chord: the fretting hand mutes it
-							played.push_back({t, c.string, 0, stroke.force * c.share, stroke.p, DEAD_TOUCH, nullptr, stroke, false, -1, false, st.up, -1, 0, key(st.start)});
+							played.push_back({t, c.string, 0, stroke.force * c.share, stroke.p, DEAD_TOUCH, nullptr, stroke, false, -1, false, up, -1, 0, key(st.start)});
 							deaden(t, c.string);
 							continue;
 						}
 						const int i = c.string, fret = frets[(size_t)(at - crossing.begin())];
 						const double ring = rings.strum_end[(size_t)mo.strum][(size_t)i] - st.start;
 						played.push_back({t, i, fret, stroke.force * c.share, stroke.p, std::max(ring, st.length) * spb, palm_for(i, fret), stroke,
-										  palm_share(i) > 0, (int)q, rings.strum_lifted[(size_t)mo.strum][(size_t)i], st.up, -1, 0, key(st.start)});
+										  palm_share(i) > 0, (int)q, rings.strum_lifted[(size_t)mo.strum][(size_t)i], up, -1, 0, key(st.start)});
 						struck[(size_t)i] = true;
 						if (c.muted)
 							deaden(t, i);
@@ -516,9 +518,15 @@ namespace grmg
 						// pick on its node, the thumb on it just after)
 						const auto touch = harmonic_touch(m, song, p);
 						const double force = s.force * std::max(p.factor, 0.02);
-						const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, touch.pluck, force, s.pick, s.pick_mm);
+						const double written = (double)p.written / 960.0;
+						const bool pick = song.uses_pick(written, s.pick);
+						const auto a = pluck_network(sp.mu, sp.L, m.tension[(size_t)i], p.fret, touch.pluck, force, pick, s.pick_mm);
 						models::Pluck pl = FrettingHand::pluck(m, i, p.fret, a["y0"] / Y_REF, a["tau"], touch.pluck, models::Kind::strike, p.palm);
 						pl.up = p.up;
+						pl.pick = pick;
+						if (pick)
+							pl.pick_depth = std::abs(song.pick_at(written));
+						pl.motion = std::clamp(song.control(song.feel.motion, written), 0.0, 1.0);
 						add_pluck(*perf, to_beat(p.t), pl);
 						if (touch.sigma > 0.0)
 							add_touch(*perf, i, to_beat(p.t), touch);
