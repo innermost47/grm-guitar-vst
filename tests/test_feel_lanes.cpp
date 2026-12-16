@@ -10,7 +10,7 @@
 #include <cstdio>
 #include <random>
 
-#include "../core/feel_generator.hpp"
+#include "../core/gesture_generator.hpp"
 #include "../core/performance.hpp"
 
 using namespace grmg;
@@ -120,6 +120,15 @@ static void lanes_play()
     std::printf("  the timing step: %.1f ms behind\n", late_ms);
     check(std::abs(late_ms - 1000.0 * FEEL_LANE_TIMING_S) < 3.0, "a timing step of 1: the stroke comes FEEL_LANE_TIMING_S late");
     check(st[3].palm && !st[0].palm && !st[2].palm, "a palm step: a light palm on that stroke, none elsewhere");
+    auto muted = quarters();
+    for (auto &st : muted.strums)
+        st.palm = true;
+    Gesture release;
+    release.lane = 2;
+    release.shape = 11;
+    GestureGenerator::apply(muted, 3, 0, 3, release);
+    const auto opened = strikes(muted, exact);
+    check(!opened[0].palm && opened[1].palm, "generated Palm opens muted strums only in the selected range");
     // Palm coupling: no palm written, the softer places get a light palm, the downbeat none
     Song natural = quarters();
     auto coupled = exact;
@@ -127,9 +136,9 @@ static void lanes_play()
     const auto nc = strikes(natural, coupled);
     check(!nc[0].palm && nc[1].palm, "Palm coupling: the harder the bar hits, the less palm");
     // the note's Palm mute stays its own (the full palm), whatever the lane
-    Song muted = song;
-    muted.strums[3].palm = true;
-    check(strikes(muted, exact)[3].palm, "a note's Palm mute is kept under the lanes");
+    Song legacy = song;
+    legacy.strums[3].palm = true;
+    check(strikes(legacy, exact)[3].palm, "a note's Palm mute is kept under the lanes");
 }
 
 static void saved()
@@ -186,14 +195,14 @@ static void generators()
         on_notches &= std::abs(v - FeelGenerator::notch(v)) < 1e-12;
     }
     check(strong_kept && moved >= 3 && on_notches, "vary: the downbeat and the groups' starts kept, weak places moved, on notches");
-    // groove: musical and the same for the same seed
+    // Same phase, same musical gesture.
     Song a = quarters(), b = quarters(), c = quarters();
     a.bars = b.bars = c.bars = 8;
     FeelGenerator::groove(a, 0, a.steps(), 21);
     FeelGenerator::groove(b, 0, b.steps(), 21);
     FeelGenerator::groove(c, 0, c.steps(), 22);
     check(a.feel.force == b.feel.force && a.feel.palm == b.feel.palm && (a.feel.force != c.feel.force || a.feel.palm != c.feel.palm),
-          "groove: a seed is a feel (the same again, another for another seed)");
+          "groove: identical for a given phase, a different phrase after advancing");
     bool downbeats = true;
     for (int bar = 0; bar < 8; bar += 2)
         for (int s = 1; s < 16; ++s)
@@ -314,10 +323,136 @@ static void pick_lane()
             chord |= event.string == 2 && event.pluck.pick_depth == 0.72;
         }
     check(single && chord, "Pick reaches both individual notes and strummed strings");
+    FeelGenerator::technique(back, 3, 3, 6, -1);
+    FeelGenerator::technique(back, 3, 6, 7, 1);
+    Song mixed;
+    check(mixed.from_text(back.to_text()) && !mixed.uses_pick(1.25, true) && mixed.uses_pick(2, false) &&
+          !mixed.uses_pick(7.0 / 3, false) && mixed.has_pick(false), "local attack survives triplet storage and recall");
+    const auto performance = compiler.compile(mixed, m, CompileOptions{});
+    bool fingers = false, picked = false;
+    for (const auto &e : performance->events)
+        if (e.type == EventType::pluck && e.pluck.kind == Kind::strike)
+        {
+            fingers |= e.string == 2 && !e.pluck.pick && !e.pluck.up && e.pluck.pick_depth == 0;
+            picked |= e.string == 3 && e.pluck.pick && e.pluck.up && e.pluck.pick_depth == 0.35;
+        }
+    check(fingers && picked, "a finger strum and picked note use separate releases in one phrase");
+    FeelGenerator::technique(mixed, 3, 3, 7, 0);
+    check(mixed.feel.technique.empty() && mixed.pick_at(1.25) == -0.72, "inherit restores stored angles");
+}
+
+static void intentions()
+{
+    auto song = Song::blank(1);
+    song.set_pick(0.25, -0.75);
+    FeelGenerator::refine(song, 3);
+    song.set_pick(1.0 / 3, 0.55);
+    FeelGenerator::refine(song, 8);
+    song.set_pick(0.375, -0.35);
+    const auto text = song.to_text();
+    Song restored;
+    check(restored.from_text(text) && restored.feel_rate == 24 && restored.pick_at(0.25) == -0.75 &&
+          restored.pick_at(1.0 / 3) == 0.55 && restored.pick_at(0.375) == -0.35, "mixed snap knots survive reload");
+    bool aligned = true;
+    for (int rate : {1, 2, 3, 4, 6, 8})
+    {
+        auto view = FeelGenerator::display(song, rate);
+        aligned &= (int)view.pick.size() == rate * (int)song.max_beats() && song.to_text() == text;
+    }
+    check(aligned, "all snap grids leave the source intact");
+    Gesture g;
+    g.variation = 0;
+    g.start = 0;
+    g.end = 1;
+    GestureGenerator::apply(song, 6, 0, 6, g);
+    g.lane = 2;
+    g.source = 0;
+    g.link = -1;
+    GestureGenerator::apply(song, 6, 0, 6, g);
+    const auto c = song.feel_curve();
+    check(c.palm(0) == 1 && c.palm(5.0 / 6) == 0 && c.palm(1) == 0 &&
+          song.feel.pressure[24] == 0, "inverse link is bounded by the selection");
+    bool bounded = true;
+    for (int lane = 0; lane < FEEL_LANES; ++lane)
+        for (int shape = 0; shape < (int)std::size(GESTURE_SHAPES[0]); ++shape)
+        {
+            Gesture a;
+            a.lane = lane;
+            a.shape = shape;
+            auto generated = song;
+            GestureGenerator::apply(generated, 6, 0, 24, a);
+            for (double v : FeelGenerator::lane(generated.feel, lane))
+                bounded &= std::isfinite(v) && v >= (lane == 2 ? 0 : -1) && v <= 1;
+        }
+    check(bounded, "every generated shape stays in range");
+    bool consistent = true;
+    for (int profile = 0; profile < (int)std::size(GESTURE_PROFILES); ++profile)
+    {
+        Gesture a;
+        a.profile = profile;
+        auto first = song, second = song;
+        GestureGenerator::apply(first, 3, 0, 12, a, false);
+        GestureGenerator::apply(second, 3, 0, 12, a, false);
+        consistent &= first.to_text() == second.to_text() && first.feel.pick == song.feel.pick;
+    }
+    check(consistent, "profiles are reproducible and respect fingerstyle");
+    check(FeelGenerator::movement(4) != FeelGenerator::movement(8) &&
+          std::abs(FeelGenerator::movement(4) - FeelGenerator::movement(4.0001)) < 0.001,
+          "continuous motion evolves through loop boundaries");
+}
+
+static void editable_regions()
+{
+    auto s = Song::blank(2);
+    Gesture force;
+    force.variation = 0;
+    Gesture palm;
+    palm.lane = 2;
+    palm.source = 0;
+    palm.link = -1;
+    GestureGenerator::apply(s, 4, 0, 16, force);
+    GestureGenerator::apply(s, 4, 0, 16, palm);
+    auto timing = palm;
+    timing.lane = 1;
+    timing.source = 2;
+    GestureGenerator::apply(s, 4, 0, 16, timing);
+    s.feel.force[1] = 1;
+    s.feel.palm[2] = 0.63;
+    s.zones.resolve(s.feel, true);
+    check(s.feel.palm[1] == 0 && s.feel.timing[1] == 1, "two successive inverse links follow a pencil edit");
+    Song recalled;
+    check(recalled.from_text(s.to_text()) && recalled.zones.find(2, 1) &&
+          recalled.zones.find(2, 1)->recipe.link == -1, "recall includes source and region settings");
+    palm.shape = 8;
+    GestureGenerator::apply(recalled, 4, 0, 16, palm);
+    check(recalled.feel.palm[2] == 0.63, "manual edits survive regeneration and serialization");
+    recalled.zones.resetEdits(recalled.feel, 2, 2, 3);
+    check(recalled.feel.palm[2] != 0.63 && recalled.feel.force[1] == 1, "reset touches only the selected overlay");
+    force.source = 1;
+    const auto text = recalled.to_text();
+    check(!GestureGenerator::apply(recalled, 4, 4, 2, force) && recalled.to_text() == text,
+          "a circular dependency is rejected atomically");
+    check(GestureGenerator::apply(recalled, 4, 16, 16, force), "opposite links at separate times are legal");
+    recalled.zones.remove(2, 1, 4);
+    recalled.feel.force[1] = -1;
+    recalled.zones.resolve(recalled.feel, true);
+    check(recalled.feel.palm[1] == 0 && !recalled.zones.find(2, 1) && recalled.zones.find(2, 0) &&
+          recalled.zones.find(2, 4), "baking a subrange preserves the two editable neighbours");
+    FeelGenerator::refine(recalled, 3);
+    check(recalled.zones.find(2, 12) && !recalled.zones.find(2, 9), "refinement keeps boundaries at the same beats");
+    auto blend = Song::blank();
+    force.source = -1;
+    force.mode = 2;
+    GestureGenerator::apply(blend, 4, 0, 8, force);
+    const auto curve = blend.feel.force;
+    GestureGenerator::apply(blend, 4, 0, 8, force);
+    check(curve == blend.feel.force, "recalling Add does not add twice");
 }
 
 int main()
 {
+    editable_regions();
+    intentions();
     pick_lane();
     curve();
     lanes_play();

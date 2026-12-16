@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "PluginEditor.h"
+#include "GesturePanel.h"
 #include "ParamPanel.h"
 #include "NetworksView.h"
 #include "MixerView.h"
@@ -175,13 +176,12 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 	for (int k = 0; k < 6; ++k)
 		snapBox.addItem(snaps[k].first, k + 1);
 	snapBox.setSelectedId(processor.persistentSnapIndex.load(), juce::dontSendNotification);
-	roll.snap = snaps[processor.persistentSnapIndex.load() - 1].second;
+	roll.setSnap(snaps[processor.persistentSnapIndex.load() - 1].second);
 	snapBox.onChange = [this, snaps]
 		{
 			const int idx = snapBox.getSelectedId();
 			processor.persistentSnapIndex.store(idx);
-			roll.snap = snaps[idx - 1].second;
-			roll.repaint();
+			roll.setSnap(snaps[idx - 1].second);
 		};
 
 	for (int b : {1, 2, 4, 8, 12, 16, 24, 32, 48, 64})
@@ -238,8 +238,13 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 				});
 		};
 	demoButton.onClick = [this]
-		{ roll.edit([](Song& s)
-			{ s = Song::demo(); }); };
+	{
+		auto dialog = std::make_unique<Modal>("Patio de luz");
+		dialog->setMessage("Load the two nylon guitars and their church acoustics? This replaces the current guitars, patterns and tempo in one undoable step.");
+		dialog->addButton("Cancel");
+		dialog->addButton("Load duo", [this] { processor.loadIntro(); });
+		openDialog(std::move(dialog));
+	};
 	strumLabel.setText("Strum", juce::dontSendNotification);
 	arpLabel.setText("Arpeggio", juce::dontSendNotification);
 	snapLabel.setText("Snap", juce::dontSendNotification);
@@ -280,24 +285,24 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 			int from, to;
 			feelRange(from, to);
 			roll.edit([=](Song& s)
-				{ FeelGenerator::clone(s, from, to - from); }, false);
+				{
+					const int stride = FeelGenerator::refine(s, roll.gridRate());
+					FeelGenerator::clone(s, from * stride, (to - from) * stride);
+				}, false);
 		};
 	varySteps.onClick = [this]
 		{
 			int from, to;
 			feelRange(from, to);
-			const unsigned seed = (unsigned)juce::Random::getSystemRandom().nextInt();
+			const int rate = roll.gridRate();
 			roll.edit([=](Song& s)
-				{ FeelGenerator::vary(s, from, to - from, seed); }, false);
+				{
+					const int stride = FeelGenerator::refine(s, rate);
+					FeelGenerator::vary(s, from * stride, (to - from) * stride, from + 1);
+				}, false);
 		};
-	grooveSteps.onClick = [this]
-		{
-			int from = 0, to = roll.getSong().steps();
-			roll.feelSelection(from, to);
-			const unsigned seed = (unsigned)juce::Random::getSystemRandom().nextInt();
-			roll.edit([=](Song& s)
-				{ FeelGenerator::groove(s, from, to - from, seed); }, false);
-		};
+	grooveSteps.onClick = [this] { showGestures(-1); };
+	roll.onGenerate = [this](int lane) { showGestures(lane); };
 	for (auto* c : std::initializer_list<juce::Component*>{ &feelLabel, &feelBox, &feelDepth, &cloneSteps, &varySteps, &grooveSteps })
 		contentRoot.addAndMakeVisible(c);
 	feelLabel.setColour(juce::Label::textColourId, TEXT);
@@ -384,6 +389,8 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 
 GRMGuitarEditor::~GRMGuitarEditor()
 {
+	if (modal)
+		modal->dismiss();
 	syncCurrentViewState();
 	setLookAndFeel(nullptr);
 }
@@ -584,7 +591,7 @@ void GRMGuitarEditor::feelRange(int& from, int& to) const
 {
 	if (roll.feelSelection(from, to))
 		return;
-	const int perBar = roll.getSong().beats_per_bar * 4;
+	const int perBar = roll.getSong().beats_per_bar * roll.gridRate();
 	from = roll.currentBar * perBar;
 	to = from + perBar;
 }
@@ -852,6 +859,21 @@ void GRMGuitarEditor::refreshPatterns()
 	newPattern.setEnabled(count < GRMGuitarProcessor::MAX_PATTERNS);
 	duplicatePattern.setEnabled(count < GRMGuitarProcessor::MAX_PATTERNS);
 
+}
+
+void GRMGuitarEditor::showGestures(int lane)
+{
+	roll.flushFeelClicks();
+	auto dialog = std::make_unique<Modal>(lane < 0 ? "Feel  /  Performance" :
+		juce::String("Feel  /  ") + GESTURE_LANES[lane]);
+	auto panel = std::make_unique<GesturePanel>(processor, roll, lane);
+	auto* body = panel.get();
+	dialog->setBody(std::move(panel), appTheme.dimensions.gestureHeight);
+	dialog->addButton("Cancel");
+	auto& apply = dialog->addButton("Apply", [body] { body->apply(); });
+	body->validity = [&apply](bool valid) { apply.setEnabled(valid); };
+	dialog->onDismiss = [body] { body->stop(); };
+	openDialog(std::move(dialog));
 }
 
 void GRMGuitarEditor::showUpdate(const grmg::models::Release& release)

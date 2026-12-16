@@ -204,7 +204,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/tablature.svg
             assets/icons/steps-clone.svg
             assets/icons/steps-vary.svg
-            assets/icons/steps-dice.svg
+            assets/icons/steps-gesture.svg
             assets/icons/loop.svg
             assets/icons/corners-out.svg
             assets/icons/trash.svg
@@ -238,6 +238,7 @@ if(GRMG_BUILD_PLUGIN)
         plugin/widgets/VuMeter.cpp
         plugin/widgets/SideTabs.cpp
         plugin/widgets/StepLane.cpp
+        plugin/widgets/GesturePanel.cpp
         plugin/widgets/StepSelection.cpp
         plugin/widgets/TimeGrid.cpp
         plugin/widgets/ToolPalette.cpp

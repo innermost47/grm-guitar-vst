@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Anthony Charretier
 //
 // The guitar roll: six lanes, one per string (string 1 on top, as in a tablature), a lane of strums, and under them
-// the pattern's three Feel lanes (force, timing, palm: StepLane).
+// the pattern's four Feel lanes (force, timing, palm, pick: StepLane).
 // A note is a fret on a string; it rings until its end or until its string plays again.
 #pragma once
 
@@ -58,7 +58,13 @@ public:
 	void reload();	   // the processor's song (after a state load)
 	void updateView(); // follows the processor (the pattern, the guitar, a song written by the history): every frame
 	// the stretch selected in a Feel lane (steps [from, to)); false: none
-	bool feelSelection(int& from, int& to) const;
+	bool noteSteps(int& first, int& end) const;
+	bool feelSelection(int& from, int& to, int lane = -1) const;
+	int gridRate() const { return (int)std::lround(1.0 / snap); }
+	void setSnap(double value);
+	std::function<void(int)> onGenerate;
+	int openedStep = -1;
+	void flushFeelClicks();
 	const grmg::Song& getSong() const { return song; }
 	// one undoable change; fit: the song grows to hold what was written (not when its length is chosen)
 	void edit(const std::function<void(grmg::Song&)>& change, bool fit = true);
@@ -224,7 +230,7 @@ private:
 	models::FeelLanes shownFeel;
 	void refreshFeel();
 	int feelHeight() const;
-	std::vector<double>& feelLane(models::FeelLanes& l, int k) const { return k == PICK_LANE ? l.pick : k == 0 ? l.force : k == 1 ? l.timing : l.palm; }
+
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RollView)
 };

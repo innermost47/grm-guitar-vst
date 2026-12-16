@@ -28,6 +28,7 @@
 #include "guitar_circuit.hpp"
 #include "live_hand.hpp"
 #include "performance.hpp"
+#include "feel_generator.hpp"
 #include "smoothed.hpp"
 #include "voice.hpp"
 #include "../constants/core.hpp"
@@ -290,6 +291,7 @@ namespace grmg
 				s.on = false;
 			hand_.clear();
 			step_count_ = 0;
+			gesture_beats_ = 0;
 
 			feedback_proc_.reset();
 			amp_proc_.reset();
@@ -310,17 +312,20 @@ namespace grmg
 			sym_set_ = false;
 		}
 		// string i struck at `fret`, the pick at `at` (a share of the vibrating length; < 0: where the player strikes)
-		void pluck_string(int i, int fret, double velocity, double at = -1.0, double delay = 0.0, bool up = false, double pick_depth = 0.0)
+		void pluck_string(int i, int fret, double velocity, double at = -1.0, double delay = 0.0, bool up = false, double pick_depth = 0.0, const models::PreviewAttack *attack = nullptr)
 		{
 			if (!model_)
 				return;
 			const Model &m = *model_;
-			const double gain = m.y0[(size_t)i][(size_t)fret] / Y_REF * std::pow(std::max(velocity, 0.0) / 0.8, live_velocity_curve);
-			models::Pluck p = FrettingHand::pluck(m, i, fret, gain, m.tau[(size_t)i][(size_t)fret], at < 0.0 ? m.s.pluck : at,
+			const double y0 = attack ? attack->y0 : m.y0[(size_t)i][(size_t)fret];
+			const double tau = attack ? attack->tau : m.tau[(size_t)i][(size_t)fret];
+			const double gain = y0 / Y_REF * std::pow(std::max(velocity, 0.0) / 0.8, live_velocity_curve);
+			models::Pluck p = FrettingHand::pluck(m, i, fret, gain, tau, at < 0.0 ? m.s.pluck : at,
 												  models::Kind::strike, live_palm_at(i, fret));
 			++string_gen_[(size_t)i]; // what the fretting hand was still to do on it is forgotten
 			p.up = up;
 			p.pick_depth = pick_depth;
+			if (attack) p.pick = attack->pick;
 			if (delay > 0.0)
 			{
 				p.palm = nullptr; // resolve the current model's palm only when the pick reaches this string
@@ -555,7 +560,7 @@ namespace grmg
 		bool song_palm_ = false, live_palm_was_ = false;
 		static constexpr double LIVE_PALM_DAMP = 60.0;
 		size_t next_ = 0;
-		double expected_beat_ = -1.0;
+		double expected_beat_ = -1.0, gesture_beats_ = 0.0;
 
 		AmpRig amp_proc_;
 		FeedbackProcessor feedback_proc_;
@@ -701,12 +706,22 @@ namespace grmg
 				free_string(p.string, p.fret, 0.005);
 		}
 
-		void apply(const models::Event &e)
+		void apply(const models::Event &e, double elapsed = 0.0)
 		{
 			switch (e.type)
 			{
 			case models::EventType::pluck:
-				start(e.pluck);
+				if (e.pluck.motion > 0.0 && e.pluck.kind == models::Kind::strike)
+				{
+					auto p = e.pluck;
+					const double drift = e.pluck.motion * FeelGenerator::movement(elapsed);
+					p.gain *= 1.0 + 0.055 * drift;
+					if (p.pick_depth > 0.0)
+						p.pick_depth = std::clamp(p.pick_depth * (1.0 + 0.08 * drift), 0.0, 1.0);
+					start(p);
+				}
+				else
+					start(e.pluck);
 				break;
 			case models::EventType::damp:
 				voices_[(size_t)e.string].damp(e.extra, e.contact, e.land_s > 0.0 ? e.land_s : HAND_LAND_S);
@@ -798,7 +813,7 @@ namespace grmg
 							beat += (k - pos) * tr.beats_per_sample;
 							pos = k;
 						}
-						apply(perf_->events[next_++]);
+						apply(perf_->events[next_++], gesture_beats_ + pos * tr.beats_per_sample);
 					}
 					if (until > pos)
 					{
@@ -814,12 +829,15 @@ namespace grmg
 							continue;
 					}
 				}
+				gesture_beats_ += n * tr.beats_per_sample;
 				expected_beat_ = beat;
 				shown_beat.store(beat + perf_->origin);
 			}
 			else
 			{
 				synth(out, n, pk);
+				if (!tr.playing)
+					gesture_beats_ = 0.0;
 				shown_beat.store(tr.playing ? beat : -1.0);
 			}
 		}

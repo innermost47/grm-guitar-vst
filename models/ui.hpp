@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "../constants/core.hpp"
+#include "core.hpp"
 
 namespace ui
 {
@@ -19,6 +20,7 @@ namespace ui
 		double velocity = 0.0, secondsPerString = 0.0;
 		bool up = false;
 		double pickDepth = 0.0;
+		std::array<grmg::models::PreviewAttack, grmg::NUM_STRINGS> attacks{};
 	};
 
 	// Every icon of the interface, named after what it draws (not after the button using it), so that one
@@ -53,7 +55,7 @@ namespace ui
 		floppyDisk,
 		stepsClone,
 		stepsVary,
-		stepsDice,
+		stepsGesture,
 		loop,
 		cornersOut,
 		pick,

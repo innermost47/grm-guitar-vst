@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "PluginProcessor.h"
+#include "../core/flamenco_intro.hpp"
 #include "PluginEditor.h"
 #include "audio/CheckedWavStream.h"
 #include "history/StructureStep.h"
@@ -276,6 +277,45 @@ void GRMGuitarProcessor::copySlot(int from, int to)
 	setPresetName(to, getPresetName(from));
 }
 
+void GRMGuitarProcessor::loadIntro()
+{
+	StructureStep step(*this);
+	auto set = [&](const juce::String& id, float value)
+	{
+		auto* p = params.getParameter(id);
+		const auto v = p->convertTo0to1(value);
+		if (std::abs(v - p->getValue()) > 1e-7f)
+			p->setValueNotifyingHost(v);
+	};
+	set("tempo", INTRO_TEMPO);
+	set("midi_mode", 0);
+	for (int g = 0; g < 2; ++g)
+	{
+		const bool lead = g == 1;
+		const std::map<std::string, float> values{
+			{"string_set", (float)(INTRO_NYLON + (lead ? 1 : 0))}, {"scale_mm", 650},
+			{"wood", lead ? (float)INTRO_CEDAR : 0.0f}, {"attack", 0}, {"pluck", lead ? 0.11f : 0.09f},
+			{"force", lead ? 2.45f : 1.8f}, {"body_amount", 0.94f}, {"mix_gain", lead ? -1.0f : -3.0f},
+			{"mix_pan", lead ? INTRO_PAN : -INTRO_PAN}, {"room_on", 1}, {"room_size", INTRO_CHURCH},
+			{"room_material", INTRO_BRICK}, {"room_distance", INTRO_DISTANCE}, {"human", 0},
+			{"finger_force", 0.36f}, {"imperfection", 0}};
+		for_each_guitar_param([&](const std::string& id)
+		{
+			const auto key = GuitarTrack::paramId(g, id);
+			auto* p = params.getParameter(key);
+			const auto it = values.find(id);
+			if (p)
+				set(key, it == values.end() ? p->convertFrom0to1(p->getDefaultValue()) : it->second);
+		});
+		guitar(g).setPatterns({FlamencoIntro::part(lead)}, 0, {});
+		setPresetName(g, {});
+	}
+	guitarCount.store(2);
+	selected.store(0);
+	guitarVersion.fetch_add(1);
+	solver.notify();
+}
+
 void GRMGuitarProcessor::openTablature(const std::vector<grmg::models::TabGuitar>& guitars)
 {
 	const int wanted = juce::jmin((int)guitars.size(), MAX_GUITARS);
@@ -387,13 +427,23 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song& items)
 	auto& t = *tracks[(size_t)g];
 	auto song = t.getSong();
 	const auto before = song.to_text();
+	grmg::FeelGenerator::refine(song, items.feel_rate);
+	auto copyAttack = [&](double beat)
+	{
+		song.set_pick(beat, items.pick_at(beat));
+		if (!items.feel.technique.empty() || !song.feel.technique.empty())
+		{
+			const int step = song.feel_step(beat);
+			grmg::FeelGenerator::technique(song, song.feel_rate, step, step + 1, (int)items.control(items.feel.technique, beat));
+		}
+	};
 	for (auto n : items.notes)
 	{
 		if (!song.string_free(n.string, n.start, n.length))
 			continue; // a string plays one note at a time: the notes already there stay
 		n.selected = false;
 		song.notes.push_back(n);
-		song.set_pick(n.start, items.pick_at(n.start));
+		copyAttack(n.start);
 	}
 	for (auto st : items.strums)
 	{
@@ -401,7 +451,7 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song& items)
 			continue;
 		st.selected = false;
 		song.strums.push_back(st);
-		song.set_pick(st.start, items.pick_at(st.start));
+		copyAttack(st.start);
 	}
 	song.sort();
 	t.setSong(song);
@@ -1141,4 +1191,10 @@ void GRMGuitarProcessor::setStateInformation(const void* data, int sizeInBytes)
 	solver.notify();
 }
 
-juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter() { return new GRMGuitarProcessor(); }
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+	auto processor = std::make_unique<GRMGuitarProcessor>();
+	processor->loadIntro();
+	processor->getHistory().invalidate();
+	return processor.release();
+}

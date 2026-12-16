@@ -3,8 +3,8 @@
 //
 // StepLane.h
 //
-// One lane of steps under the roll (a Feel lane: force, timing or palm; later the automation lanes of each string):
-// a bar per sixteenth, drawn in notches (FEEL_NOTCHES across the lane; Shift: freely), on the roll's own time axis,
+// One lane of steps under the roll (a Feel lane: force, timing, palm or pick):
+// a bar per snap interval, drawn in notches (FEEL_NOTCHES across the lane; Shift: freely), on the roll's own time axis,
 // shown as far as notes can be written (past the pattern's end, under a veil: what would play there).
 // Its bars are edited as the roll's notes are:
 //   - drag across it: draw (Shift: between the notches);
@@ -22,6 +22,7 @@
 #include <JuceHeader.h>
 
 #include "../../constants/ui.hpp"
+#include "../../constants/core.hpp"
 #include "StepSelection.h"
 
 class StepLane : public juce::Component
@@ -29,7 +30,7 @@ class StepLane : public juce::Component
 public:
     struct Host
     {
-        std::function<const std::vector<double> &()> values; // one per sixteenth from the pattern's start, as shown
+        std::function<const std::vector<double> &()> values; // one per snap interval from the pattern's start, as shown
         std::function<float(double)> beatToX;
         std::function<double(float)> xToBeat;
         std::function<int()> beatsPerBar;  // the roll's bar, for the grid's bar lines
@@ -40,6 +41,18 @@ public:
         std::function<int()> maxSteps; // as far as a lane can be written
         std::function<void()> undo, redo;
         std::function<double(double)> pickAngle;
+        std::function<double()> stepBeats = [] { return grmg::FEEL_STEP_BEATS; };
+        std::function<void()> generate;
+        std::function<const std::vector<grmg::models::GestureZone> &()> zones;
+        std::function<int()> storageRate;
+        std::function<void(int)> reopen;
+        std::function<bool(int &, int &)> noteRange;
+        std::function<int(int)> technique;
+        std::function<bool(int)> picked;
+        std::function<void(int, int, int)> setTechnique;
+        std::function<void(juce::PopupMenu &, const juce::PopupMenu::Options &, std::function<void(int)>)> popup =
+            [](auto &menu, const auto &options, auto result) { menu.showMenuAsync(options, std::move(result)); };
+        int laneIndex = -1;
     };
 
     // signedLane: -1 .. 1 around a middle line (force, timing); else 0 .. 1 from the bottom (palm)
@@ -50,6 +63,8 @@ public:
     const StepSelection &getSelection() const { return selected; }
     const std::vector<double> &shownValues() const { return host.values(); }
 
+    void flushClick(bool force = false);
+    void resetGrid() { pending = -1; selected.clear(); pasteAt = 0; lastStep = -1; gesture = Gesture::none; }
     void enablementChanged() override;
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
@@ -62,7 +77,9 @@ public:
     bool keyPressed(const juce::KeyPress &) override;
 
 private:
-    void showPickMenu();
+    int pending = -1;
+    double pendingValue = 0, deadline = 0;
+    void showMenu(const juce::MouseEvent &);
     enum class Gesture
     {
         none,

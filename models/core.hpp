@@ -274,6 +274,12 @@ namespace grmg::models
         double sigma_at(size_t n) const { return n < sigma.size() ? sigma[n] : (sigma.empty() ? 0.0 : sigma.back()); }
     };
 
+    struct PreviewAttack
+    {
+        double y0 = 0, tau = 0;
+        bool pick = false;
+    };
+
     struct Pluck
     {
         int string = 0, fret = 0;
@@ -285,6 +291,7 @@ namespace grmg::models
         const Palm *palm = nullptr;
         bool up = false;  // an upstroke (the pick comes back from the treble side)
         bool pick = true; // struck with a pick (it slips and scrapes on the string), not with a finger
+        double motion = 0.0;
         double pick_depth = 0.0; // absolute Pick lane value, zero follows the arm
         double press = 1.0; // the fretting finger's force over the usual one (FrettedIntonation): harder, sharper
     };
@@ -548,9 +555,30 @@ namespace grmg::models
     // The Feel lanes of a pattern: one step per sixteenth from its start, written in notches, played as a smooth curve
     // through them. force: -1 .. 1 (0 the player's own), timing: -1 (ahead) .. 1 (behind), palm: 0 (lifted) .. 1 (a
     // light palm, never a full palm mute: the note's Palm mute is that). Empty: the pattern's Feel preset.
+    struct Gesture
+    {
+        int lane = 0, shape = 0, source = -1, mode = 0, profile = -1;
+        double start = 0.1, end = 0.9, bend = 0, variation = 0.22, smooth = 0.5;
+        double link = -0.75, amount = 1.0, phase = 0;
+    };
+
+    struct GesturePoint
+    {
+        double raw = 0, under = 0, edit = 2, last = 0; // 2 lies outside all four lanes
+    };
+
+    struct GestureZone
+    {
+        Gesture recipe, group;
+        int first = 0, rate = 4;
+        double limit = 1;
+        std::vector<GesturePoint> points;
+        int end() const { return first + (int)points.size(); }
+    };
+
     struct FeelLanes
     {
-        std::vector<double> force, timing, palm, pick;
+        std::vector<double> force, timing, palm, pick, motion, pressure, technique; // -1 fingers, 0 guitar setting, +1 pick
         bool empty() const { return force.empty(); }
     };
 

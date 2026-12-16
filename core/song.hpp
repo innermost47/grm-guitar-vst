@@ -19,6 +19,7 @@
 #include "feel_curve.hpp"
 #include "meter.hpp"
 #include "pick_stroke.hpp"
+#include "gesture_zones.hpp"
 
 namespace grmg
 {
@@ -42,13 +43,36 @@ namespace grmg
         std::vector<int> grouping;
         int feel_preset = FEEL_NATURAL;
         models::FeelLanes feel;
+        GestureZones zones;
         static constexpr int MAX_BARS = 256;
 
         double length_beats() const { return (double)bars * beats_per_bar; }
         Meter meter() const { return Meter(beats_per_bar, grouping); }
-        int steps() const { return bars * beats_per_bar * 4; }
+        int feel_rate = FEEL_BASE;
+        double control(const std::vector<double> &values, double beat) const
+        {
+            const auto i = (size_t)feel_step(beat);
+            return i < values.size() ? values[i] : 0.0;
+        }
+        bool uses_pick(double beat, bool fallback) const
+        {
+            const double local = control(feel.technique, beat);
+            return local == 0 ? fallback : local > 0;
+        }
+
+        bool has_pick(bool fallback) const
+        {
+            const auto &v = feel.technique;
+            if (v.empty() || (fallback && (int)v.size() < steps())) return fallback;
+            return std::any_of(v.begin(), v.begin() + std::min(v.size(), (size_t)steps()),
+                               [fallback](double x) { return x > 0 || (x == 0 && fallback); });
+        }
+
+        int steps() const { return bars * beats_per_bar * feel_rate; }
+        int feel_step(double beat) const { return (int)std::floor(beat * feel_rate + 1e-9); }
+        double step_beat(int i) const { return (double)i / feel_rate; }
         // the Feel as the player plays it (the lanes, or the preset's)
-        FeelCurve feel_curve() const { return FeelCurve(feel, feel_preset, meter(), steps()); }
+        FeelCurve feel_curve() const { return FeelCurve(feel, feel_preset, meter(), steps(), feel_rate); }
         double max_beats() const { return (double)MAX_BARS * beats_per_bar; }
 
         // Seed new patterns explicitly so older sessions with no Pick data still use the automatic arm.
@@ -70,8 +94,7 @@ namespace grmg
         // Pick belongs to the written step, not the event. Never interpolate opposite directions.
         double pick_at(double beat) const
         {
-            const int index = PickStroke::step(beat);
-            return index >= 0 && index < (int)feel.pick.size() ? feel.pick[(size_t)index] : 0.0;
+            return control(feel.pick, beat);
         }
 
         bool up_at(double beat) const { return PickStroke::up(pick_at(beat), beat); }
@@ -80,7 +103,7 @@ namespace grmg
         {
             if (!(beat >= 0.0 && beat < MAX_BARS * 12.0))
                 return;
-            const size_t index = (size_t)PickStroke::step(beat);
+            const size_t index = (size_t)feel_step(beat);
             if (index >= feel.pick.size())
                 feel.pick.resize(index + 1);
             feel.pick[index] = std::clamp(value, -1.0, 1.0);
@@ -106,6 +129,7 @@ namespace grmg
         Song section(double a, double b) const
         {
             Song out = *this;
+            out.zones.clear(); // playback sections already carry the rendered lanes
             out.notes.clear();
             out.strums.clear();
             for (auto n : notes)
@@ -131,16 +155,23 @@ namespace grmg
                 out.feel = {};
                 for (int s = 0; s < out.steps(); ++s)
                 {
-                    const double beat = a + 0.25 * s;
+                    const double beat = a + step_beat(s);
                     out.feel.force.push_back(whole.force(beat));
                     out.feel.timing.push_back(whole.timing(beat));
                     out.feel.palm.push_back(whole.palm(beat));
                 }
             }
-            out.feel.pick.clear();
-            if (!feel.pick.empty())
-                for (int k = 0; k < out.steps(); ++k)
-                    out.feel.pick.push_back(pick_at(a + FEEL_STEP_BEATS * k));
+            auto slice = [&](const auto &in, auto &dest)
+            {
+                dest.clear();
+                if (!in.empty())
+                    for (int k = 0; k < out.steps(); ++k)
+                        dest.push_back(control(in, a + step_beat(k)));
+            };
+            slice(feel.pick, out.feel.pick);
+            slice(feel.motion, out.feel.motion);
+            slice(feel.pressure, out.feel.pressure);
+            slice(feel.technique, out.feel.technique);
             out.loop_start = 0.0;
             out.loop_end = -1.0;
             return out;
@@ -453,7 +484,7 @@ namespace grmg
         std::string to_text() const
         {
             std::ostringstream o;
-            o.precision(10);
+            o.precision(zones.all().empty() ? 10 : 17);
             o << "grm-guitar-roll 1\n";
             o << "bars " << bars << " " << beats_per_bar << " " << tempo << "\n";
             if (!name.empty())
@@ -473,6 +504,8 @@ namespace grmg
             }
             if (feel_preset != FEEL_NATURAL)
                 o << "feel_preset " << feel_preset << "\n";
+            if (feel_rate != FEEL_BASE)
+                o << "feel_grid " << feel_rate << "\n";
             auto lane = [&](const char *name, const std::vector<double> &v)
             {
                 o << name << " " << v.size();
@@ -488,6 +521,13 @@ namespace grmg
             }
             if (!feel.pick.empty() || !strums.empty())
                 lane("feel_pick", feel.pick);
+            if (!feel.motion.empty())
+                lane("feel_motion", feel.motion);
+            if (!feel.pressure.empty())
+                lane("feel_pressure", feel.pressure);
+            if (!feel.technique.empty())
+                lane("feel_technique", feel.technique);
+            zones.write(o);
             for (const auto &n : notes)
             {
                 o << "note " << n.string << " " << n.fret << " " << n.start << " " << n.length << " " << n.velocity << " "
@@ -554,14 +594,25 @@ namespace grmg
                     in >> s.feel_preset;
                     s.feel_preset = std::clamp(s.feel_preset, 0, NUM_FEEL_PRESETS - 1);
                 }
-                else if (word == "feel_force" || word == "feel_timing" || word == "feel_palm" || word == "feel_pick")
+                else if (word == "feel_zone")
+                {
+                    if (!s.zones.read(in, MAX_BARS * 12 * s.feel_rate, s.feel_rate))
+                        return false;
+                }
+                else if (word == "feel_grid")
+                {
+                    if (!(in >> s.feel_rate) || s.feel_rate < FEEL_BASE ||
+                        s.feel_rate % FEEL_BASE || FEEL_RESOLUTION % s.feel_rate)
+                        return false;
+                }
+                else if (word == "feel_force" || word == "feel_timing" || word == "feel_palm" || word == "feel_pick" || word == "feel_motion" || word == "feel_pressure" || word == "feel_technique")
                 {
                     has_pick |= word == "feel_pick";
-                    auto &lane = word == "feel_pick" ? s.feel.pick : word == "feel_force" ? s.feel.force
+                    auto &lane = word == "feel_technique" ? s.feel.technique : word == "feel_motion" ? s.feel.motion : word == "feel_pressure" ? s.feel.pressure : word == "feel_pick" ? s.feel.pick : word == "feel_force" ? s.feel.force
                                   : word == "feel_timing" ? s.feel.timing : s.feel.palm;
                     size_t count = 0;
                     in >> count;
-                    lane.assign(std::min<size_t>(count, (size_t)MAX_BARS * 12 * 4), 0.0);
+                    lane.assign(std::min<size_t>(count, (size_t)MAX_BARS * 12 * s.feel_rate), 0.0);
                     for (auto &x : lane)
                         in >> x;
                 }
@@ -625,7 +676,9 @@ namespace grmg
             // lanes written in part: none (the preset plays)
             if (s.feel.force.size() != s.feel.timing.size() || s.feel.force.size() != s.feel.palm.size())
                 s.feel = {};
-            *this = s;
+            if (!s.zones.resolve(s.feel))
+                return false;
+            *this = std::move(s);
             sort();
             return true;
         }

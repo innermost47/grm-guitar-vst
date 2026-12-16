@@ -57,6 +57,8 @@ int main(int argc, char **argv)
                                 { processor.setInternalPlaying(true); });
     juce::Timer::callAfterDelay(4000 + 1000 * seconds, [&]
                                 {
+        if (argc > 3 && juce::String(argv[3]) == "palm")
+            dynamic_cast<GRMGuitarEditor &>(*editor).showGestures(2);
         const auto image = editor->createComponentSnapshot(editor->getLocalBounds(), true, 1.0f);
         juce::File file(juce::File::getCurrentWorkingDirectory().getChildFile(path));
         file.deleteFile();

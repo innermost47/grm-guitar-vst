@@ -49,7 +49,7 @@ namespace ui
         {IconId::floppyDisk, "floppy-disk.svg"},
         {IconId::stepsClone, "steps-clone.svg"},
         {IconId::stepsVary, "steps-vary.svg"},
-        {IconId::stepsDice, "steps-dice.svg"},
+        {IconId::stepsGesture, "steps-gesture.svg"},
         {IconId::loop, "loop.svg"},
         {IconId::cornersOut, "corners-out.svg"},
         {IconId::pick, "pick.svg"},

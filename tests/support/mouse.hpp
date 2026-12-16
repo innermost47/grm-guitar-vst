@@ -34,6 +34,12 @@ namespace test_support
             down(at, mods);
             up(at);
         }
+        void doubleClick(juce::Point<float> at)
+        {
+            click(at);
+            target.mouseDown(event(at, 2));
+            target.mouseUp(event(at, 2));
+        }
         // a drag from `a` to `b` in a few moves
         void stroke(juce::Point<float> a, juce::Point<float> b, juce::ModifierKeys mods = {})
         {
@@ -49,11 +55,11 @@ namespace test_support
         juce::ModifierKeys held;
         bool dragged = false;
 
-        juce::MouseEvent event(juce::Point<float> at) const
+        juce::MouseEvent event(juce::Point<float> at, int clicks = 1) const
         {
             const auto now = juce::Time::getCurrentTime();
             return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at, held, 1.0f, 0.0f, 0.0f, 0.0f,
-                                    0.0f, &target, &target, now, from, now, 1, dragged);
+                                    0.0f, &target, &target, now, from, now, clicks, dragged);
         }
     };
 }

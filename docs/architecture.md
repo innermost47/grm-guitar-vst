@@ -45,7 +45,30 @@ measured without a host.
 - `core/song.hpp`, `chords.hpp`, `playability.hpp`, `ringing.hpp`: the roll as data, chords and scales, what a
   hand can play, how long notes ring.
 - `core/meter.hpp`, `feel_curve.hpp`, `feel_generator.hpp`, `player_feel.hpp`: the groove: the bar's accents, the
-  Feel lanes, what the player aims at on each stroke.
+  Feel lanes, what the player aims at on each stroke. `Song::feel_rate` defaults to four subdivisions
+  per quarter. `FeelGenerator::refine` takes the least common multiple with the requested grid on edits,
+  up to 24 subdivisions. Snap alone changes the displayed projection. The optional `feel_grid`,
+  `feel_motion` and `feel_pressure` records accompany the four lanes in the song text.
+- `core/gesture_generator.hpp` writes a selected span of ordinary steps from a shape or profile.
+  Profiles write Force before dependent Palm.
+  The contact mask gives newly drawn Palm steps full pressure control. Legacy steps keep the earlier
+  light-contact and explicit-mute behavior. Continuous movement is a sum of smooth oscillations.
+  The engine advances it in musical beats across wraps and resets it at stop. It changes strike gain
+  and pick depth only on marked steps. The existing player and imperfection settings remain separate.
+- The optional `feel_technique` lane stores discrete attack overrides on the Feel grid. Zero inherits
+  the instrument setting, +1 selects a pick and −1 selects fingers. The compiler uses the written onset
+  for the whole gesture, including delayed strum contacts. The editor solves alternate preview contacts
+  before queuing them, keeping the attack network off the audio thread.
+- `core/gesture_zones.hpp` stores the recipe and manual overrides for each generated range.
+  The roll resolves source links at edit time and rejects cycles. Baking a range removes the
+  recipe there while keeping its steps. Older sessions keep their values without inferred recipes.
+- `core/flamenco_intro.hpp` scores both parts of *Patio de luz*. The plug-in factory calls
+  `loadIntro()` to set the patterns, nylon guitars, stereo balance and room. Loading the duo
+  from the editor records one structural undo step.
+- The shapes are musical interpretations. Measurements of [palm pressure during picking](https://speech.di.uoa.gr/ICMC-SMC-2014/images/VOL_2/1483.pdf)
+  motivate modelling contact alongside the attack. [Electric guitar groove performance](https://pubmed.ncbi.nlm.nih.gov/32113267/)
+  motivates profiles combining timing with articulation. [Temporal correlations in rhythm](https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0026457)
+  motivate connected variations. The coefficients and genre profiles are design choices, not fitted data.
 - `core/pick_stroke.hpp` maps signed Pick steps to direction and attack angle. The compiler chooses
   the string order before the sweep. The voice applies the angle against the current guitar settings.
   New patterns use `Song::blank` for light alternate picking. `FeelGenerator::erase_events` resets
@@ -137,6 +160,9 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
   with eight icon tabs, and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
   `MasterStrip`) and the neck (`NeckView`). A shared JUCE grid aligns the two toolbars above
   `RollView`. Its four `StepLane` widgets share the roll's time axis.
+  `GesturePanel` uses a custom `Modal` body. A preview is a solver-only copy in `GuitarTrack`,
+  excluded from project state and undo. Applying records one normal roll edit. Named recipes are
+  XML files in a Feel directory beside the preset library.
 - `plugin/widgets/`: one widget per file (`IconButton`, `VuMeter`, `StepLane` with its `StepSelection`, `TimeGrid`
   shared by the roll and its lanes, `ToolPalette` the roll's articulations, `Modal`...). The roll draws each note's
   articulation with `plugin/views/ArticulationMarks`.

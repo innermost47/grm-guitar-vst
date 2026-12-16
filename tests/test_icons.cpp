@@ -105,7 +105,7 @@ static void interfaceIconButtonsAreDescribedAndSquare()
     plugin->setPlayConfigDetails(0, 2, 48000.0, 512);
     plugin->prepareToPlay(48000.0, 512);
     auto &processor = dynamic_cast<GRMGuitarProcessor &>(*plugin);
-    processor.addGuitar();
+    check(processor.getGuitarCount() == 2, "the opening duo has two mixer strips");
     {
         // Include hidden transport actions, the eight settings tabs and the audition toggle.
         std::unique_ptr<juce::AudioProcessorEditor> editor(plugin->createEditorIfNeeded());
@@ -131,7 +131,7 @@ static void interfaceIconButtonsAreDescribedAndSquare()
         };
         aligned(IconId::stepsClone, IconId::eraser);
         aligned(IconId::stepsVary, IconId::musicNotes);
-        aligned(IconId::stepsDice, IconId::ghost);
+        aligned(IconId::stepsGesture, IconId::ghost);
         check(bounds(IconId::tabStrings).getX() == 0 &&
               bounds(IconId::tabPlayback).getRight() == theme.dimensions.editorWidth * theme.dimensions.sidebarPercent / 100 - 1 - 2 * theme.spacing.lg,
               "tabs span the sidebar");
@@ -141,7 +141,7 @@ static void interfaceIconButtonsAreDescribedAndSquare()
                 check(button->findParentComponentOfClass<TransportBar>() != nullptr, "history buttons belong to the transport");
         editor->setSize(theme.dimensions.editorWidth * 2, theme.dimensions.editorHeight * 2);
         checkIconButtons(*editor, 46, "scaled editor");
-        aligned(IconId::stepsDice, IconId::ghost);
+        aligned(IconId::stepsGesture, IconId::ghost);
 
         // mute and solo on each guitar's strip
         MixerView mixer(processor);

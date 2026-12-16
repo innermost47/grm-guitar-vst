@@ -9,6 +9,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../plugin/PluginProcessor.h"
 #include "../plugin/views/RollView.h"
+#include "../plugin/widgets/GesturePanel.h"
 #include "../plugin/widgets/StepLane.h"
 #include "support/mouse.hpp"
 
@@ -53,15 +54,34 @@ static void lane_gestures()
     };
     host.undo = [&] { ++undos; };
     host.redo = [&] { ++redos; };
+    juce::Rectangle<int> anchor;
+    int first = -1, end = -1, technique = 0;
+    host.technique = [](int) { return 0; };
+    host.setTechnique = [&](int a, int b, int mode) { first = a; end = b; technique = mode; };
+    host.popup = [&](const auto &, const auto &options, auto action)
+    {
+        anchor = options.getTargetScreenArea();
+        action(6);
+    };
     StepLane lane("Force", juce::Colours::gold, true, GUTTER, host);
     lane.setSize(GUTTER + 1280, 60);
     test_support::Mouse mouse(lane);
     auto x = [](int step) { return (float)(GUTTER + step * 20 + 10); };
     const auto ctrl = juce::ModifierKeys(juce::ModifierKeys::commandModifier);
 
+    const juce::ModifierKeys right(juce::ModifierKeys::rightButtonModifier);
+    mouse.click({x(21), 17}, right);
+    check(anchor.getPosition() == lane.localPointToGlobal(juce::Point<int>((int)x(21), 17)) && anchor.getWidth() == 1,
+          "the menu follows the click, not the left edge of the lane");
+    check(first == 16 && end == 32 && technique == -1, "Fingers applies to the clicked bar");
+    mouse.click({5, 17}, right);
+    check(first == 0 && end == 32, "the lane label targets the whole pattern");
+
     // a rectangle of selection, over steps 2 to 5
     mouse.stroke({x(2) - 8.0f, 1.0f}, {x(5) + 8.0f, 59.0f}, ctrl);
     check(same(lane.getSelection(), {2, 3, 4, 5}) && gestures == 0, "Ctrl+drag: the bars in the rectangle, nothing drawn");
+    mouse.click({x(4), 17}, right);
+    check(first == 2 && end == 6, "the selected steps take priority over the bar");
     // Ctrl+click: one more, one less
     mouse.click({x(8), 30.0f}, ctrl);
     mouse.click({x(3), 30.0f}, ctrl);
@@ -97,6 +117,47 @@ static void lane_gestures()
     check(near(values[27], 0.0) && near(values[30], 0.0), "Del: the selected bars neutral");
     lane.keyPressed(juce::KeyPress(juce::KeyPress::escapeKey));
     check(lane.getSelection().empty(), "Esc: nothing selected");
+
+    // A pick override stays explicit even when the instrument already uses a pick.
+    auto song = grmg::Song::blank(2);
+    host.pickAngle = [](double depth) { return 45 * depth; };
+    host.technique = [&](int i) { return (int)song.control(song.feel.technique, i * 0.25); };
+    host.picked = [&](int i) { return song.uses_pick(i * 0.25, true); };
+    host.setTechnique = [&](int a, int b, int mode) { grmg::FeelGenerator::technique(song, 4, a, b, mode); };
+    int choice = 5, ticked = 0, highlighted = 0, alternate = 0;
+    host.popup = [&](const auto &menu, const auto &options, auto action)
+    {
+        highlighted = options.getInitiallySelectedItemId();
+        ticked = 0;
+        juce::PopupMenu::MenuItemIterator items(menu);
+        while (items.next())
+        {
+            const auto &item = items.getItem();
+            if (item.isTicked) ticked = item.itemID;
+            if (item.text == "Alternate") alternate = item.itemID;
+        }
+        action(choice);
+    };
+    StepLane pick("Pick", juce::Colours::green, true, GUTTER, host);
+    pick.setSize(lane.getWidth(), lane.getHeight());
+    test_support::Mouse strokes(pick);
+    strokes.click({x(4), 17}, right);
+    const auto text = song.to_text();
+    choice = 0;
+    check(song.from_text(text) && song.uses_pick(0, false), "explicit Pick survives save and a guitar setting change");
+    strokes.click({x(4), 17}, right);
+    check(ticked == 5 && highlighted == 5, "reopen on explicit Pick even with the guitar set to Pick");
+    strokes.click({x(21), 17}, right);
+    check(ticked == 4 && highlighted == 4, "the untouched bar still follows Guitar setting");
+    choice = alternate;
+    strokes.click({x(4), 17}, right);
+    check(alternate && values[0] == grmg::PICK_LIGHT && values[1] == -grmg::PICK_LIGHT &&
+          values[31] == -grmg::PICK_LIGHT, "Alternate writes gentle strokes across the pattern");
+    strokes.click({x(3), 30}, ctrl);
+    strokes.click({x(6), 30}, ctrl);
+    strokes.click({x(7), 30}, right);
+    check(values[3] == grmg::PICK_LIGHT && values[6] == -grmg::PICK_LIGHT && values[5] == -grmg::PICK_LIGHT,
+          "Alternate starts down on the first selected step and skips gaps");
 
     // a plain drag draws, and forgets the selection
     mouse.click({x(40), 30.0f}, ctrl);
@@ -223,9 +284,141 @@ static void erase_feel()
           "only vacated steps reset, keeping shared and unrelated automation");
 }
 
+static void gesture_panel()
+{
+    GRMGuitarProcessor processor;
+    RollView roll(processor);
+    roll.setSize(1500, 600);
+    const auto text = processor.getSong().to_text();
+    roll.setSnap(1.0 / 6);
+    std::vector<StepLane *> lanes;
+    for (auto *child : roll.getChildren())
+        if (auto *lane = dynamic_cast<StepLane *>(child))
+            lanes.push_back(lane);
+    check(lanes.size() == 4 && lanes.back()->shownValues().size() == 6 * roll.getSong().max_beats(),
+          "sixteenth triplet roll shows six steps per beat");
+    int opened = -1;
+    roll.onGenerate = [&](int lane) { opened = lane; };
+    test_support::Mouse mouse(*lanes[2]);
+    mouse.click({10, 10});
+    check(opened == 2, "clicking the Palm label opens its generator");
+    juce::TemporaryFile library;
+    GesturePanel panel(processor, roll, 2, library.getFile());
+    panel.setSize(564, 428);
+    auto click = [&](const juce::String &label)
+    {
+        for (auto *child : panel.getChildren())
+            if (auto *b = dynamic_cast<juce::TextButton *>(child); b && b->getButtonText() == label)
+            {
+                b->onClick();
+                return true;
+            }
+        return false;
+    };
+    check(click("Preview") && processor.getSong().to_text() == text, "preview never writes to the project");
+    panel.stop();
+    for (auto *child : panel.getChildren())
+        if (auto *field = dynamic_cast<juce::TextEditor *>(child))
+        {
+            field->setText("Palm curve");
+            check(panel.getWantsKeyboardFocus() && panel.getMouseClickGrabsKeyboardFocus(),
+                  "the curve background can take focus back from the name field on click");
+            test_support::Mouse(panel).click({100, 70});
+            check(field->getText() == "Palm curve" && !library.getFile().exists() && processor.getSong().to_text() == text,
+                  "clicking the plot keeps the draft name without saving or applying");
+        }
+    check(click("Save") && library.getFile().findChildFiles(juce::File::findFiles, true, "*.grmfeel").size() == 1,
+          "gesture saved in the selected library");
+    juce::Slider *end = nullptr;
+    juce::ComboBox *saved = nullptr;
+    for (auto *child : panel.getChildren())
+    {
+        if (auto *slider = dynamic_cast<juce::Slider *>(child); slider && slider->getName() == "End")
+            end = slider;
+        if (auto *box = dynamic_cast<juce::ComboBox *>(child); box && box->getText() == "Palm curve")
+            saved = box;
+    }
+    if (end && saved)
+    {
+        end->setValue(20, juce::sendNotificationSync);
+        saved->onChange();
+    }
+    check(end && end->getValue() == 90, "recalling a saved curve restores its settings");
+    panel.apply();
+    check(processor.getSong().feel_rate == 12 && processor.getSong().feel.palm.back() > 0.6,
+          "Apply writes a tightening triplet curve");
+    roll.undo();
+    check(processor.getSong().to_text() == text, "one undo restores the old automation and resolution");
+    library.getFile().deleteRecursively();
+    // A real click between two sixteenths must survive a round trip through coarser snap.
+    roll.setSnap(1.0 / 6);
+    mouse.click({85, 3});
+    const auto fine = roll.getSong().to_text();
+    roll.setSnap(0.5);
+    roll.setSnap(1.0 / 6);
+    check(roll.getSong().feel_rate == 12 && roll.getSong().to_text() == fine, "changing snap preserves edits");
+    roll.undo();
+    check(roll.getSong().to_text() == text, "one undo restores the resolution after drawing");
+}
+
+static void region_editor()
+{
+    GRMGuitarProcessor processor;
+    RollView roll(processor);
+    roll.setSize(1500, 600);
+    roll.edit([](grmg::Song &s)
+    {
+        s = grmg::Song::blank(2);
+        grmg::models::RollNote n;
+        n.start = 1;
+        n.length = 0.5;
+        n.selected = true;
+        s.notes.push_back(n);
+        grmg::models::RollStrum chord;
+        chord.frets = {{0, 2, 2, -1, -1, -1}};
+        chord.start = 2;
+        chord.length = 1;
+        chord.selected = true;
+        s.strums.push_back(chord);
+    });
+    auto slider = [](GesturePanel &panel) -> juce::Slider *
+    {
+        for (auto *c : panel.getChildren())
+            if (auto *v = dynamic_cast<juce::Slider *>(c); v && v->getName() == "End")
+                return v;
+        return nullptr;
+    };
+    GesturePanel panel(processor, roll, 2);
+    slider(panel)->setValue(73, juce::sendNotificationSync);
+    panel.apply();
+    const auto &s = roll.getSong();
+    const auto *zone = s.zones.find(2);
+    check(zone && zone->first == 4 && zone->end() == 12 && s.feel.palm[3] == 0 && s.feel.palm[12] == 0,
+          "notes and strums define one bounded time range");
+    const auto original = s.to_text();
+    std::unique_ptr<GesturePanel> reopened;
+    roll.onGenerate = [&](int lane) { reopened = std::make_unique<GesturePanel>(processor, roll, lane); };
+    for (auto *child : roll.getChildren())
+        if (child->getName() == "Palm")
+            test_support::Mouse(*child).doubleClick({160, 10});
+    check(reopened && slider(*reopened)->getValue() == 73 && s.to_text() == original,
+          "double click recalls the region without drawing");
+    if (!reopened) return;
+    for (auto *c : reopened->getChildren())
+        if (auto *button = dynamic_cast<juce::ToggleButton *>(c); button && button->getButtonText() == "Bake")
+            button->setToggleState(true, juce::sendNotificationSync);
+    const auto before = s.feel.palm;
+    reopened->apply();
+    check(!s.zones.find(2) && before == s.feel.palm, "Bake keeps the audible steps");
+    roll.undo();
+    check(s.to_text() == original, "undo recovers the complete zone definition");
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
+    region_editor();
+    gesture_panel();
     erase_feel();
     lane_gestures();
     roll_copies_feel();

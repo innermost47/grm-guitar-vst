@@ -16,7 +16,7 @@ void TimeGrid::paint(juce::Graphics &g, const std::function<float(double)> &beat
         const float x = beatToX(b);
         if (x < from)
             continue;
-        const bool bar = std::abs(std::fmod(b, (double)beatsPerBar)) < 1e-6;
+        const bool bar = std::abs(std::remainder(b, (double)beatsPerBar)) < 1e-6;
         const bool beat = std::abs(b - std::round(b)) < 1e-6;
         g.setColour(bar ? ui::GRID_BAR : beat ? ui::GRID_BEAT : ui::GRID);
         g.drawVerticalLine((int)x, top, bottom);
