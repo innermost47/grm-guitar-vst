@@ -126,6 +126,8 @@ namespace grmg
 
 			std::map<long, models::Moment> moments; // by start, to the 1/960 beat
 			// the notes born from the fretting hand: no stroke of the right hand
+			const unsigned player_seed = (unsigned)dice.bits(Dice::Purpose::player, 0, 0);
+			const PlayerFeel intention(s, song.meter(), song.feel_curve(), player_seed);
 			std::vector<models::Played> fingered;
 			for (size_t q = 0; q < song.notes.size(); ++q)
 			{
@@ -137,10 +139,11 @@ namespace grmg
 				{
 					// a legato note takes over the note its string rings (or taps a still string); so does a slide,
 					// which otherwise is struck a few frets lower and slides up (from the first fret: only struck)
-					if (n.attack == models::RollNote::legato || rings_into(song, rings, q, perf->length_beats, o.loop, spb))
+					if (n.attack != models::RollNote::slide || contact_before(song, rings, q, perf->length_beats, o.loop, spb).fret >= 0)
 					{
-						const double t = n.start * spb + jitter(Dice::Purpose::legato_timing, key(n.start), n.string, LEGATO_TIMING_SD);
-						fingered.push_back({t, n.string, n.fret, n.velocity / 0.8, 0.0, (rings.note_end[q] - n.start) * spb, nullptr,
+						const double t = n.start * spb + intention.lean(n.start) + jitter(Dice::Purpose::legato_timing, key(n.start), n.string, LEGATO_TIMING_SD);
+						const double drive = n.velocity / 0.8 * std::pow(10.0, intention.accent(n.start));
+						fingered.push_back({t, n.string, n.fret, drive, 0.0, (rings.note_end[q] - n.start) * spb, nullptr,
 											models::Stroke{}, false, -1, false, false, (int)q, n.attack, key(n.start)});
 						continue;
 					}
@@ -164,7 +167,7 @@ namespace grmg
 			std::vector<models::Moment> order;
 			for (auto &[k, mo] : moments)
 				order.push_back(mo);
-			std::vector<models::Stroke> strokes = run_player(order, step, spb, song, s, (unsigned)dice.bits(Dice::Purpose::player, 0, 0));
+			std::vector<models::Stroke> strokes = run_player(order, step, spb, song, s, player_seed);
 			const FeelCurve feel = song.feel_curve();
 			muscle(strokes, step);
 
@@ -427,24 +430,27 @@ namespace grmg
 				{ add_pluck(*perf, to_beat(t), FrettingHand::leave(m, i, held, fret, depth, palm_at(palm_t, fret))); };
 				// the finger slides from `held` to `to` in `seconds` from t_from, the fret wires stopping the string in
 				// turn; a wound string squeaks under it
-				auto slide = [&](double t_from, double seconds, int to)
+				auto slide = [&](double t_from, double seconds, int to, double effort)
 				{
 					const int from = held;
-					FrettingHand::slide(sp.L, from, to, seconds, [&](double dt, int fret, bool up)
-										{
-						if (up)
-							land_on(t_from + dt, fret, 0.0, t_from + dt);
-						else
-							leave_to(t_from + dt, fret, 0.0, t_from + dt);
-						held = fret; });
+					if (seconds <= 0) return;
+					FrettingHand::slide(sp.L, from, to, seconds, [&](double dt, int fret, double speed)
+					{
+						const auto contact = FrettingHand::wire(m, i, held, fret, speed, effort, palm_at(t_from + dt, fret));
+						add_pluck(*perf, to_beat(t_from + dt), contact);
+						held = fret;
+					});
 					if (sp.wound && s.finger_noises)
-						add_squeak(*perf, m, i, from, to, to_beat(t_from), std::max(0.04, seconds), (unsigned)perf->squeaks.size());
+						add_squeak(*perf, m, i, from, to, to_beat(t_from), seconds, (unsigned)perf->squeaks.size(), true);
 				};
-				auto slide_time = [&](int from, int to, double room)
-				{ return FrettingHand::slide_time(sp.L, from, to, room); };
+				double load = 0;
+				const auto &finger = m.fingers[(size_t)i];
 				const double noise = s.finger_noises ? 1.0 : 0.0;
 				for (const auto &p : mine)
 				{
+					const double residual = load * std::exp(-std::max(0.0, p.t - last_t) / finger.recovery);
+					const double effort = p.factor / (1.0 + residual);
+					load = residual + (1.0 - finger.retain) * effort;
 					if (p.attack != models::RollNote::picked)
 					{
 						// ---- a note born from the fretting hand: it takes over the note the string rings
@@ -453,16 +459,17 @@ namespace grmg
 							end_of_note = -1.0; // the note it takes over is held to it
 						else
 							settle(p.t);
+						const bool tap = p.attack == models::RollNote::tap;
 						if (rings && p.attack == models::RollNote::slide && held > 0 && p.fret > 0 && p.fret != held)
 						{
-							const int from = held;
-							const double seconds = slide_time(from, p.fret, p.t - last_t);
-							slide(p.t - seconds, seconds, p.fret);
+							const double seconds = FrettingHand::slide_time(m, i, held, p.fret, p.t - last_t);
+							slide(p.t - seconds, seconds, p.fret, effort);
 						}
-						else if (p.fret > held || (!rings && p.fret > 0))
-							land_on(p.t, p.fret, HAMMER_SHARE * p.factor, p.t); // a hammer-on (on a still string: a tap)
-						else if (p.fret < held || !rings)
-							leave_to(p.t, p.fret, PULL_OFF_DEPTH * p.factor, p.t); // a pull-off (open, still: a left-hand pluck)
+						else if (tap || held != p.fret || !rings)
+						{
+							const auto hit = FrettingHand::contact(m, i, held, p.fret, effort, tap || (!rings && p.fret > 0), palm_at(p.t, p.fret));
+							add_pluck(*perf, to_beat(p.t), hit);
+						}
 						// the same fret: the note only rings on
 						held = p.fret;
 					}
@@ -534,7 +541,7 @@ namespace grmg
 						// a slide from below: struck lower, the finger slides up to the note at once
 						const int to = final_fret(p);
 						if (to != p.fret)
-							slide(p.t, slide_time(p.fret, to, p.length), to);
+							slide(p.t, FrettingHand::slide_time(m, i, p.fret, to, p.length), to, effort);
 					}
 					articulate(*perf, m, song, p, i, to_beat, [&](double sd)
 							   { return jitter(Dice::Purpose::vibrato_rate, p.written, p.string, sd); },
@@ -775,40 +782,7 @@ namespace grmg
 			}
 		}
 
-		// the note q's string rings up to its start: the note or strum string before it there (in a loop, one cycle
-		// earlier too) is not dead and rings to within LEGATO_GAP_S of it. A legato or slide note takes it over.
-		static bool rings_into(const Song &song, const models::Ringing &rings, size_t q, double length, bool loop, double spb)
-		{
-			const auto &n = song.notes[q];
-			double latest = -1e300, until = -1e300;
-			bool dead = false;
-			auto consider = [&](double start, double end, bool is_dead)
-			{
-				for (int cycle = 0; cycle < (loop ? 2 : 1); ++cycle)
-				{
-					const double shift = cycle * length;
-					if (start - shift < n.start - 1e-9 && start - shift > latest)
-					{
-						latest = start - shift;
-						until = end - shift;
-						dead = is_dead;
-					}
-				}
-			};
-			for (size_t j = 0; j < song.notes.size(); ++j)
-			{
-				const auto &o = song.notes[j];
-				if (j != q && o.string == n.string && o.start < length && o.fret >= 0 && o.fret < NUM_FRETS)
-					consider(o.start, rings.note_end[j], o.dead);
-			}
-			for (size_t k = 0; k < song.strums.size(); ++k)
-			{
-				const auto &t = song.strums[k];
-				if (t.start < length && t.frets[(size_t)n.string] >= 0 && t.frets[(size_t)n.string] < NUM_FRETS)
-					consider(t.start, rings.strum_end[k][(size_t)n.string], false);
-			}
-			return latest > -1e299 && !dead && until >= n.start - LEGATO_GAP_S / spb;
-		}
+
 
 		// a harmonic on the struck note p: where the pick strikes, where a finger touches the string, how hard and how
 		// long (sigma 0: no harmonic, the pick where the player strikes)
@@ -954,32 +928,34 @@ namespace grmg
 			perf.events.push_back(e);
 		}
 
-		void add_squeak(Performance &perf, const Model &m, int i, int from, int to, double beat, double dur, unsigned seed)
+		void add_squeak(Performance &perf, const Model &m, int i, int from, int to, double beat, double dur, unsigned seed, bool sliding = false)
 		{
 			const auto &sp = m.string(i);
 			const models::Squeak v = squeak_network(sp.mu, sp.L, m.core_fraction(i), from, to, dur, m.s.finger_force);
 			std::vector<double> bumps;
 			if (from > 0 && to > 0)
 			{
-				// the finger rides over the fret wires between the two frets (as GRMGuitarApp.squeak)
-				auto pos = [&](int k)
-				{ return v.L * (1 - std::pow(2.0, -k / 12.0)); };
-				const double xa = pos(from) - 0.005, xb = pos(to) - 0.005;
-				for (int k = std::min(from, to); k < std::max(from, to); ++k)
-				{
-					const double c = (pos(k) - xa) / (xb - xa);
-					if (c > 0.0 && c < 1.0)
-						bumps.push_back(std::acos(1 - 2 * c) / PI);
-				}
+				FrettingHand::slide(sp.L, from, to, dur, [&](double dt, int, double) { bumps.push_back(dt / dur); });
 			}
 			const double mid = (from + (to > 0 ? to : from)) / 2.0;
-			const auto sound = synthesize_squeak(v.fsq, v.P, dur, v.fL, 1 - std::pow(2.0, -mid / 12.0), v.v, m.sample_rate, seed, bumps, v.N);
+			// Under sustained pressure, resolve the local winding ridge instead of
+			// averaging several turns together across the entire pad edge.
+			const double edge = sliding ? std::min(PAD_EDGE, v.p) : PAD_EDGE;
+			auto sound = synthesize_squeak(v.fsq, v.P, dur, v.fL, 1 - std::pow(2.0, -mid / 12.0), v.v, m.sample_rate, seed, bumps, v.N, edge);
+			if (sliding)
+			{
+				// The pad unloads across its edge as the finger comes to rest.
+				const size_t release = std::min(sound.size(), (size_t)std::ceil(PAD_EDGE * m.sample_rate / std::max(v.v, 1e-3)));
+				for (size_t k = 0; k < release; ++k)
+					sound[sound.size() - 1 - k] *= 0.5 * (1 - std::cos(PI * k / release));
+			}
 			perf.squeaks.emplace_back(sound.begin(), sound.end());
 			models::Event e;
 			e.type = models::EventType::squeak;
 			e.beat = beat;
 			e.string = i;
 			e.squeak = (int)perf.squeaks.size() - 1;
+			e.sliding = sliding;
 			perf.events.push_back(e);
 		}
 

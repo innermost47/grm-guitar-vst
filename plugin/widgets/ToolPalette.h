@@ -22,6 +22,7 @@ public:
 	ToolPalette();
 
 	std::function<grmg::models::ArticulationBrush()> shown;
+	std::function<bool(Tool)> available;
 	std::function<void(Tool, bool)> onSet;					   // a tool switched on or off
 	std::function<void(Tool, double amount, int shape)> onChoose; // an amount chosen (the tool on)
 
@@ -33,12 +34,13 @@ public:
 	// the tool's button
 	IconButton &button(Tool t) { return *buttons[(size_t)t]; }
 
+	void refresh();
+
 private:
 	std::array<std::unique_ptr<IconButton>, grmg::ArticulationTool::TOOLS> buttons;
 	std::unique_ptr<juce::VBlankAttachment> vblank;
 	const ui::theme::AppTheme appTheme = ui::theme::AppTheme::fromScale(1.0f);
 
-	void refresh(); // the buttons lit as `shown` says
 	void showAmounts(Tool t);
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(ToolPalette)

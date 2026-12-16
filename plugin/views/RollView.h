@@ -50,6 +50,7 @@ public:
 	// to plain on another guitar or pattern)
 	models::ArticulationBrush brush;
 	models::ArticulationBrush shownArticulation() const; // the first selected note's, or the brush when none is
+	bool canUseTool(ArticulationTool::Tool tool) const;
 	void setTool(ArticulationTool::Tool tool, bool on);
 	void chooseAmount(ArticulationTool::Tool tool, double amount, int shape);
 	juce::Range<int> stringRows() const; // from the top of string 1 to the bottom of the strum lane
@@ -216,6 +217,8 @@ private:
 	std::vector<models::Problem> problems;
 	std::vector<models::Problem> overlaps; // the notes that overlap on a string (core/song.hpp)
 	bool problemsPick = true;
+	double reachScale = 0.0, reachTempo = 0.0;
+	std::vector<bool> canJoin;
 	juce::String refusal; // why the last change was refused (shown for a few seconds)
 	juce::uint32 refusalAt = 0;
 	void updateScroll();

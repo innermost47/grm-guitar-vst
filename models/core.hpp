@@ -222,6 +222,12 @@ namespace grmg::models
         }
     };
 
+    struct StringContact
+    {
+        int fret = -1;
+        bool tapped = false;
+    };
+
     struct HandResult
     {
         bool possible = true;
@@ -274,6 +280,12 @@ namespace grmg::models
         double sigma_at(size_t n) const { return n < sigma.size() ? sigma[n] : (sigma.empty() ? 0.0 : sigma.back()); }
     };
 
+    // GRM contact solution at unit effort. Intervals and distances in SI.
+    struct FingerResponse
+    {
+        double drive = 1, duration = 0, drag = 0, retain = 1, recovery = 0, speed = 0, transfer = 0, deflection = 0;
+    };
+
     struct PreviewAttack
     {
         double y0 = 0, tau = 0;
@@ -292,6 +304,7 @@ namespace grmg::models
         bool up = false;  // an upstroke (the pick comes back from the treble side)
         bool pick = true; // struck with a pick (it slips and scrapes on the string), not with a finger
         double motion = 0.0;
+        double retained = 1.0; // amplitude retained from the previous vibrating length
         double pick_depth = 0.0; // absolute Pick lane value, zero follows the arm
         double press = 1.0; // the fretting finger's force over the usual one (FrettedIntonation): harder, sharper
     };
@@ -345,6 +358,7 @@ namespace grmg::models
         int string = 0;
         Pluck pluck;
         int squeak = -1;
+        bool sliding = false;
         double extra = 40.0;
         // a damp: the hand that lands (its palm network: the modes move under it; none: it only takes) and how fast
         const Palm *contact = nullptr;
@@ -512,7 +526,8 @@ namespace grmg::models
         {
             picked = 0,
             legato = 1,
-            slide = 2
+            slide = 2,
+            tap = 3
         };
         int attack = picked;
         std::vector<BendPoint> bend; // its pitch curve over its length, by `at` (empty: not bent)

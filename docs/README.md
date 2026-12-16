@@ -5,6 +5,8 @@ the sound needs (a string's tension, how long each partial rings, where a pickup
 player hits the third stroke of a bar) comes out of a **GRM network**, a small system of physical relations solved
 against measured data. These pages explain how that works and how the code is organised around it.
 
+See [Fretted gestures](fretted-gestures.md) for tapping, reach and slide contact.
+
 ## Where to start
 
 | If you want to... | Read |

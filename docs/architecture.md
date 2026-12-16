@@ -80,6 +80,8 @@ measured without a host.
 - `core/performance.hpp`: **`Compiler`**, from the roll to a **`Performance`**: a list of events in beats (strikes
   with their shape and force, palms landing and lifting, fingers, endings, bends, vibratos, harmonics' touches),
   computed by the player, sweep, palm and finger networks.
+- `core/finger_response.hpp` solves pad contact and recovery per string before playback.
+  [Fretted gestures](fretted-gestures.md) describes the reach test and the contact model.
 - `core/fretting_hand.hpp`, `harmonics.hpp`, `articulation_tool.hpp`: the left hand's gestures (a finger landing,
   leaving, sliding fret by fret), shared by the roll and live playing; where a harmonic is touched; what each tool of
   the roll's palette writes on a note. `core/live_hand.hpp`: the keys held live, string by string, and the style the

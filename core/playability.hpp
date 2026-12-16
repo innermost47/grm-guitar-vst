@@ -34,7 +34,7 @@ namespace grmg
     }
 
     // the left hand for the fretted notes {string, fret} held at the same moment
-    inline models::HandResult left_hand(std::vector<std::pair<int, int>> held, bool thumb = false)
+    inline models::HandResult left_hand(std::vector<std::pair<int, int>> held, bool thumb = false, double scale = SCALE_DEFAULT_M)
     {
         models::HandResult r;
         held.erase(std::remove_if(held.begin(), held.end(), [](auto h)
@@ -78,8 +78,8 @@ namespace grmg
         for (size_t j = 0; j < fingers.size(); ++j)
         {
             const std::string n = "p" + std::to_string(j);
-            net.add_node(n, fret_position(fingers[j].fret) - FINGER_BEHIND, true);
-            m[n] = {fret_position(fingers[j].fret) - FINGER_BEHIND, TIP_SIGMA};
+            net.add_node(n, fret_position(fingers[j].fret, scale) - FINGER_BEHIND, true);
+            m[n] = {fret_position(fingers[j].fret, scale) - FINGER_BEHIND, TIP_SIGMA};
             if (j)
             {
                 const int gaps = std::max(1, fingers[j].number - fingers[j - 1].number);
@@ -132,13 +132,18 @@ namespace grmg
             // the left hand: every fretted note sounding at t (notes and strums together: one guitar)
             std::vector<std::pair<int, int>> held;
             std::vector<int> struck;
+            std::vector<std::pair<int, int>> taps;
             bool strum_here = false;
             for (const auto &n : song.notes)
             {
                 // a dead note: a finger only rests on the string (no fret to hold)
                 if (!n.dead && n.start <= t + 1e-9 && t < n.start + n.length - 1e-9)
-                    held.push_back({n.string, n.fret});
-                if (std::abs(n.start - t) < 1e-9)
+                {
+                    if (n.attack == models::RollNote::tap) taps.push_back({n.string, n.fret});
+                    else held.push_back({n.string, n.fret});
+                }
+                if (std::abs(n.start - t) < 1e-9 && (n.dead || n.attack == models::RollNote::picked ||
+                                                     n.attack == models::RollNote::slide))
                     struck.push_back(n.string);
             }
             for (const auto &s : song.strums)
@@ -161,6 +166,8 @@ namespace grmg
                 if (fret > 0)
                     per_string.push_back({i, fret});
             }
+            if (taps.size() > 4 || !left_hand(taps).possible)
+                out.push_back({t, "the tapping fingers cannot reach this shape"});
             const auto hand = left_hand(per_string, thumb);
             if (!hand.possible)
                 out.push_back({t, "left hand: " + hand.why});

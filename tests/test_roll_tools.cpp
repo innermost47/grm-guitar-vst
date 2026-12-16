@@ -81,6 +81,7 @@ static void palette_on_roll()
     RollView roll(processor);
     roll.setSize(1500, 600);
     ToolPalette palette;
+    palette.available = [&](ToolPalette::Tool t) { return roll.canUseTool(t); };
     palette.shown = [&] { return roll.shownArticulation(); };
     palette.onSet = [&](ToolPalette::Tool t, bool on) { roll.setTool(t, on); };
     palette.onChoose = [&](ToolPalette::Tool t, double a, int shape) { roll.chooseAmount(t, a, shape); };
@@ -99,6 +100,18 @@ static void palette_on_roll()
                       n.selected = k == 1;
                       s.notes.push_back(n);
                   } });
+    roll.edit([](grmg::Song &s) { s.notes[0].fret = 8; s.notes[1].fret = 2; });
+    palette.refresh();
+    check(!palette.button(ArticulationTool::legato).isEnabled() && palette.button(ArticulationTool::slide).isEnabled(),
+          "8 to 2 requires a shift, slide remains available");
+    palette.click(ArticulationTool::legato);
+    check(roll.getSong().notes[1].attack == RollNote::picked, "a disabled legato cannot be applied");
+    palette.click(ArticulationTool::tap);
+    check(roll.getSong().notes[1].attack == RollNote::tap, "an explicit tap ignores the previous fret");
+    roll.edit([](grmg::Song &s) { s.notes[0].fret = 16; s.notes[1].fret = 10; });
+    palette.refresh();
+    check(palette.button(ArticulationTool::legato).isEnabled(), "the same fret count higher up fits the hand");
+    roll.edit([](grmg::Song &s) { s.notes[0].fret = 5; s.notes[1].fret = 7; s.notes[1].attack = RollNote::picked; });
     auto second = [&]() -> const RollNote & { return roll.getSong().notes[1]; };
 
     palette.click(ArticulationTool::legato);

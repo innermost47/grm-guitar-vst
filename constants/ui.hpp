@@ -54,6 +54,7 @@ namespace ui
         {IconId::cornersOut, "corners-out.svg"},
         {IconId::pick, "pick.svg"},
         {IconId::legato, "legato.svg"},
+        {IconId::tap, "tap.svg"},
         {IconId::slide, "slide.svg"},
         {IconId::bend, "bend.svg"},
         {IconId::vibrato, "vibrato.svg"},
@@ -65,13 +66,14 @@ namespace ui
     // ---- the roll's articulation palette, in the order of ArticulationTool::Tool. A click on a tool that is off
     // switches it on (on the selected notes, or when none is for the notes written next); on a tool that is on, its
     // menu of amounts
-    inline constexpr std::array<ToolSpec, 7> ARTICULATION_TOOLS = {{
+    inline constexpr std::array<ToolSpec, 8> ARTICULATION_TOOLS = {{
         {IconId::pick, "Pick: the note is struck"},
-        {IconId::legato, "Legato: the note is born from the fretting hand (hammer-on, pull-off, or a tap on a silent string)"},
+        {IconId::legato, "Legato: hammer on or pull off from a ringing string within reach"},
         {IconId::slide, "Slide: the finger slides from the note before, fret by fret"},
         {IconId::bend, "Bend: the finger pushes the string up (click again for how far and how)"},
         {IconId::vibrato, "Vibrato: the finger rocks the note (click again for how wide)"},
         {IconId::harmonic, "Harmonic: a finger lightly on a node as the note is struck (click again for which)"},
+        {IconId::tap, "Tap: strike a fretted note directly, even on a silent string or after another tap"},
         {IconId::pinchHarmonic, "Pinched harmonic: the thumb touches the string just after the pick, the note screams (click again for which)"},
     }};
     inline constexpr int TOOL_PALETTE_WIDTH = 32; // the palette's column, left of the roll

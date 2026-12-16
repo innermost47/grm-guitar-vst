@@ -190,12 +190,16 @@ One lane per string (string 1 on top, as in a tablature) and a lane of strums.
   right or from the left, **drag its top or bottom edge over other strings** to write the same note on them (a
   barre, a chord shape; then give each its own fret). Wheel, digits or +/- change the fret; X makes a **dead note**
   (the finger only rests on the string); P palm mute.
-- **Articulations**: the palette on the roll's left: **Pick**, **Legato** (hammer-on, pull-off, tap), **Slide**,
-  **Bend**, **Vibrato**, **Harmonic** and **Pinched harmonic**. A tool changes the selected notes or, when none is,
+- **Articulations**: the palette on the roll's left: **Pick**, **Legato** (hammer-on or pull-off), **Slide**,
+  **Bend**, **Vibrato**, **Harmonic**, **Tap** and **Pinched harmonic**. A tool changes the selected notes or, when none is,
   the notes written next; clicked again, it opens its amounts (a bend up, bent and released, or pre-bent, from half
   a tone to two tones; a light, wide or very wide vibrato; which harmonic) and Off. The notes show them as a
   tablature does: h, p or t over a slur, / or \ for a slide, an arrow and its amount for a bend, a wave for a
   vibrato, <5> and 5 PH for the harmonics.
+  **Tap** starts a fretted note independently, even after a dead note or another tap. Taps can skip strings.
+  Select a destination note to check **Legato**. It dims if the previous string contact is missing or the
+  stretch exceeds the hand's reach. For a position shift, use **Slide**. The finger crosses individual frets
+  and excites the string as it moves. See [Fretted gestures](docs/fretted-gestures.md) for examples and sources.
 - **Strums**: a chord shape swept down or up. **Chords**: every root with its sharp and flat names, 16 kinds
   (major, minor, 7, m7, maj7, 6, m6, sus2, sus4, add9, 9, power, dim, aug, m7b5, dim7). The shapes are not written by
   hand: the left-hand network chooses the easiest playable one for the guitar's tuning (the usual open shapes stay
@@ -298,7 +302,7 @@ sidebar. A dialog tells what it gives and what it leaves out before anything cha
 - The song is played through (its repeats unfolded, each pass taking its ending) and cut into patterns where a
   section, a signature, a tempo, a repeat or an ending starts; a section played or written again is one pattern.
   Bars of odd eighths are joined in pairs (two bars of 7/8 are one bar of 7 quarters).
-- Hammer-ons and pull-offs, slides, bends, vibratos, natural, artificial, tapped and pinched harmonics, palm muting,
+- Hammer-ons and pull-offs, taps, slides, bends, vibratos, natural, artificial, tapped and pinched harmonics, palm muting,
   dead and ghost notes, accents, let ring, staccato, ties and strums' directions come with the notes.
 - Each guitar keeps its **arrangement**, the order its patterns play in through the song: saved with the session, it
   follows the patterns when one is added or deleted. The arrangement view to come will show and edit it.
@@ -362,7 +366,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   sessions saved in Custom, the slack-string warning).
 - `test_live_playing`: 22 checks of the player (the bar's accents, the groove from bar to bar, successive timings
   leaning early and late, the measured strum spread, Imperfection, chords on the roll strummed as strums).
-- `test_articulations`: 33 checks of the left hand (hammer-on, pull-off and tap not struck, a slide fret by fret on
+- `test_articulations`: 46 checks of the left hand (hammer-on, pull-off and tap not struck, a slide fret by fret on
   its beat, a bend a tone up as heard and held to the finger's reach, a vibrato's rate and none on an open string,
   the roll's text and older songs).
 - `test_live_expression`: 22 checks of live playing (keyswitches, a soft key hammered on its string and its trill
@@ -370,7 +374,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   palm-muted keys).
 - `test_harmonics`: 14 checks of the harmonics (the touched octave without its fundamental, a pinched harmonic
   standing over its note, the F-1 and F#-1 keyswitches, saved and read back).
-- `test_roll_tools`: 26 checks of the articulation palette (what each tool writes, a tool changing only its part,
+- `test_roll_tools`: 30 checks of the articulation palette (what each tool writes, a tool changing only its part,
   the selection or the next notes, one undo per click, another guitar showing its own).
 - `test_hand_contact`: 4 checks of a hand on a ringing string (the palm landing and lifting, what it keeps and
   takes).
@@ -385,7 +389,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
 - `test_tabs`: 41 checks of tablatures as guitars and back (sections, repeats unfolded with their endings, the same
   section played again as one pattern, odd eighths joined, ties, capo, natural harmonics, frets past the neck, a
   note across a bar line tied with its bend shared out, each guitar's arrangement written in its order).
-- `test_gp_read`: 375 checks of Guitar Pro 3, 4 and 5 files (PyGuitarPro's test files, LGPL-3.0, in
+- `test_gp_read`: 380 checks of Guitar Pro 3, 4 and 5 files (PyGuitarPro's test files, LGPL-3.0, in
   `tests/fixtures/tabs`): each read to its last byte, its effects, harmonics, slides, ties, voices, strokes,
   signatures, sections, repeats and durations found.
 - `test_tab_open`: 12 checks of a tablature opened in the plugin (what the dialog says, the guitars, their tunings
