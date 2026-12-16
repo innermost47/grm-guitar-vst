@@ -1,36 +1,41 @@
-# GRM Guitar 0.7.1: one undo for everything, steadier playing, a tidier interface
+# GRM Guitar 0.8.0 — Shape the performance
 
-This release fixes how editing feels: Ctrl+Z now undoes nearly everything, notes no longer overlap, and editing one
-note never changes how the others are played.
+GRM Guitar now opens with *Patio de luz*, an original flamenco duet for two nylon-string guitars.
+Listen to the rhythm on the left and the melody on the right, then double-click a curve under
+the roll to see how each phrase was played.
 
-## Undo and redo
+## Compose a phrase in Feel
 
-- **One history for the whole plugin** (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y), whichever panel has the focus. It undoes the
-  roll's edits, the Feel lanes, every knob, button and menu of the sidebar and the mixer (one drag is one step),
-  presets, adding or deleting a pattern, adding, duplicating or removing a guitar, and opening a tablature.
-- Undoing takes you back to where the edit was made: the guitar and the pattern are selected again.
-- Your host's automation is never recorded in the history, and undoing a knob is heard by the host.
-- Only loading a session clears the history. Before, several actions silently dropped it.
-- The preset menu follows undo and redo at once.
+- Click a lane name to shape Force, Timing, Palm or Pick. Select steps, notes or strums to work
+  on a passage, or leave the selection empty to shape the entire pattern. The lanes follow the
+  snap grid, including triplets.
+- Preview a curve during playback and apply it in one undoable edit. Save favourite curves for
+  reuse. Double-click a generated region to recall its settings and see the actual values.
+- Link two lanes to make them move together or in opposite directions. Try linking Palm to Force
+  with a negative amount so the stronger accents ring out. Edits to Force update Palm automatically.
+- Pencil corrections survive regeneration. Use **Reset manual edits** to clear those corrections
+  or **Bake** to keep the current values and disconnect the generator.
+- Performance profiles shape several lanes together. Continuous microvariations carry across
+  loop boundaries and repeat predictably when playback restarts.
 
-## Playing
+## Switch between pick and fingers
 
-- Fixed: with Human feel on, a **Slide** (or any edit of one note) could change how the notes before it were played.
-  The player's small accidents are now tied to each note's place in the song, so a note you edit never changes the
-  others.
-- Fixed: two notes could overlap on the same string (writing, dragging, duplicating, an arpeggio fill, a tablature
-  import, copying to another guitar). Notes now never overlap on a string.
+- Draw the direction and angle of each stroke on the Pick lane. Right-click for automatic motion,
+  gentle alternate strokes, all down or all up.
+- Right-click any Feel lane to choose Pick, Fingers or the guitar setting. A selection takes
+  priority. With no selection, click in a bar to change that bar or on the lane name to change
+  the whole pattern. Finger passages keep the stored pick angles for later.
+- Hear a strum as soon as it lands on the roll when note preview is enabled. New chords reuse
+  the last chord placed, edited or selected.
 
-## Interface
+## Editing and navigation
 
-- Changing a guitar's tuning redraws the fretboard notes in the roll.
-- The networks panel sits at the bottom of the sidebar, full width, wraps instead of scrolling sideways, and has a
-  discreet background.
-- The mixer: strips 100 pixels wide, the panel takes 30 % of the height, pan and gain have no text box, and Mute / Solo are slimmer.
-- The standalone's full screen no longer goes behind the Windows taskbar.
-- A slightly lighter background.
+- The editor groups transport and undo controls together, puts key and MIDI controls under the
+  fretboard and uses compact sidebar icons. Resizing and full-screen behaviour have been improved
+  on high-resolution displays. The editor remembers view settings for each guitar in the session.
+- In the standalone app, press Space to play or stop outside text fields and dialogs.
+- Strums can no longer overlap. Deleting notes or strums resets unused automation steps and
+  preserves steps still shared by other notes.
 
-## Good to know
-
-- macOS builds are not notarised: the first time, right-click the plugin or the app and choose Open, or allow it in
-  System Settings > Privacy & Security.
+Existing projects keep their written automation. To try the new duet in an open session,
+**Load duo** asks for confirmation and can be undone in one step.
