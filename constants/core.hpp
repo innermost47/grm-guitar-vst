@@ -67,6 +67,7 @@ namespace grmg
     constexpr int NUM_FRETS = 20;
     constexpr int NUM_FRETS_UI = 20;
     constexpr int NUM_STRINGS = 6;
+    constexpr int STRUM_ROW = NUM_STRINGS; // the roll lane after the six strings
     constexpr int SYMPATHY_MODES = 40;
 
     // ---- the hard attack (Voicing): frets, pick contact, tension

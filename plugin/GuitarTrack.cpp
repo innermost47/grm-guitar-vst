@@ -475,14 +475,24 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 		engine.knobs.*KNOB_TUNABLES[k].field = knobParams[k]->load();
 	engine.midi_strings = state.getRawParameterValue("midi_strings")->load() > 0.5f ? grmg::Engine::MidiStrings::channel_per_string
 																					: grmg::Engine::MidiStrings::automatic;
-	// strings struck on the neck
+	// A roll strum reaches each string at its own sample, even across audio blocks.
 	const auto scope = uiFifo.read(uiFifo.getNumReady());
 	auto play = [&](int start, int size)
 	{
 		for (int k = 0; k < size; ++k)
 		{
-			const auto &u = uiPlucks[(size_t)(start + k)];
-			engine.pluck_string(u.string, u.fret, u.velocity);
+			const auto &preview = previews[(size_t)(start + k)];
+			int first = -1;
+			for (int j = 0; j < NUM_STRINGS; ++j)
+			{
+				const int i = preview.up ? NUM_STRINGS - 1 - j : j;
+				const int fret = preview.frets[(size_t)i];
+				if (fret < 0 || fret >= NUM_FRETS)
+					continue;
+				if (first < 0)
+					first = j;
+				engine.pluck_string(i, fret, preview.velocity, -1.0, (j - first) * preview.secondsPerString, preview.up);
+			}
 		}
 	};
 	play(scope.startIndex1, scope.blockSize1);
@@ -492,11 +502,24 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 
 void GuitarTrack::pluckFromInterface(int string, int fret, float velocity)
 {
+	ui::Preview preview;
+	preview.frets[(size_t)string] = fret;
+	preview.velocity = velocity;
+	enqueuePreview(preview);
+}
+
+void GuitarTrack::strumFromInterface(const models::RollStrum &strum, double tempo)
+{
+	const double step = 60.0 / std::max(tempo, 1.0) / 4.0;
+	const double speed = stroke_speed(param("swing_cm") / 100.0, step);
+	enqueuePreview({strum.frets, strum.velocity, STRING_SPACING / speed, strum.up});
+}
+
+void GuitarTrack::enqueuePreview(const ui::Preview &preview)
+{
 	const auto scope = uiFifo.write(1);
 	if (scope.blockSize1 > 0)
-		uiPlucks[(size_t)scope.startIndex1] = {string, fret, velocity};
-	else if (scope.blockSize2 > 0)
-		uiPlucks[(size_t)scope.startIndex2] = {string, fret, velocity};
+		previews[(size_t)scope.startIndex1] = preview;
 }
 
 bool GuitarTrack::holdsMidiNote(int channel, int pitch) const

@@ -4,7 +4,9 @@
 // Notes never overlap on a string (Anthony, 09/12/2026): drawing, moving, resizing, pasting, copying to another guitar
 // and the generators (fill arpeggio, tablature import) all keep the notes of a string one after the other.
 // In the roll a drag goes to the nearest place that is free, a paste that would overlap is refused (and undone).
+#include <chrono>
 #include <cstdio>
+#include <thread>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "../core/song.hpp"
 #include "../plugin/PluginProcessor.h"
@@ -155,6 +157,127 @@ static void gestures()
     check(roll.getSong().overlaps().empty(), "Ctrl+drag: a copy that would stay over its original is refused");
 }
 
+static grmg::models::RollStrum strum(double start, double length)
+{
+    grmg::models::RollStrum s;
+    s.start = start;
+    s.length = length;
+    s.frets = {{0, 2, 2, 1, 0, 0}};
+    s.chord = "E";
+    return s;
+}
+
+static juce::Point<float> strum_point(const RollView &roll, double beat)
+{
+    return {x_of(beat), roll.stringRows().getEnd() - 18.0f};
+}
+
+static void strum_audition()
+{
+    GRMGuitarProcessor processor;
+    constexpr int block = 128;
+    processor.setPlayConfigDetails(0, 2, 48000.0, block);
+    processor.prepareToPlay(48000.0, block);
+    RollView roll(processor);
+    roll.setSize(1500, 600);
+    set_notes(roll, {});
+    roll.chordRoot = 2; // open D, two muted strings
+    const auto chord = roll.currentChord();
+    test_support::Mouse mouse(roll);
+    juce::AudioBuffer<float> audio(2, block);
+    juce::MidiBuffer midi;
+    auto render = [&]()
+    {
+        audio.clear();
+        processor.processBlock(audio, midi);
+        return audio.getMagnitude(0, block);
+    };
+    auto &engine = processor.current().engine;
+    for (int k = 0; k < 1000 && !engine.model(); ++k)
+    {
+        render();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    check(engine.model() != nullptr, "audition: guitar is ready");
+    for (auto &fret : engine.shown_fret)
+        fret.store(-1);
+    auto *audition = processor.params.getParameter("audition");
+    audition->setValueNotifyingHost(0.0f);
+    mouse.click(strum_point(roll, 1.02));
+    for (int k = 0; k < 40; ++k)
+        render();
+    check(roll.getSong().strums.size() == 1 && std::all_of(engine.shown_fret.begin(), engine.shown_fret.end(),
+          [](const auto &f) { return f.load() == -1; }), "disabled audition writes the chord silently");
+    audition->setValueNotifyingHost(1.0f);
+    mouse.click(strum_point(roll, 4.02));
+    float peak = render();
+    check(processor.getShownFret(2) == 0 && processor.getShownFret(5) == -1, "a downstroke starts on the lowest played string");
+    for (int k = 0; k < 40; ++k)
+        peak = std::max(peak, render());
+    check(peak > 1e-6f, "placing a strum produces audio with the transport stopped");
+    for (int i = 0; i < grmg::NUM_STRINGS; ++i)
+        check(processor.getShownFret(i) == chord.frets[(size_t)i], "audition respects the chord shape including muted strings");
+    mouse.click({x_of(7.02), y_of(roll, 0)});
+    render();
+    check(processor.getShownFret(0) == 0, "a single note still sounds immediately on its own string");
+    roll.snap = 0.25;
+    roll.edit([](Song &s) { s.strums = {strum(1.05, 1.0)}; });
+    for (auto &fret : engine.shown_fret)
+        fret.store(-1);
+    mouse.click(strum_point(roll, 1.02));
+    render();
+    check(roll.getSong().strums.size() == 1 && processor.getShownFret(2) == -1, "a rejected strum stays silent");
+    processor.releaseResources();
+}
+
+static void strum_gestures()
+{
+    Song song;
+    song.strums = {strum(2.0, 1.0), strum(1.75, 1.0)};
+    check(song.overlaps().size() == 1, "unsorted overlapping strums are detected");
+    song.strums = {strum(0.0, 2.0), strum(2.25, 1.0)};
+    song.fill_strums_range(1.0, 2.25, 0, {}, "Open", 2.0);
+    check(song.overlaps().empty() && near(song.strums.front().length, 1.0) && near(song.strums.back().start, 2.25),
+          "generated strums respect both boundaries of the filled range");
+    GRMGuitarProcessor processor;
+    RollView roll(processor);
+    roll.setSize(1500, 600);
+    roll.snap = 0.25;
+    test_support::Mouse mouse(roll);
+    auto point = [&](double beat) { return strum_point(roll, beat); };
+    auto reset = [&](double next)
+    {
+        roll.edit([&](Song &s)
+                  {
+                      s = Song{};
+                      s.bars = 4;
+                      s.strums = {strum(0.0, 1.0), strum(next, 1.0)};
+                  });
+        roll.newLength = 1.0;
+    };
+    const auto &hits = roll.getSong().strums;
+    reset(2.0);
+    mouse.click(point(1.8));
+    check(hits.size() == 3 && near(hits[1].start, 1.75) && near(hits[1].length, 0.25) &&
+          near(hits[2].start, 2.0) && near(hits[2].length, 1.0), "strum takes only the remaining space");
+    reset(1.05);
+    mouse.click(point(1.02));
+    check(hits.size() == 2, "no strum when even the minimum length cannot fit");
+    reset(2.0);
+    mouse.stroke(point(0.5), point(2.5));
+    check(hits.size() == 2 && near(hits.front().start, 1.0), "moving a strum stops against the next strum");
+    reset(2.0);
+    mouse.stroke(point(0.96), point(3.96));
+    check(hits.size() == 2 && near(hits.front().length, 2.0), "right resize stops at the next strum");
+    reset(2.0);
+    mouse.stroke(point(2.03), point(0.28));
+    check(hits.size() == 2 && near(hits.back().start, 1.0) && near(hits.back().length, 2.0),
+          "left resize preserves the end and stops at the previous strum");
+    reset(2.0);
+    mouse.stroke(point(1.03), point(4.0));
+    check(hits.size() == 3 && near(hits[1].length, 1.0), "drawing a strum fits exactly between neighbours");
+}
+
 static void paste_and_copy()
 {
     GRMGuitarProcessor processor;
@@ -174,10 +297,12 @@ static void paste_and_copy()
     processor.addGuitar();
     Song items;
     items.notes = {note(2, 7, 0.0, 1.0), note(2, 9, 1.0, 1.0)};
+    items.strums = {strum(3.0, 1.0)};
     processor.addToGuitar(1, items);
     const auto once = processor.guitar(1).getSong();
     processor.addToGuitar(1, items);
     const auto twice = processor.guitar(1).getSong();
+    check(!once.strums.empty() && twice.strums.size() == once.strums.size(), "copy to a guitar cannot stack strums");
     check(twice.notes.size() == once.notes.size() && twice.overlaps().empty(), "copy to a guitar: the notes already on its strings are not written over");
 }
 
@@ -187,6 +312,8 @@ int main()
     song_rule();
     generators();
     gestures();
+    strum_gestures();
+    strum_audition();
     paste_and_copy();
     std::printf("%d / %d checks passed\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;

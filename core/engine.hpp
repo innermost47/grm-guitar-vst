@@ -310,7 +310,7 @@ namespace grmg
 			sym_set_ = false;
 		}
 		// string i struck at `fret`, the pick at `at` (a share of the vibrating length; < 0: where the player strikes)
-		void pluck_string(int i, int fret, double velocity, double at = -1.0)
+		void pluck_string(int i, int fret, double velocity, double at = -1.0, double delay = 0.0, bool up = false)
 		{
 			if (!model_)
 				return;
@@ -319,7 +319,14 @@ namespace grmg
 			models::Pluck p = FrettingHand::pluck(m, i, fret, gain, m.tau[(size_t)i][(size_t)fret], at < 0.0 ? m.s.pluck : at,
 												  models::Kind::strike, live_palm_at(i, fret));
 			++string_gen_[(size_t)i]; // what the fretting hand was still to do on it is forgotten
-			start(p);
+			p.up = up;
+			if (delay > 0.0)
+			{
+				p.palm = nullptr; // resolve the current model's palm only when the pick reaches this string
+				schedule(delay, i, &p);
+			}
+			else
+				start(p);
 		}
 
 		void render(float *out, int samples, const models::Transport &tr, float *pickup = nullptr)
@@ -487,6 +494,15 @@ namespace grmg
 				const int note = voice.note, channel = voice.note_channel;
 				if (s.damp)
 					voice.damp(RELEASE_DEAD);
+				else if (s.pluck.kind == models::Kind::strike)
+				{
+					if (model_)
+					{
+						auto p = s.pluck;
+						p.palm = live_palm_at(s.string, p.fret);
+						start(p);
+					}
+				}
 				else
 				{
 					start(s.pluck);

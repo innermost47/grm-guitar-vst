@@ -145,6 +145,42 @@ namespace grmg
                          strums.end());
         }
 
+        template <typename SetShape>
+        void write_strums(double from, double to, int pattern, double ring_beats, SetShape set_shape)
+        {
+            const char *steps = STRUM_PATTERNS[pattern].steps;
+            const size_t n = std::char_traits<char>::length(steps);
+            std::vector<models::RollStrum> made;
+            for (double b = from; b < to - 1e-9; b += 4.0)
+            {
+                for (size_t k = 0; k < n; ++k)
+                {
+                    const char c = steps[k];
+                    if (c == '.')
+                        continue;
+                    models::RollStrum s;
+                    s.start = b + 0.25 * (double)k;
+                    if (s.start >= to - 1e-9)
+                        break;
+                    size_t next = k + 1;
+                    while (next < n && steps[next] == '.')
+                        ++next;
+                    s.length = std::min({ring_beats, 0.25 * (double)(next - k), to - s.start});
+                    s.up = c == 'u';
+                    s.palm = c == 'x';
+                    s.velocity = 0.8;
+                    set_shape(s);
+                    made.push_back(s);
+                }
+            }
+            remove_range(from, to);
+            for (auto &s : strums)
+                if (s.start < from && s.start + s.length > from)
+                    s.length = from - s.start;
+            strums.insert(strums.end(), made.begin(), made.end());
+            sort();
+        }
+
         // the chord shape sounding at `beat` (frets per string, -1 not played) and its name: the strum or the notes
         // there; nothing there: all -1
         std::pair<std::array<int, 6>, std::string> shape_at(double beat) const
@@ -173,45 +209,17 @@ namespace grmg
         void fill_strums_range(double from, double to, int pattern, const std::array<int, 6> &fallback, const std::string &fallback_name,
                                double ring_beats)
         {
-            std::vector<std::pair<std::array<int, 6>, std::string>> shapes;
-            const char *steps = STRUM_PATTERNS[pattern].steps;
-            const size_t n = std::char_traits<char>::length(steps);
-            std::vector<models::RollStrum> made;
-            for (double b = from; b < to - 1e-9; b += 4.0)
-            {
-                for (size_t k = 0; k < n; ++k)
-                {
-                    const char c = steps[k];
-                    if (c == '.')
-                        continue;
-                    models::RollStrum s;
-                    s.start = b + 0.25 * (double)k;
-                    if (s.start >= to - 1e-9)
-                        break;
-                    size_t next = k + 1;
-                    while (next < n && steps[next] == '.')
-                        ++next;
-                    s.length = std::min({ring_beats, 0.25 * (double)((next >= n ? n : next) - k), to - s.start});
-                    s.up = c == 'u';
-                    s.palm = c == 'x';
-                    s.velocity = 0.8;
-                    auto here = shape_at(s.start);
-                    bool any = false;
-                    for (int f : here.first)
-                        any |= f >= 0;
-                    s.frets = any ? here.first : fallback;
-                    s.chord = any ? here.second : fallback_name;
-                    made.push_back(s);
-                }
-            }
-            remove_range(from, to);
+            write_strums(from, to, pattern, ring_beats, [&](models::RollStrum &s)
+                         {
+                             const auto here = shape_at(s.start);
+                             const bool any = std::any_of(here.first.begin(), here.first.end(), [](int fret) { return fret >= 0; });
+                             s.frets = any ? here.first : fallback;
+                             s.chord = any ? here.second : fallback_name;
+                         });
             // what still rings into the range from before it stops where the strums start
             for (auto &note : notes)
                 if (note.start < from && note.start + note.length > from)
                     note.length = from - note.start;
-            for (auto &m : made)
-                strums.push_back(m);
-            sort();
         }
 
         // an arpeggio from `from` to `to`: one slot per eighth, on the chord written there (or `fallback`)
@@ -248,37 +256,11 @@ namespace grmg
         void fill_strums(int bar, int count, int pattern, int chord, double ring_beats)
         {
             const double from = bar * beats_per_bar, to = (bar + count) * beats_per_bar;
-            remove_range(from, to);
-            const char *steps = STRUM_PATTERNS[pattern].steps;
-            const size_t n = std::char_traits<char>::length(steps);
-            for (double b = from; b < to - 1e-9; b += 4.0)
-            {
-                for (size_t k = 0; k < n; ++k)
-                {
-                    const char c = steps[k];
-                    if (c == '.')
-                        continue;
-                    models::RollStrum s;
-                    s.start = b + 0.25 * (double)k;
-                    if (s.start >= to - 1e-9)
-                        break;
-                    // a strum rings until the next one (or `ring_beats`)
-                    size_t next = k + 1;
-                    while (next < n && steps[next] == '.')
-                        ++next;
-                    s.length = std::min(ring_beats, 0.25 * (double)(next - k));
-                    if (next >= n)
-                        s.length = std::min(ring_beats, 0.25 * (double)(n - k));
-                    s.up = c == 'u';
-                    s.palm = c == 'x';
-                    s.velocity = 0.8;
-                    for (int i = 0; i < 6; ++i)
-                        s.frets[(size_t)i] = CHORD_SHAPES[chord].frets[i];
-                    s.chord = CHORD_SHAPES[chord].name;
-                    strums.push_back(s);
-                }
-            }
-            sort();
+            write_strums(from, to, pattern, ring_beats, [&](models::RollStrum &s)
+                         {
+                             std::copy_n(CHORD_SHAPES[chord].frets, NUM_STRINGS, s.frets.begin());
+                             s.chord = CHORD_SHAPES[chord].name;
+                         });
         }
 
         // an arpeggio over `count` bars: one slot per eighth; every note rings until its string plays again
@@ -317,37 +299,60 @@ namespace grmg
                         stops.end());
         }
 
-        // ------------------------------------------------------------ one string, one note at a time
-        // The notes of a string never overlap: a note ends at the latest where the next one on its string starts.
-        // One problem per note that starts before the notes before it on its string have ended.
-        std::vector<models::Problem> overlaps() const
+        // A lane holds either the notes of one string or all the strums. Their projected
+        // notes in the string lanes are not separate editable objects.
+        template <typename Visit>
+        void visit_lane(int lane, Visit visit) const
+        {
+            if (lane == STRUM_ROW)
+            {
+                for (const auto &s : strums)
+                    visit(s);
+            }
+            else
+                for (const auto &n : notes)
+                    if (n.string == lane)
+                        visit(n);
+        }
+
+        std::vector<models::Problem> overlaps(bool ignore_selected = false) const
         {
             std::vector<models::Problem> out;
-            for (int i = 0; i < NUM_STRINGS; ++i)
+            std::vector<std::pair<double, double>> spans;
+            for (int i = 0; i <= STRUM_ROW; ++i)
             {
-                std::vector<std::pair<double, double>> spans;
-                for (const auto &n : notes)
-                    if (n.string == i)
-                        spans.push_back({n.start, n.start + n.length});
+                spans.clear();
+                visit_lane(i, [&](const auto &item)
+                           {
+                               if (!ignore_selected || !item.selected)
+                                   spans.emplace_back(item.start, item.start + item.length);
+                           });
                 std::sort(spans.begin(), spans.end());
                 double end = -1e300;
                 for (const auto &[from, to] : spans)
                 {
                     if (from < end - 1e-9)
-                        out.push_back({from, "notes overlap on string " + std::to_string(NUM_STRINGS - i)});
+                        out.push_back({from, i == STRUM_ROW ? "strums overlap" : "notes overlap on string " + std::to_string(NUM_STRINGS - i)});
                     end = std::max(end, to);
                 }
             }
             return out;
         }
 
-        // is there room on `string` for a note from `start` for `length` beats?
+        bool lane_free(int lane, double start, double length) const
+        {
+            bool free = true;
+            visit_lane(lane, [&](const auto &item)
+                       {
+                           if (item.start < start + length - 1e-9 && start < item.start + item.length - 1e-9)
+                               free = false;
+                       });
+            return free;
+        }
+
         bool string_free(int string, double start, double length) const
         {
-            for (const auto &n : notes)
-                if (n.string == string && n.start < start + length - 1e-9 && start < n.start + n.length - 1e-9)
-                    return false;
-            return true;
+            return lane_free(string, start, length);
         }
 
         // every note cut where the next one on its string starts (a note rings until its string plays again, so

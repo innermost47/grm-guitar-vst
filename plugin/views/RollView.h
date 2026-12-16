@@ -123,7 +123,7 @@ private:
 	std::vector<juce::Rectangle<float>> blocked;
 	std::string blockedKey;
 	void refreshBlocked();
-	double fittedLength(int string, double start) const;
+	double fittedLength(int lane, double start) const;
 	models::Ringing ringCache;
 	std::string ringKey; // a new note: no longer than the room before the next one
 	int brushFret[6] = { 0, 0, 0, 0, 0, 0 };
@@ -176,7 +176,7 @@ private:
 	void toggleStop(double beat);					  // a hand stop there (or none if there was one)
 	double stopBeat(float x) const;					  // the beat a hand stop goes to: on the grid's steps and between them
 	double stopAt = 0.0;							  // where the last right click was (the menu's hand stop)
-	double nextPluck(int string, double after) const; // when the string is played again
+	double nextPluck(int lane, double after) const; // next attack on this string or in the strum lane
 	void showMenu(const Selection& s);
 	void changeSelected(const std::function<void(models::RollNote&)>& note, const std::function<void(models::RollStrum&)>& strum);
 	void deleteSelected();

@@ -21,6 +21,7 @@
 #include "../core/engine.hpp"
 #include "../core/listener_path.hpp"
 #include "../core/output_punch.hpp"
+#include "../models/ui.hpp"
 #include "services/GuitarTuning.h"
 
 using namespace grmg;
@@ -138,8 +139,9 @@ public:
 	double shownBeat() const { return engine.shown_beat.load(); }
 	bool patternMode = false, keys = false;
 
-	// interface -> audio thread: strings struck on the neck
+	// Neck and roll previews from the interface to the audio thread.
 	void pluckFromInterface(int string, int fret, float velocity);
+	void strumFromInterface(const models::RollStrum &strum, double tempo);
 	grmg::Song getPattern(int k) const;
 
 private:
@@ -201,11 +203,7 @@ private:
 	void playPattern(int k, bool carry);
 	double patternBeat = 0.0;
 	int pos = 0;
-	struct UiPluck
-	{
-		int string, fret;
-		float velocity;
-	};
-	juce::AbstractFifo uiFifo{64};
-	std::array<UiPluck, 64> uiPlucks{};
+	void enqueuePreview(const ui::Preview &preview);
+	std::array<ui::Preview, 64> previews{};
+	juce::AbstractFifo uiFifo{(int)previews.size()};
 };

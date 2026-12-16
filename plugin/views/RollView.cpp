@@ -138,15 +138,19 @@ RollView::Selection RollView::hitTest(juce::Point<float> p, bool& nearRightEdge)
 	return {};
 }
 
-double RollView::nextPluck(int string, double after) const
+double RollView::nextPluck(int lane, double after) const
 {
 	double next = 1e30;
-	for (const auto& n : song.notes)
-		if (n.string == string && n.start > after + 1e-9)
-			next = std::min(next, n.start);
-	for (const auto& s : song.strums)
-		if (s.frets[(size_t)string] >= 0 && s.start > after + 1e-9)
-			next = std::min(next, s.start);
+	auto consider = [&](const auto& item)
+		{
+			if (item.start > after + 1e-9)
+				next = std::min(next, item.start);
+		};
+	song.visit_lane(lane, consider);
+	if (lane != STRUM_ROW)
+		for (const auto& s : song.strums)
+			if (s.frets[(size_t)lane] >= 0)
+				consider(s);
 	return next;
 }
 
@@ -668,9 +672,9 @@ void RollView::refreshGhosts()
 	repaint();
 }
 
-double RollView::fittedLength(int string, double start) const
+double RollView::fittedLength(int lane, double start) const
 {
-	const double room = nextPluck(string, start) - start;
+	const double room = nextPluck(lane, start) - start;
 	return std::max(std::min(newLength, room), std::min(snap, 0.125));
 }
 
@@ -1425,34 +1429,39 @@ void RollView::mouseDown(const juce::MouseEvent& e)
 		repaint();
 		return;
 	}
-	if (row == 6)
+	const int lane = row == STRUM_ROW ? STRUM_ROW : stringOfRow(row);
+	const double length = fittedLength(lane, start);
+	if (!song.lane_free(lane, start, length))
+	{
+		refusal = row == STRUM_ROW ? "No room for a strum here" : "No room for a note here: the string plays again right after";
+		refusalAt = juce::Time::getMillisecondCounter();
+		repaint();
+		return;
+	}
+	const bool audition = processor.params.getRawParameterValue("audition")->load() > 0.5f;
+	if (row == STRUM_ROW)
 	{
 		models::RollStrum s;
 		s.start = start;
-		s.length = newLength;
+		s.length = length;
 		const auto c = currentChord();
 		s.frets = c.frets;
 		s.chord = c.name;
 		s.selected = true;
 		song.strums.push_back(s);
+		if (audition)
+			processor.current().strumFromInterface(s, processor.getTempo());
 		sel = { true, (int)song.strums.size() - 1 };
 	}
 	else
 	{
 		models::RollNote n;
 		ArticulationTool::apply(brush, n); // the palette's articulation
-		n.string = stringOfRow(row);
+		n.string = lane;
 		n.fret = brushFret[n.string];
 		n.start = start;
-		n.length = fittedLength(n.string, start);							  // no longer than the room before the string's next note
-		if (!song.string_free(n.string, start, n.length))
-		{ // not even the smallest note fits before the next one
-			refusal = "No room for a note here: the string plays again right after";
-			refusalAt = juce::Time::getMillisecondCounter();
-			repaint();
-			return;
-		}
-		if (processor.params.getRawParameterValue("audition")->load() > 0.5f) // hear the note just written
+		n.length = length;
+		if (audition)
 			processor.pluckFromInterface(n.string, n.fret, (float)n.velocity);
 		n.selected = true;
 		song.notes.push_back(n);
@@ -1461,7 +1470,7 @@ void RollView::mouseDown(const juce::MouseEvent& e)
 	dragBase = song;
 	drag = Drag::resize;
 	dragChanged = true;
-	downBeat = start + (sel.strum ? newLength : song.notes.back().length); // dragging from here changes the length
+	downBeat = start + length; // dragging from here changes the length
 	repaint();
 }
 
@@ -1622,15 +1631,11 @@ void RollView::applyDrag(double amount, int stringShift)
 		}
 }
 
-// The notes of a string never overlap: the drag goes where the mouse asks, or if notes would overlap there, to the
+// Items on the same lane never overlap: the drag goes where the mouse asks, or if notes would overlap there, to the
 // nearest place that is free: on the same strings first (the rows toward where it started), then closer in time.
 void RollView::placeDrag(double amount, int stringShift)
 {
-	auto others = dragBase; // what the selection must not overlap (the overlaps there already were stay)
-	others.notes.erase(std::remove_if(others.notes.begin(), others.notes.end(), [](const models::RollNote& n)
-		{ return n.selected; }),
-		others.notes.end());
-	const size_t allowed = others.overlaps().size();
+	const size_t allowed = dragBase.overlaps(true).size(); // preserve existing conflicts outside the selection
 	auto fits = [&](double a, int s)
 		{
 			applyDrag(a, s);

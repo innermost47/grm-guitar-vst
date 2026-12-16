@@ -4,11 +4,22 @@
 // Types shared by the interface.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <vector>
 
+#include "../constants/core.hpp"
+
 namespace ui
 {
+	// One complete preview crosses the audio FIFO in a single slot.
+	struct Preview
+	{
+		std::array<int, grmg::NUM_STRINGS> frets{{-1, -1, -1, -1, -1, -1}};
+		double velocity = 0.0, secondsPerString = 0.0;
+		bool up = false;
+	};
+
 	// Every icon of the interface, named after what it draws (not after the button using it), so that one
 	// glyph can serve several buttons.
 	enum class IconId

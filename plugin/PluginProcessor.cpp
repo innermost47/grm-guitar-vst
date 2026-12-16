@@ -397,6 +397,8 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song& items)
 	}
 	for (auto st : items.strums)
 	{
+		if (!song.lane_free(grmg::STRUM_ROW, st.start, st.length))
+			continue;
 		st.selected = false;
 		song.strums.push_back(st);
 	}
