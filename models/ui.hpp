@@ -21,6 +21,7 @@ namespace ui
 		bool up = false;
 		double pickDepth = 0.0;
 		std::array<grmg::models::PreviewAttack, grmg::NUM_STRINGS> attacks{};
+		bool tap = false;
 	};
 
 	// Every icon of the interface, named after what it draws (not after the button using it), so that one
@@ -59,6 +60,7 @@ namespace ui
 		loop,
 		cornersOut,
 		pick,
+		tap,
 		legato,
 		slide,
 		bend,

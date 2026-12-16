@@ -462,7 +462,7 @@ namespace grmg
                 n.vibrato = 0.0;
                 return;
             }
-            n.attack = std::clamp(attack, (int)models::RollNote::picked, (int)models::RollNote::slide);
+            n.attack = std::clamp(attack, (int)models::RollNote::picked, (int)models::RollNote::tap);
             n.vibrato = std::clamp(n.vibrato, 0.0, VIBRATO_MAX_SEMITONES);
             for (size_t k = 0; k < std::min(points, MAX_BEND_POINTS); ++k)
             {

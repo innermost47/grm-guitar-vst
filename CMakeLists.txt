@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.8.0 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.8.1 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -182,6 +182,7 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/harmonic.svg
             assets/icons/headphones.svg
             assets/icons/legato.svg
+            assets/icons/tap.svg
             assets/icons/minus.svg
             assets/icons/music-notes.svg
             assets/icons/pick.svg

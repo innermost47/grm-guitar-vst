@@ -407,7 +407,7 @@ namespace grmg
 		struct BeatEffects
 		{
 			int stroke = models::TabBeat::no_stroke;
-			bool vibrato = false, wide = false, natural = false, artificial = false;
+			bool vibrato = false, wide = false, natural = false, artificial = false, tap = false;
 		};
 
 		BeatEffects beat_effects()
@@ -425,6 +425,7 @@ namespace grmg
 					const std::uint8_t slap = in.u8();
 					in.i32();
 					whammies += slap == 0;
+					fx.tap = slap == 1;
 				}
 			}
 			else
@@ -432,7 +433,7 @@ namespace grmg
 				const std::uint8_t f2 = in.u8();
 				fx.wide = (f1 & 0x02) != 0;
 				if (f1 & 0x20)
-					in.i8();
+					fx.tap = in.i8() == 1;
 				if (f2 & 0x04)
 				{
 					bend();
@@ -547,7 +548,7 @@ namespace grmg
 				n.velocity = std::min(1.0, n.velocity * TAB_ACCENT_GAIN);
 			if (!n.tie)
 			{
-				n.attack = next;
+				n.attack = fx.tap && !n.dead && n.fret > 0 ? models::RollNote::tap : next;
 				next = models::RollNote::picked;
 			}
 			if (fx.vibrato)

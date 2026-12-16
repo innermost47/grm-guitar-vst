@@ -4,7 +4,7 @@
 // The screenshot of the documentation: the app as it opens (standalone, its demo song), playing. The editor is in a
 // window of its own so that its views refresh as they do in the app (VBlankAttachment), the audio runs in real time
 // on a thread of its own, and the editor draws itself into the picture (nothing is read from the screen).
-// Usage: app_screenshot out.png [seconds of playing]
+// Usage: app_screenshot out.png [seconds of playing] [palm|gestures]
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -54,7 +54,45 @@ int main(int argc, char **argv)
     const int seconds = argc > 2 ? juce::String(argv[2]).getIntValue() : 6;
     const juce::String path(argc > 1 ? argv[1] : "screenshot.png");
     juce::Timer::callAfterDelay(4000, [&]
-                                { processor.setInternalPlaying(true); });
+                                {
+        if (argc > 3 && juce::String(argv[3]) == "gestures")
+        {
+            // A shift that needs a slide, followed by legato and two independent taps.
+            for (auto *root : editor->getChildren())
+                for (auto *child : root->getChildren())
+                    if (auto *roll = dynamic_cast<RollView *>(child))
+                        roll->edit([](grmg::Song &s)
+                        {
+                            using Note = grmg::models::RollNote;
+                            s = grmg::Song{};
+                            s.bars = 2;
+                            auto add = [&](int string, int fret, double beat, double length, int attack)
+                            {
+                                Note n;
+                                n.string = string;
+                                n.fret = fret;
+                                n.start = beat;
+                                n.length = length;
+                                n.attack = attack;
+                                n.selected = beat == 2;
+                                s.notes.push_back(n);
+                            };
+                            add(1, 2, 0, 1, Note::picked);
+                            add(1, 8, 1, 1, Note::slide);
+                            add(1, 2, 2, 1, Note::slide);
+                            add(3, 5, 3, 1, Note::picked);
+                            add(3, 10, 4, 1, Note::slide);
+                            add(3, 7, 5, 0.5, Note::legato);
+                            add(3, 9, 5.5, 0.5, Note::legato);
+                            add(3, 12, 6, 0.5, Note::tap);
+                            add(5, 12, 6, 0.5, Note::tap);
+                            add(3, 12, 6.5, 0.5, Note::tap);
+                            add(3, 7, 7, 0.5, Note::legato);
+                            add(3, 5, 7.5, 0.5, Note::legato);
+                        });
+        }
+        else
+            processor.setInternalPlaying(true); });
     juce::Timer::callAfterDelay(4000 + 1000 * seconds, [&]
                                 {
         if (argc > 3 && juce::String(argv[3]) == "palm")

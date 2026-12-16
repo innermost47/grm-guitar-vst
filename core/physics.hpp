@@ -606,7 +606,7 @@ namespace grmg
 
     // force on the bridge of a finger sliding on a wound string (see grm_guitar.synthesize_squeak)
     inline std::vector<double> synthesize_squeak(double fsq, double power, double duration, double f_long, double x_ratio, double v,
-                                                 double sr, unsigned seed, const std::vector<double> &bumps, double force)
+                                                 double sr, unsigned seed, const std::vector<double> &bumps, double force, double edge = PAD_EDGE)
     {
         const size_t count = std::max<size_t>((size_t)(duration * sr), 2);
         std::mt19937 rng(seed);
@@ -642,7 +642,7 @@ namespace grmg
         for (double z : shocks)
             ref += z * z;
         ref = std::sqrt(ref / (double)count) + 1e-12;
-        const size_t width = std::max<size_t>(3, (size_t)(PAD_EDGE / std::max(v, 1e-3) * sr));
+        const size_t width = std::max<size_t>(3, (size_t)(edge / std::max(v, 1e-3) * sr));
         std::vector<double> pad(width);
         double psum = 0;
         for (size_t i = 0; i < width; ++i)

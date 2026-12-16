@@ -138,6 +138,37 @@ int main()
         check(m.bend_reach[3][7] >= 1.5, "a plain G string at the 7th fret bends a tone and a half");
         Model acoustic;
         acoustic.solve(rigs::named("acoustic"), SR, nullptr, false);
+        const auto &pad = acoustic.fingers[1];
+        const auto wire = FrettingHand::wire(acoustic, 1, 5, 6, pad.speed, 1, nullptr);
+        const double pressure = FRET_FINGER_FORCE * acoustic.s.fretting_pressure;
+        check(pad.deflection > 0 && std::abs(pad.deflection * acoustic.tension[1] - pressure * pad.transfer) < 1e-5,
+              "finger pressure and string tension determine the normal deflection");
+        const auto render = [&](Pluck p, int block)
+        {
+            auto voice = std::make_unique<StringVoice>();
+            voice->start(p, acoustic.body, acoustic.losses[1], acoustic.s.brightness, SR);
+            std::vector<double> out(512);
+            for (int k = 0; k < 512; k += block)
+                voice->render(out.data() + k, std::min(block, 512 - k));
+            return out;
+        };
+        const auto split = render(wire, 7), whole = render(wire, 512);
+        double error = 0, peak = 0;
+        for (size_t j = 0; j < split.size(); ++j)
+        {
+            peak = std::max(peak, std::abs(split[j]));
+            error = std::max(error, std::abs(split[j] - whole[j]));
+        }
+        // An ordinary landing with the same displacement and release should
+        // reproduce the entire bridge signal, including its first arrival.
+        auto landing = FrettingHand::land(acoustic, 1, 6, wire.gain * Y_REF / acoustic.action[6].h, nullptr);
+        landing.tau = wire.tau;
+        const auto modal = render(landing, 512);
+        double extra = 0;
+        for (size_t j = 0; j < modal.size(); ++j)
+            extra = std::max(extra, std::abs(modal[j] - whole[j]));
+        check(peak > 0 && extra < 1e-8, "a wire excites the string without a separate bridge knock");
+        check(error < 1e-8, "a fret crossing sounds the same across audio block boundaries");
         check(acoustic.bend_reach[3][7] < m.bend_reach[3][7], "a wound G (an acoustic's) bends less than a plain one");
         std::printf("bend reach (semitones): high E fret 1 %.2f, 12 %.2f; G fret 7 %.2f (acoustic's wound G %.2f); low E fret 5 %.2f\n",
                     m.bend_reach[5][1], m.bend_reach[5][12], m.bend_reach[3][7], acoustic.bend_reach[3][7], m.bend_reach[0][5]);
@@ -232,11 +263,58 @@ int main()
         check(worst_cents < 8.0, "a hammered note at its fret's pitch");
     }
 
+    {
+        constexpr int tap = RollNote::tap;
+        auto pair = song_of({note(1, 7, 0, 1, tap), note(4, 9, 0, 1, tap)});
+        check(impossible_moments(pair, true).empty(), "two tapped strings can skip other strings");
+        for (auto &n : pair.notes)
+            n.attack = RollNote::picked;
+        check(!impossible_moments(pair, true).empty(), "a pick still cannot skip strings in a sweep");
+        auto seq = song_of({note(2, 8, 0, 1), note(2, 6, 1, 1, tap), note(2, 6, 2, 1, tap)});
+        auto perf = compile(seq, model);
+        const auto bothLand = [&perf]()
+        {
+            int hits = 0;
+            for (const auto &e : perf->events)
+                if (e.string == 2 && e.type == EventType::pluck && e.pluck.kind == Kind::land &&
+                    e.pluck.fret == 6 && e.pluck.gain > 0)
+                    for (int beat : {1, 2})
+                        if (std::abs(e.beat - beat) < 0.05)
+                            hits |= beat;
+            return hits == 3;
+        };
+        check(bothLand() &&
+              count(*perf, 2, EventType::pluck, Kind::strike) == 1, "descending and repeated taps both land");
+        seq.notes.front().end = RollNote::stop;
+        seq.notes.front().length = 0.1;
+        perf = compile(seq, model);
+        check(bothLand(), "a stopped note does not suppress later taps");
+        seq.notes.front().dead = true;
+        perf = compile(seq, model);
+        check(bothLand(), "a dead note does not suppress later taps");
+        Song copy;
+        check(copy.from_text(seq.to_text()) && copy.notes.back().attack == tap, "the tap is a saved attack");
+    }
+
     // ---- a tap: a legato note with nothing ringing before it is a finger hammering a still string
     {
         const auto perf = compile(song_of({note(4, 9, 1.0, 1.0, RollNote::legato)}), model);
         check(count(*perf, 4, EventType::pluck, Kind::strike) == 0 && count(*perf, 4, EventType::pluck, Kind::land) == 1,
               "a tap: no stroke, one finger landing");
+    }
+
+    {
+        const auto &pad = m.fingers[1];
+        check(pad.retain > 0 && pad.retain < 1 &&
+              std::abs(pad.retain * pad.retain + pad.transfer * pad.transfer - 1) < 1e-5,
+              "finger network splits the energy between retention and transfer");
+        auto guitar = std::make_shared<Model>(m);
+        guitar->s.finger_noises = true;
+        const auto hit = FrettingHand::wire(*guitar, 1, 5, 6, pad.speed, 1, nullptr);
+        guitar->s.finger_noises = false;
+        const auto quiet = FrettingHand::wire(*guitar, 1, 5, 6, pad.speed, 1, nullptr);
+        check(hit.gain > 0 && quiet.gain == 0,
+              "wire excitation follows the finger noise switch");
     }
 
     // ---- a slide: the fret wires stop the string one after the other, up to the note on its beat
@@ -254,6 +332,11 @@ int main()
         check(std::is_sorted(beats.begin(), beats.end()) && !beats.empty() && beats.back() <= 1.0 + 1e-9 && beats.front() > 0.5,
               "the slide arrives on the note's beat");
         check(count(*perf, 1, EventType::pluck, Kind::strike) == 1, "a slide is no stroke");
+        check(!perf->squeaks.empty() && !perf->squeaks.front().empty() && perf->squeaks.front().back() == 0,
+              "wound slide releases its contact continuously");
+        const auto fast = FrettingHand::wire(m, 1, 5, 6, 2 * m.fingers[1].speed, 1, nullptr);
+        const auto nominal = FrettingHand::wire(m, 1, 5, 6, m.fingers[1].speed, 1, nullptr);
+        check(fast.gain == nominal.gain && fast.tau < nominal.tau, "fast slides shorten contacts without increasing depth beyond full pressure");
         // down: lifts
         const auto down = compile(song_of({note(1, 9, 0.0, 1.0), note(1, 7, 1.0, 1.0, RollNote::slide)}), model);
         check(count(*down, 1, EventType::pluck, Kind::lift) >= 2, "a slide down: the string lengthens fret by fret");

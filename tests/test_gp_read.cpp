@@ -130,6 +130,7 @@ static void dump(const TabScore &s, const TabReport &r)
                     if (n.let_ring) std::printf(" ring");
                     if (n.staccato) std::printf(" stacc");
                     if (n.attack == RollNote::legato) std::printf(" legato");
+                    if (n.attack == RollNote::tap) std::printf(" tap");
                     if (n.attack == RollNote::slide) std::printf(" slide");
                     if (!n.bend.empty()) std::printf(" bend%.2f", n.bend.size() > 1 ? n.bend[1].semitones : n.bend[0].semitones);
                     if (n.vibrato > 0) std::printf(" vib%.2f", n.vibrato);
@@ -191,6 +192,9 @@ static const TabNote *at_fret(const TabScore &s, int fret)
 
 static void effects()
 {
+    const auto gp3 = load("Effects.gp3");
+    const auto *tap = at_fret(gp3, 23);
+    check(tap && tap->attack == RollNote::tap, "Effects.gp3: a tap after earlier notes");
     for (const char *name : {"Effects.gp4", "Effects.gp5"})
     {
         const std::string n = name;
@@ -217,6 +221,7 @@ static void effects()
         has(17, [](const TabNote &t) { return std::abs(t.vibrato - TAB_WIDE_VIBRATO) < 1e-9; }, "a wide vibrato");
         has(21, [](const TabNote &t) { return t.palm; }, "palm muting");
         has(22, [](const TabNote &t) { return t.staccato; }, "staccato");
+        has(23, [](const TabNote &t) { return t.attack == RollNote::tap; }, "a tap after earlier notes");
         has(1, [](const TabNote &t) { return !t.dead && !t.palm && t.attack == RollNote::picked && t.vibrato == 0.0 && t.bend.empty(); },
             "a plain note");
         check(count(s, [](const TabNote &t, const TabBeat &) { return t.harmonic == RollNote::pinch; }) == 1, n + ": a pinch harmonic");

@@ -17,6 +17,7 @@
 
 #include "../constants/core.hpp"
 #include "feedback.hpp"
+#include "finger_response.hpp"
 #include "amp/amp_networks.hpp"
 #include "loudness.hpp"
 #include "physics.hpp"
@@ -32,6 +33,14 @@ namespace grmg
 		double sample_rate = 48000.0;
 		std::array<models::GuitarString, NUM_STRINGS> strings{};
 		std::array<double, NUM_STRINGS> tension{};
+		std::array<models::FingerResponse, NUM_STRINGS> fingers{};
+
+		void solve_fingers()
+		{
+			for (size_t i = 0; i < fingers.size(); ++i)
+				fingers[i] = finger_response(std::max(s.finger_force, 0.01), place[i][0].Zs, tension[i],
+											 FRET_FINGER_FORCE * s.fretting_pressure);
+		}
 		std::array<std::array<models::Place, NUM_FRETS>, NUM_STRINGS> place{};
 		std::array<models::StringLosses, NUM_STRINGS> losses{};
 		std::array<std::array<double, NUM_FRETS>, NUM_STRINGS> y0{}, tau{};
@@ -239,6 +248,7 @@ namespace grmg
 				for (int f = 0; f < NUM_FRETS; ++f)
 					action[(size_t)f] = action_network(strings[0].L, f);
 			}
+			solve_fingers();
 			solve_losses();
 			solve_pickup();
 

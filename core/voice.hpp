@@ -110,7 +110,7 @@ namespace grmg
 			std::array<std::array<cplx, MAX_MODES>, PLANES> carried{};
 			if (carry && carry->active)
 				for (int k = 0; k < carry->count_; ++k)
-					carried[(size_t)carry->plane_[(size_t)k]][(size_t)carry->n_[(size_t)k] - 1] = carry->sounding(k);
+					carried[(size_t)carry->plane_[(size_t)k]][(size_t)carry->n_[(size_t)k] - 1] = p.retained * carry->sounding(k);
 			// the finger that bends or rocks the string goes on doing it when another lands or leaves
 			pitch_ = (carry && carry->active) ? carry->pitch_ : Pitch{};
 			what = p;
@@ -373,11 +373,19 @@ namespace grmg
 
 		void render(double *out, int samples,
 					const std::array<double *, 3> &heard = std::array<double *, 3>{nullptr, nullptr, nullptr},
-					const double *feedback = nullptr)
+					const double *feedback = nullptr, const double *friction = nullptr)
 		{
 			if (!active)
 				return;
-			Block b{out, heard, feedback};
+			Block b{out, heard, feedback, friction};
+			if (friction)
+			{
+				// A transverse force near the stopped end excites the same modes as a fret collision.
+				const double L = what.place.Leff;
+				for (size_t k = 0; k < (size_t)count_; ++k)
+					if (plane_[k] == 0)
+						b.friction_drive[k] = 2 * what.place.c / (L * sr_) * std::sin(n_[k] * PI * (1 - FINGER_BEHIND / L));
+			}
 			for (int c = 0; c < coils_; ++c)
 				if (heard[(size_t)coil_pickup_[(size_t)c]])
 					b.live[(size_t)b.lives++] = c;
@@ -614,10 +622,11 @@ namespace grmg
 		{
 			double *out;
 			std::array<double *, 3> heard;
-			const double *feedback;
+			const double *feedback, *friction;
 			std::array<int, MAX_COILS> live{}; // the coils whose pickup is listened to
 			int lives = 0;
 			std::array<double, SLOTS> fb_drive{};
+			std::array<double, SLOTS> friction_drive{};
 			double peak = 0.0;
 		};
 
@@ -706,6 +715,8 @@ namespace grmg
 					if constexpr (Tension)
 						squares += re * re * inv_heard2_[(size_t)m];
 					z_[(size_t)m] = cmul(z, step_[(size_t)m]);
+					if (b.friction && plane_[(size_t)m] == 0)
+						z_[(size_t)m].imag(z_[(size_t)m].imag() - b.friction[t] * b.friction_drive[(size_t)m]);
 					if (b.feedback)
 						z_[(size_t)m] += fb * b.fb_drive[(size_t)m];
 				}

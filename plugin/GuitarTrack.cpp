@@ -380,6 +380,8 @@ void GuitarTrack::solveStep(double sr, unsigned seed, double tempo, bool loop, s
 				ps.*t.field = s.*t.field;
 			auto m = std::make_shared<grmg::Model>(*model);
 			m->s = ps;
+			if (ps.finger_force != model->s.finger_force || ps.fretting_pressure != model->s.fretting_pressure)
+				m->solve_fingers();
 			models::CompileOptions o;
 			o.tempo = tempo;
 			o.seed = seed + 7919u * (unsigned)index; // each guitarist plays with imprecisions of his own
@@ -504,6 +506,11 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 					continue;
 				if (first < 0)
 					first = j;
+				if (preview.tap)
+				{
+					engine.tap_string(i, fret, preview.velocity);
+					continue;
+				}
 				const auto &attack = preview.attacks[(size_t)i];
 				engine.pluck_string(i, fret, preview.velocity, -1.0, (j - first) * preview.secondsPerString,
 									preview.up, preview.pickDepth, attack.y0 > 0 ? &attack : nullptr);
@@ -515,11 +522,12 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 	pos = 0;
 }
 
-void GuitarTrack::pluckFromInterface(int string, int fret, float velocity, double beat, double pick, int technique)
+void GuitarTrack::pluckFromInterface(int string, int fret, float velocity, double beat, double pick, int technique, bool tap)
 {
 	ui::Preview preview;
 	preview.frets[(size_t)string] = fret;
 	preview.velocity = velocity;
+	preview.tap = tap;
 	preview.up = PickStroke::up(pick, beat);
 	preview.pickDepth = std::abs(pick);
 	enqueuePreview(preview, technique);
@@ -541,7 +549,7 @@ void GuitarTrack::enqueuePreview(ui::Preview preview, int technique)
 		preview.up = false;
 		preview.pickDepth = 0;
 	}
-	if (auto shown = getShownModel(); shown && shown->s.pick != pick)
+	if (auto shown = getShownModel(); !preview.tap && shown && shown->s.pick != pick)
 		for (int i = 0; i < NUM_STRINGS; ++i)
 		{
 			const int fret = preview.frets[(size_t)i];
