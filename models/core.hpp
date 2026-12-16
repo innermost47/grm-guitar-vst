@@ -285,6 +285,7 @@ namespace grmg::models
         const Palm *palm = nullptr;
         bool up = false;  // an upstroke (the pick comes back from the treble side)
         bool pick = true; // struck with a pick (it slips and scrapes on the string), not with a finger
+        double pick_depth = 0.0; // absolute Pick lane value, zero follows the arm
         double press = 1.0; // the fretting finger's force over the usual one (FrettedIntonation): harder, sharper
     };
 
@@ -549,7 +550,7 @@ namespace grmg::models
     // light palm, never a full palm mute: the note's Palm mute is that). Empty: the pattern's Feel preset.
     struct FeelLanes
     {
-        std::vector<double> force, timing, palm;
+        std::vector<double> force, timing, palm, pick;
         bool empty() const { return force.empty(); }
     };
 
@@ -557,7 +558,6 @@ namespace grmg::models
     {
         double start = 0.0, length = 2.0;
         std::array<int, 6> frets{{-1, -1, -1, -1, -1, -1}};
-        bool up = false;
         double velocity = 0.8;
         bool palm = false;
         std::string chord = "";

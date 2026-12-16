@@ -7,6 +7,7 @@
 
 #include "../../constants/core.hpp"
 #include "TimeGrid.h"
+#include "../../core/pick_stroke.hpp"
 
 using namespace ui;
 
@@ -20,6 +21,7 @@ StepLane::StepLane(juce::String laneName, juce::Colour laneColour, bool isSigned
     : name(std::move(laneName)), colour(laneColour), signedLane(isSigned), gutter(gutterWidth), host(std::move(laneHost))
 {
     setWantsKeyboardFocus(true);
+    setName(name);
 }
 
 ui::StepClip &StepLane::clipboard(bool isSigned)
@@ -58,7 +60,9 @@ double StepLane::valueAt(float y, bool fine) const
 {
     const float top = 2.0f, bottom = (float)getHeight() - 2.0f;
     const double v = signedLane ? ((top + bottom) * 0.5f - y) / ((bottom - top) * 0.5f) : (bottom - y) / (bottom - top);
-    return fine ? juce::jlimit(lowest(), 1.0, v) : notched(v);
+    if (host.pickAngle && std::abs(y - yOf(0.0)) < 1.0f)
+        return 0.0;
+    return fine || host.pickAngle ? juce::jlimit(lowest(), 1.0, v) : notched(v);
 }
 
 juce::Rectangle<float> StepLane::barOf(int step, double value) const
@@ -186,6 +190,16 @@ void StepLane::paint(juce::Graphics &g)
     g.setColour(isMouseOver(true) ? colour : TEXT);
     g.setFont(font(11.0f));
     g.drawText(name, 8, 0, gutter - 10, getHeight(), juce::Justification::centredLeft);
+    if (host.pickAngle)
+    {
+        g.setFont(font(10.0f));
+        g.setColour(PICK_DOWN);
+        g.drawText("Down", 0, 0, gutter - 3, getHeight() / 3, juce::Justification::centredRight);
+        g.setColour(TEXT);
+        g.drawText("Auto", 0, 0, gutter - 3, getHeight(), juce::Justification::centredRight);
+        g.setColour(PICK_UP);
+        g.drawText("Up", 0, getHeight() * 2 / 3, gutter - 3, getHeight() / 3, juce::Justification::centredRight);
+    }
     // the line between this lane and the one above, across the whole width
     g.setColour(LANE_DIVIDER);
     g.drawHorizontalLine(0, 0.0f, (float)getWidth());
@@ -208,8 +222,20 @@ void StepLane::paint(juce::Graphics &g)
             g.setColour(colour.withAlpha(0.12f));
             g.fillRect(bar.getX() - 1.0f, 0.0f, bar.getWidth() + 2.0f, (float)getHeight());
         }
-        g.setColour(isSelected ? colour.brighter(0.4f) : colour.withAlpha(0.85f));
+        auto ink = host.pickAngle && lane[(size_t)s] < 0.0 ? PICK_UP : colour;
+        g.setColour(isSelected ? ink.brighter(0.4f) : ink.withAlpha(0.85f));
         g.fillRect(bar);
+    }
+    if (host.pickAngle && lastStep >= first && lastStep <= last)
+    {
+        const auto text = lastValue == 0.0 ? juce::String("Auto")
+            : juce::String(lastValue < 0 ? "Up " : "Down ") + juce::String(juce::roundToInt(host.pickAngle(lastValue))) + juce::String::charToString(0xb0);
+        const auto x = (int)host.beatToX(lastStep * grmg::FEEL_STEP_BEATS);
+        const auto box = juce::Rectangle<int>(std::min(x, getWidth() - gutter), lastValue < 0 ? 1 : getHeight() / 2, gutter, getHeight() / 2);
+        g.setColour(BG);
+        g.fillRect(box);
+        g.setColour(BRIGHT);
+        g.drawText(text, box, juce::Justification::centred);
     }
     // past the pattern's end: what would play there, still open to writing
     TimeGrid::paintPastEnd(g, host.beatToX(grmg::FEEL_STEP_BEATS * host.patternSteps()), (float)getWidth(), 1.0f, (float)getHeight());
@@ -220,10 +246,50 @@ void StepLane::paint(juce::Graphics &g)
         TimeGrid::paintPasteMarker(g, host.beatToX(grmg::FEEL_STEP_BEATS * pasteAt), 1.0f, (float)getHeight());
 }
 
+void StepLane::showPickMenu()
+{
+    juce::PopupMenu menu;
+    menu.addItem(1, "Arm (automatic)");
+    menu.addItem(2, "All down");
+    menu.addItem(3, "All up");
+    menu.showMenuAsync(juce::PopupMenu::Options().withTargetComponent(this),
+        [safe = juce::Component::SafePointer<StepLane>(this)](int id)
+        {
+            if (!safe || !safe->isEnabled() || id == 0)
+                return;
+            const double value = id == 1 ? 0.0 : grmg::PickStroke::directed(id == 3);
+            if (!safe->selected.empty())
+                safe->writeSelected([value](int) { return value; });
+            else
+            {
+                const int count = safe->host.patternSteps();
+                safe->host.edit([=](auto &lane) { std::fill_n(lane.begin(), std::min((int)lane.size(), count), value); }, count, true);
+            }
+        });
+}
+
+void StepLane::enablementChanged()
+{
+    setAlpha(isEnabled() ? 1.0f : ui::theme::Opacity{}.alpha04);
+    if (!isEnabled())
+    {
+        gesture = Gesture::none;
+        lastStep = -1;
+        selected.clear();
+    }
+}
+
 void StepLane::mouseDown(const juce::MouseEvent &e)
 {
+    if (!isEnabled())
+        return;
     grabKeyboardFocus();
     downStep = stepAt(e.position.x);
+    if (host.pickAngle && (e.mods.isPopupMenu() || e.position.x < gutter))
+    {
+        showPickMenu();
+        return;
+    }
     downAt = lassoTo = e.position;
     pasteAt = juce::jlimit(0, host.maxSteps() - 1, downStep);
     changed = dragged = false;
@@ -285,6 +351,8 @@ void StepLane::mouseUp(const juce::MouseEvent &)
 
 bool StepLane::keyPressed(const juce::KeyPress &key)
 {
+    if (!isEnabled())
+        return false;
     const auto mods = key.getModifiers();
     const bool ctrl = mods.isCommandDown();
     const int code = key.getKeyCode();

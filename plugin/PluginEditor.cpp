@@ -92,33 +92,23 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 						openTablatureFile(f);
 				});
 		};
+	for (auto* title : { &mixerTitle, &networkTitle })
+	{
+		contentRoot.addAndMakeVisible(title);
+		title->setFont(brandFont(appTheme.typography.small));
+		title->setColour(juce::Label::textColourId, BRIGHT);
+	}
+	mixerTitle.setText("MIXER", juce::dontSendNotification);
+	networkTitle.setText("NETWORKS", juce::dontSendNotification);
+	fillLabel.setText("Fill bars", juce::dontSendNotification);
+	nextChord.setTooltip("The next strum or fill uses the last chord clicked or edited");
+	nextChord.setJustificationType(juce::Justification::centredRight);
+	contentRoot.addAndMakeVisible(auditionButton);
+	auditionAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment>(processor.params, "audition", auditionButton);
 	status.setColour(juce::Label::textColourId, TEXT);
 	status.setFont(font(12.0f));
 	status.setJustificationType(juce::Justification::centredRight);
 	contentRoot.addAndMakeVisible(status);
-
-	roll.chordRoot = processor.getPersistentChordRoot();
-	roll.chordQuality = processor.getPersistentChordQuality();
-
-	for (int r = 0; r < 12; ++r)
-		rootBox.addItem(grmg::ROOT_LABELS[r], r + 1);
-	rootBox.setSelectedId(roll.chordRoot + 1, juce::dontSendNotification);
-	rootBox.onChange = [this]
-		{
-			roll.chordRoot = rootBox.getSelectedId() - 1;
-			processor.setPersistentChord(roll.chordRoot, roll.chordQuality);
-		};
-
-	for (int q = 0; q < (int)grmg::chord_qualities().size(); ++q)
-		qualityBox.addItem(grmg::chord_qualities()[(size_t)q].label, q + 1);
-	qualityBox.setSelectedId(roll.chordQuality + 1, juce::dontSendNotification);
-	qualityBox.onChange = [this]
-		{
-			roll.chordQuality = qualityBox.getSelectedId() - 1;
-			processor.setPersistentChord(roll.chordRoot, roll.chordQuality);
-		};
-	rootBox.setTooltip("The chord of new strums and fills: its root (sharps and flats)");
-	qualityBox.setTooltip("The chord's kind. Its shape is chosen by the left-hand network for this guitar's tuning");
 
 	for (int r = 0; r < 12; ++r)
 		keyBox.addItem(grmg::ROOT_LABELS[r], r + 1);
@@ -146,6 +136,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 				if (k != roll.getSong().key)
 					roll.edit([k](Song& s)
 						{ s.key = k; }, false);
+				roll.useKeyChord();
 				neck.repaint();
 				roll.repaint();
 			}
@@ -160,6 +151,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 				if (k != roll.getSong().scale)
 					roll.edit([k](Song& s)
 						{ s.scale = k; }, false);
+				roll.useKeyChord();
 				neck.repaint();
 				roll.repaint();
 			}
@@ -199,7 +191,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 			const int b = barsBox.getSelectedId();
 			if (b > 0 && b != roll.getSong().bars)
 				roll.edit([b](Song& s)
-					{ s.bars = b; }, false);
+					{ s.bars = b; s.extend_alternate_pick(); }, false);
 		};
 
 	for (int b : {1, 2, 4, 8})
@@ -239,23 +231,24 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		{
 			const int bar = roll.currentBar;
 			roll.edit([=](Song& s)
-				{ s.remove_range(bar * s.beats_per_bar, (bar + 1) * s.beats_per_bar); });
+				{
+					const double from = bar * s.beats_per_bar;
+					FeelGenerator::erase_events(s, [&](const auto& event)
+						{ return event.start >= from - 1e-9 && event.start < from + s.beats_per_bar - 1e-9; });
+				});
 		};
-	undoButton.onClick = [this]
-		{ roll.undo(); };
-	redoButton.onClick = [this]
-		{ roll.redo(); };
 	demoButton.onClick = [this]
 		{ roll.edit([](Song& s)
 			{ s = Song::demo(); }); };
-	chordLabel.setText("Chord", juce::dontSendNotification);
+	strumLabel.setText("Strum", juce::dontSendNotification);
+	arpLabel.setText("Arpeggio", juce::dontSendNotification);
 	snapLabel.setText("Snap", juce::dontSendNotification);
 	songLabel.setText("Length", juce::dontSendNotification);
-	for (auto* c : std::initializer_list<juce::Component*>{ &rootBox, &qualityBox, &keyBox, &scaleBox, &keyLabel, &strumBox, &arpBox, &snapBox, &barsBox, &fillCount,
-															&fillStrums, &fillArp, &clearBar, &undoButton, &redoButton,
-															&demoButton, &chordLabel, &barLabel, &snapLabel, &songLabel, &help })
+	for (auto* c : std::initializer_list<juce::Component*>{ &keyBox, &scaleBox, &keyLabel, &strumBox, &arpBox, &snapBox, &barsBox, &fillCount,
+															&fillStrums, &fillArp, &clearBar, &fillLabel,
+															&demoButton, &strumLabel, &arpLabel, &snapLabel, &songLabel, &help })
 		contentRoot.addAndMakeVisible(c);
-	for (auto* l : { &chordLabel, &barLabel, &snapLabel, &songLabel, &help })
+	for (auto* l : { &strumLabel, &arpLabel, &snapLabel, &songLabel, &help })
 	{
 		l->setColour(juce::Label::textColourId, TEXT);
 		l->setFont(font(12.0f));
@@ -362,16 +355,14 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		"(C1 pattern 1, C#1 pattern 2...), looped while the key is held");
 	midiModeAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment>(processor.params, "midi_mode", midiModeBox);
 	for (auto* c : std::initializer_list<juce::Component*>{ &patternLabel, &patternBox, &newPattern, &duplicatePattern,
-															&deletePatternButton, &copyPatternButton, &pastePatternButton, &midiLabel, &midiModeBox, &keyHint })
+															&deletePatternButton, &copyPatternButton, &pastePatternButton, &midiLabel, &midiModeBox, &nextChord })
 		contentRoot.addAndMakeVisible(c);
-	for (auto* l : { &patternLabel, &midiLabel, &keyHint, &keyLabel })
+	for (auto* l : { &patternLabel, &midiLabel, &nextChord, &fillLabel, &keyLabel })
 	{
 		l->setColour(juce::Label::textColourId, TEXT);
 		l->setFont(font(12.0f));
 	}
 
-	roll.onPlayToggle = [this]
-		{ togglePlay(); };
 	roll.onChanged = [this]
 		{ refreshTools(); };
 	contentRoot.addAndMakeVisible(roll);
@@ -458,7 +449,13 @@ void GRMGuitarEditor::updateEditor()
 	if (modal == nullptr)
 		if (const auto release = updates->take())
 			showUpdate(*release);
-	status.setText(processor.getStatus(), juce::dontSendNotification);
+	const auto message = processor.getStatus();
+	const bool solved = message == "Networks solved";
+	status.setText(solved ? "Solved" : message, juce::dontSendNotification);
+	status.setTooltip(message);
+	status.setColour(juce::Label::textColourId, solved ? VU_GREEN : TEXT);
+	const auto next = roll.currentChord();
+	nextChord.setText("Next  " + (next.name.empty() ? juce::String("Custom") : juce::String(next.name)), juce::dontSendNotification);
 
 	const int currentSelectedGuitar = processor.getSelectedGuitar();
 	const int currentPattern = processor.getEditingPattern();
@@ -574,6 +571,8 @@ void GRMGuitarEditor::applyContentRootTransform()
 
 bool GRMGuitarEditor::keyPressed(const juce::KeyPress& key)
 {
+	if (key == juce::KeyPress::spaceKey && !key.getModifiers().isAnyModifierKeyDown() && modal == nullptr)
+		return transport.togglePlay();
 	bool redo = false;
 	if (!EditHistory::isHistoryKey(key, redo))
 		return false;
@@ -599,7 +598,6 @@ void GRMGuitarEditor::refreshTools()
 	if (barsBox.indexOfItemId(bars) < 0)
 		barsBox.addItem(juce::String(bars) + " bars", bars);
 	barsBox.setSelectedId(bars, juce::dontSendNotification);
-	barLabel.setText("Bar " + juce::String(roll.currentBar + 1), juce::dontSendNotification);
 }
 
 void GRMGuitarEditor::rebuildGuitars()
@@ -629,7 +627,7 @@ void GRMGuitarEditor::rebuildGuitars()
 				ids.push_back(t.id);
 			return ids;
 		};
-	auto addTab = [&](const char* name, std::vector<juce::String> ids, bool ownGuitar = true,
+	auto addTab = [&](Icon icon, const char* name, std::vector<juce::String> ids, bool ownGuitar = true,
 		std::function<void(ParamPanel&)> setup = nullptr)
 		{
 			std::vector<juce::String> full;
@@ -640,7 +638,7 @@ void GRMGuitarEditor::rebuildGuitars()
 				setup(*panel);
 
 			tabPanels.push_back(panel.get());
-			tabs.addTab(name, std::move(panel));
+			tabs.addTab(icon, name, std::move(panel));
 		};
 
 	std::vector<juce::String> strings = { "tuning" };
@@ -648,7 +646,7 @@ void GRMGuitarEditor::rebuildGuitars()
 		strings.push_back(OPEN_NOTE_PARAMS[i]);
 	for (const char* id : { "string_set", "scale_mm", "string_age", "brightness", "core", "stiff" })
 		strings.push_back(id);
-	addTab("Strings", strings, true,
+	addTab(Icon::tabStrings, "Strings", strings, true,
 		[this](ParamPanel& panel)
 		{
 			for (const char* id : OPEN_NOTE_PARAMS)
@@ -660,9 +658,9 @@ void GRMGuitarEditor::rebuildGuitars()
 			panel.showOnlyWhen(processor.paramId("core"), processor.paramId("string_set"), steelCores);
 			panel.setFooter(std::make_unique<TensionView>(processor), appTheme.dimensions.tensionViewHeight);
 		});
-	addTab("Attack & palm", withTunables({ "attack", "pluck", "force", "pick", "palm_mm", "palm_intensity", "live_palm", "bend_range", "legato_velocity" }, VOICE_TUNABLES));
-	addTab("Body", { "hollow", "wood", "density_pct", "body_size", "top_mm", "braces_g", "body_q", "coupling", "body_amount", "sympathy" });
-	addTab("Sensor",
+	addTab(Icon::tabAttack, "Attack & palm", withTunables({ "attack", "pluck", "force", "pick", "palm_mm", "palm_intensity", "live_palm", "bend_range", "legato_velocity" }, VOICE_TUNABLES));
+	addTab(Icon::tabBody, "Body", { "hollow", "wood", "density_pct", "body_size", "top_mm", "braces_g", "body_q", "coupling", "body_amount", "sympathy" });
+	addTab(Icon::tabSensor, "Sensor",
 		withTunables({ "sensor", "pickup_mm", "pickup_height_mm", "pickup_type", "cable_pf",
 					  "pickup_bridge_on", "pickup_middle_on", "pickup_neck_on",
 					  "pickup_bridge_split",
@@ -699,15 +697,15 @@ void GRMGuitarEditor::rebuildGuitars()
 	amp = withTunables(amp, CABINET_TUNABLES);
 	for (const char* id : { "feedback_amount", "feedback_distance", "feedback_target" })
 		amp.push_back(id);
-	addTab("Amp & Feedback", amp, true,
+	addTab(Icon::tabAmp, "Amp & Feedback", amp, true,
 		[this, amp](ParamPanel& panel)
 		{
 			for (const auto& id : amp)
 				panel.showOnlyWhen(processor.paramId(id), processor.paramId("sensor"), { 1, 3 });
 		});
-	addTab("Room & output", { "room_on", "room_size", "room_material", "room_distance", "punch" });
-	addTab("Player", withTunables({ "human", "human_amount", "swing_cm", "feel_depth", "imperfection", "palm_coupling", "finger_noises", "finger_force" }, HAND_TUNABLES));
-	addTab("Playback", { "follow_host", "loop", "tempo", "midi_strings", "midi_route", "audition" }, false);
+	addTab(Icon::tabRoom, "Room & output", { "room_on", "room_size", "room_material", "room_distance", "punch" });
+	addTab(Icon::tabPlayer, "Player", withTunables({ "human", "human_amount", "swing_cm", "feel_depth", "imperfection", "palm_coupling", "finger_noises", "finger_force" }, HAND_TUNABLES));
+	addTab(Icon::tabPlayback, "Playback", { "follow_host", "loop", "tempo", "midi_strings", "midi_route", "audition" }, false);
 
 	tabs.setCurrentTabIndex(juce::jlimit(0, tabs.getNumTabs() - 1, targetTab));
 
@@ -853,15 +851,7 @@ void GRMGuitarEditor::refreshPatterns()
 	deletePatternButton.setEnabled(count > 1);
 	newPattern.setEnabled(count < GRMGuitarProcessor::MAX_PATTERNS);
 	duplicatePattern.setEnabled(count < GRMGuitarProcessor::MAX_PATTERNS);
-	const bool patterns = processor.params.getRawParameterValue("midi_mode")->load() > 0.5f;
-	keyHint.setText(patterns ? "key " + GRMGuitarProcessor::patternKeyName(0) + " = pattern 1, " + GRMGuitarProcessor::patternKeyName(1) + " = pattern 2..."
-		: "keys play notes on the guitar",
-		juce::dontSendNotification);
-}
 
-void GRMGuitarEditor::togglePlay()
-{
-	processor.setInternalPlaying(!processor.isInternalPlaying());
 }
 
 void GRMGuitarEditor::showUpdate(const grmg::models::Release& release)
@@ -950,8 +940,6 @@ void GRMGuitarEditor::resizedContent()
 	const int iconGap = appTheme.spacing.md;
 	auto placeIcon = [iconSize](juce::Component& button, juce::Rectangle<int> slot)
 		{ button.setBounds(slot.withSizeKeepingCentre(iconSize, iconSize)); };
-	auto iconItem = [iconSize](juce::Component& button, juce::FlexItem::Margin margin)
-		{ return juce::FlexItem(button).withWidth((float)iconSize).withHeight((float)iconSize).withMargin(margin).withFlex(0.0f, 0.0f); };
 
 	const auto fullSide = sidebar().withTrimmedRight(1);
 	auto side = fullSide.reduced(appTheme.spacing.lg, appTheme.spacing.base);
@@ -967,7 +955,11 @@ void GRMGuitarEditor::resizedContent()
 	}
 	side.removeFromTop(appTheme.spacing.base);
 	const auto netSlot = side.removeFromBottom(appTheme.dimensions.networksHeight);
-	networks.setBounds(fullSide.getX(), netSlot.getY(), fullSide.getWidth(), netSlot.getHeight());
+	auto heading = netSlot;
+	auto header = heading.removeFromTop(iconSize);
+	networkTitle.setBounds(header.removeFromLeft(appTheme.dimensions.mixerStripWidth));
+	status.setBounds(header);
+	networks.setBounds(fullSide.getX(), heading.getY(), fullSide.getWidth(), heading.getHeight());
 	side.removeFromBottom(appTheme.spacing.base);
 	tabs.setBounds(side);
 
@@ -975,74 +967,78 @@ void GRMGuitarEditor::resizedContent()
 	{
 		auto line = area.removeFromTop(appTheme.dimensions.topLineHeight).reduced(appTheme.spacing.lg, appTheme.spacing.base);
 		line.removeFromRight(appTheme.dimensions.titleWidth);
-		const int width = juce::jmin(transport.preferredWidth(), line.getWidth() - 3 * iconSize);
-		transport.setBounds(line.removeFromLeft(width));
-		line.removeFromLeft(appTheme.spacing.xl);
-		placeIcon(addGuitarButton, line.removeFromLeft(iconSize));
-		line.removeFromLeft(appTheme.spacing.base);
-		placeIcon(removeGuitarButton, line.removeFromLeft(iconSize));
-		line.removeFromLeft(appTheme.spacing.xl);
-		status.setBounds(line);
+		transport.setBounds(line.removeFromLeft(juce::jmin(transport.preferredWidth(), line.getWidth())));
 	}
 
 	auto top = area.removeFromTop(area.getHeight() * appTheme.dimensions.mixerPercent / 100).reduced(appTheme.spacing.lg, appTheme.spacing.base);
 	auto neckArea = top.removeFromRight(top.getWidth() * appTheme.dimensions.neckPercent / 100);
-	neck.setBounds(neckArea.removeFromTop(juce::jmin(neckArea.getHeight(), appTheme.dimensions.neckHeight)));
+	auto options = neckArea.removeFromBottom(iconSize);
+	neck.setBounds(neckArea.withTrimmedBottom(iconGap));
+	juce::Grid neckGrid;
+	using Fr = juce::Grid::Fr;
+	using Px = juce::Grid::Px;
+	neckGrid.templateColumns = { Px(32), Fr(3), Fr(5), Px(64), Fr(5), Px(iconSize), Fr(4) };
+	neckGrid.templateRows = { Fr(1) };
+	neckGrid.columnGap = Px(appTheme.spacing.base);
+	for (auto* control : std::initializer_list<juce::Component*>{ &keyLabel, &keyBox, &scaleBox, &midiLabel, &midiModeBox, &auditionButton, &nextChord })
+		neckGrid.items.add(juce::GridItem(*control));
+	neckGrid.performLayout(options);
+
 	top.removeFromRight(appTheme.spacing.lg);
+	auto stripHeader = top.removeFromTop(iconSize);
+	mixerTitle.setBounds(stripHeader.removeFromLeft(appTheme.dimensions.mixerStripWidth));
+	placeIcon(removeGuitarButton, stripHeader.removeFromLeft(iconSize));
+	stripHeader.removeFromLeft(appTheme.spacing.base);
+	placeIcon(addGuitarButton, stripHeader.removeFromLeft(iconSize));
 	master.setBounds(top.removeFromRight(appTheme.dimensions.mixerStripWidth));
 	mixerScroll.setBounds(top);
 	mixer.setSize(mixer.preferredWidth(), top.getHeight() - (mixer.preferredWidth() > top.getWidth() ? mixerScroll.getScrollBarThickness() : 0));
 
-	constexpr float labelWidth = 56.0f;
-	constexpr float itemHeight = 24.0f;
-	const juce::FlexItem::Margin itemGap(0.0f, 6.0f, 0.0f, 0.0f);
-	const juce::FlexItem::Margin groupGap(0.0f, 12.0f, 0.0f, 0.0f);
-	const juce::FlexItem::Margin noMargin(0.0f);
-	auto rowOf = [](juce::Rectangle<int> bounds, juce::Array<juce::FlexItem> items)
-		{
-			juce::FlexBox box;
-			box.flexDirection = juce::FlexBox::Direction::row;
-			box.alignItems = juce::FlexBox::AlignItems::center;
-			box.justifyContent = juce::FlexBox::JustifyContent::flexStart;
-			box.items = std::move(items);
-			box.performLayout(bounds.toFloat());
-		};
-
-	rowOf(area.removeFromTop(32).reduced(8, 2),
-		{ juce::FlexItem(patternLabel).withWidth(labelWidth).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(patternBox).withWidth(144.0f).withHeight(itemHeight).withMargin(itemGap),
-		 iconItem(newPattern, itemGap), iconItem(duplicatePattern, itemGap), iconItem(deletePatternButton, itemGap),
-		 iconItem(copyPatternButton, itemGap), iconItem(pastePatternButton, groupGap),
-		 juce::FlexItem(songLabel).withWidth(labelWidth).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(barsBox).withWidth(86.0f).withHeight(itemHeight).withMargin(groupGap),
-		 juce::FlexItem(feelLabel).withWidth(40.0f).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(feelBox).withWidth(104.0f).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(feelDepth).withWidth(80.0f).withHeight(itemHeight).withMargin(itemGap),
-		 iconItem(cloneSteps, itemGap), iconItem(varySteps, itemGap), iconItem(grooveSteps, groupGap),
-		 juce::FlexItem(midiLabel).withWidth(labelWidth).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(midiModeBox).withWidth(114.0f).withHeight(itemHeight).withMargin(groupGap),
-		 juce::FlexItem(keyHint).withFlex(1.0f).withMinWidth(0.0f).withHeight(itemHeight).withMargin(itemGap),
-		 iconItem(ghostsButton, noMargin) });
-
-	rowOf(area.removeFromTop(32).reduced(8, 2),
-		{ juce::FlexItem(snapLabel).withWidth(labelWidth).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(snapBox).withWidth(82.0f).withHeight(itemHeight).withMargin(groupGap),
-		 juce::FlexItem(chordLabel).withWidth(labelWidth).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(rootBox).withWidth(72.0f).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(qualityBox).withWidth(76.0f).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(strumBox).withWidth(122.0f).withHeight(itemHeight).withMargin(itemGap), iconItem(fillStrums, groupGap),
-		 juce::FlexItem(arpBox).withWidth(138.0f).withHeight(itemHeight).withMargin(itemGap), iconItem(fillArp, itemGap),
-		 juce::FlexItem(fillCount).withWidth(54.0f).withHeight(itemHeight).withMargin(itemGap), iconItem(clearBar, groupGap),
-		 juce::FlexItem(keyLabel).withWidth(32.0f).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(keyBox).withWidth(64.0f).withHeight(itemHeight).withMargin(itemGap),
-		 juce::FlexItem(scaleBox).withWidth(114.0f).withHeight(itemHeight).withMargin(groupGap),
-		 juce::FlexItem().withFlex(1.0f).withHeight(itemHeight), iconItem(demoButton, itemGap), iconItem(undoButton, itemGap),
-		 iconItem(redoButton, noMargin) });
-
+	layoutRollControls(area.removeFromTop(2 * (iconSize + appTheme.spacing.lg)).reduced(appTheme.spacing.lg, appTheme.spacing.base));
 	help.setBounds(area.removeFromBottom(20).reduced(10, 0));
 	area = area.reduced(8, 2);
 	const auto palette = area.removeFromLeft(ui::TOOL_PALETTE_WIDTH);
 	roll.setBounds(area.withTrimmedLeft(2));
 	const auto rows = roll.stringRows();
 	tools.setBounds(palette.getX(), roll.getY() + rows.getStart(), palette.getWidth(), rows.getLength());
+}
+// Both toolbars share column boundaries. The last three tracks are fixed squares.
+void GRMGuitarEditor::layoutRollControls(juce::Rectangle<int> area)
+{
+	using Fr = juce::Grid::Fr;
+	using Px = juce::Grid::Px;
+	const Px icon(appTheme.dimensions.iconButton);
+	const Px gap(appTheme.spacing.md);
+	juce::Grid grid;
+	grid.templateColumns = { Fr(4), Fr(3), Fr(3), icon, icon, icon };
+	grid.templateRows = { icon, icon };
+	grid.columnGap = gap;
+	grid.rowGap = Px(appTheme.spacing.lg);
+	auto addRow = [&](IconButton& left, IconButton& middle, IconButton& right)
+		{
+			for (int k = 0; k < 3; ++k)
+				grid.items.add(juce::GridItem());
+			for (auto* action : { &left, &middle, &right })
+				grid.items.add(juce::GridItem(*action));
+		};
+	addRow(cloneSteps, varySteps, grooveSteps);
+	addRow(clearBar, demoButton, ghostsButton);
+	grid.performLayout(area);
+	auto group = [&](int slot, juce::Array<juce::Grid::TrackInfo> widths, std::initializer_list<juce::Component*> controls)
+		{
+			juce::Grid fields;
+			fields.templateColumns = widths;
+			fields.templateRows = { icon };
+			fields.columnGap = gap;
+			for (auto* c : controls)
+				fields.items.add(juce::GridItem(*c));
+			fields.performLayout(grid.items[slot].currentBounds.toNearestInt().withTrimmedRight(appTheme.spacing.lg));
+		};
+	group(0, { Px(54), Fr(1), icon, icon, icon, icon, icon },
+		  { &patternLabel, &patternBox, &newPattern, &duplicatePattern, &deletePatternButton, &copyPatternButton, &pastePatternButton });
+	group(1, { Px(52), Fr(1) }, { &songLabel, &barsBox });
+	group(2, { Px(34), Fr(5), Fr(4) }, { &feelLabel, &feelBox, &feelDepth });
+	group(6, { Px(40), Fr(2), Px(44), Fr(3), icon }, { &snapLabel, &snapBox, &strumLabel, &strumBox, &fillStrums });
+	group(7, { Px(66), Fr(1), icon }, { &arpLabel, &arpBox, &fillArp });
+	group(8, { Px(60), Fr(1) }, { &fillLabel, &fillCount });
 }

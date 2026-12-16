@@ -24,6 +24,7 @@
 #include <cstdint>
 
 #include "magnetic_pickup.hpp"
+#include "pick_stroke.hpp"
 #include "model.hpp"
 
 namespace grmg
@@ -124,7 +125,7 @@ namespace grmg
 			const bool regain = p.palm && p.kind == models::Kind::strike;
 			// the planes: the pluck's share in each, the share of each one's bridge force that is heard (the plane
 			// along the top keeps its true force inside: its slots hold the heard force, the pickup gets it back)
-			const double angle = (p.up ? voicing.angle_up : voicing.angle_down) * PI / 180.0;
+			const double angle = PickStroke::angle(p.up ? voicing.angle_up : voicing.angle_down, p.pick_depth) * PI / 180.0;
 			const double radiated = std::max(voicing.h_radiation, 1e-3);
 			const std::array<double, PLANES> share = {std::sin(angle), std::cos(angle)};
 			const std::array<double, PLANES> heard = {1.0, radiated};

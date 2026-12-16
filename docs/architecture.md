@@ -46,6 +46,12 @@ measured without a host.
   hand can play, how long notes ring.
 - `core/meter.hpp`, `feel_curve.hpp`, `feel_generator.hpp`, `player_feel.hpp`: the groove: the bar's accents, the
   Feel lanes, what the player aims at on each stroke.
+- `core/pick_stroke.hpp` maps signed Pick steps to direction and attack angle. The compiler chooses
+  the string order before the sweep. The voice applies the angle against the current guitar settings.
+  New patterns use `Song::blank` for light alternate picking. `FeelGenerator::erase_events` resets
+  only vacated steps during explicit deletion, keeping the gesture on any remaining strings.
+  The roll and preview use the same steps. The song reader migrates legacy strum directions when
+  `feel_pick` is absent, and the writer mirrors the direction in each strum for older readers.
 - `core/dice.hpp`: **`Dice`**, the player's chances drawn by key (seed, purpose, written beat, string) and not in
   sequence, so that editing one note never changes how the others are played.
 - `core/performance.hpp`: **`Compiler`**, from the roll to a **`Performance`**: a list of events in beats (strikes
@@ -128,8 +134,9 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
   after, recorded by the `StructureStep` scope that wraps the change). `EditHistory::Group` makes several changes
   one step. Only loading a session clears the history.
 - `plugin/PluginEditor.*`: the layout. On the left the settings of the selected guitar (`SideTabs`, `ParamPanel`)
-  and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
-  `MasterStrip`) and the neck (`NeckView`); below, the roll (`RollView`) with its Feel lanes (`StepLane`).
+  with eight icon tabs, and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
+  `MasterStrip`) and the neck (`NeckView`). A shared JUCE grid aligns the two toolbars above
+  `RollView`. Its four `StepLane` widgets share the roll's time axis.
 - `plugin/widgets/`: one widget per file (`IconButton`, `VuMeter`, `StepLane` with its `StepSelection`, `TimeGrid`
   shared by the roll and its lanes, `ToolPalette` the roll's articulations, `Modal`...). The roll draws each note's
   articulation with `plugin/views/ArticulationMarks`.

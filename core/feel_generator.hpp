@@ -36,6 +36,61 @@ namespace grmg
         {
             if ((int)song.feel.force.size() < song.steps())
                 song.feel = resized(song);
+            if (song.feel.pick.size() < song.feel.force.size())
+                song.feel.pick.resize(song.feel.force.size());
+        }
+
+        // A step belongs to all notes and strums sounding there. Erasing one string of a
+        // chord must keep the gesture of the others. An empty roll starts over everywhere.
+        template <typename Predicate>
+        static void erase_events(Song &song, Predicate erase)
+        {
+            const int limit = max_steps(song);
+            std::vector<bool> reset((size_t)limit);
+            int end = song.steps();
+            auto mark = [&](const auto &event, bool value)
+            {
+                const int first = std::clamp(PickStroke::step(event.start), 0, limit);
+                const int last = std::clamp((int)std::ceil((event.start + event.length) / FEEL_STEP_BEATS - 1e-9),
+                                            std::min(first + 1, limit), limit);
+                std::fill(reset.begin() + first, reset.begin() + last, value);
+                if (value)
+                    end = std::max(end, last);
+            };
+            auto remove = [&](auto &events)
+            {
+                events.erase(std::remove_if(events.begin(), events.end(), [&](const auto &event)
+                {
+                    if (!erase(event))
+                        return false;
+                    mark(event, true);
+                    return true;
+                }), events.end());
+            };
+            remove(song.notes);
+            remove(song.strums);
+            if (std::none_of(reset.begin(), reset.end(), [](bool v) { return v; }))
+                return;
+            if (song.notes.empty() && song.strums.empty())
+            {
+                song.feel = {};
+                song.extend_alternate_pick();
+                song.feel.force.resize((size_t)song.steps());
+                song.feel.timing.resize((size_t)song.steps());
+                song.feel.palm.resize((size_t)song.steps());
+                return;
+            }
+            for (const auto &n : song.notes)
+                mark(n, false);
+            for (const auto &s : song.strums)
+                mark(s, false);
+            reach(song, end);
+            for (int i = 0; i < end; ++i)
+                if (reset[(size_t)i])
+                {
+                    song.feel.force[(size_t)i] = song.feel.timing[(size_t)i] = song.feel.palm[(size_t)i] = 0.0;
+                    song.feel.pick[(size_t)i] = PickStroke::alternate(i);
+                }
         }
 
         // the most steps a lane holds: as far as notes can be written
@@ -56,6 +111,7 @@ namespace grmg
             grow(song.feel.force);
             grow(song.feel.timing);
             grow(song.feel.palm);
+            grow(song.feel.pick);
         }
 
         // the lanes as they play over `steps` steps (what is written, then the pattern's feel carried on, as `reach`
@@ -80,6 +136,7 @@ namespace grmg
             cut(all.force, part.force);
             cut(all.timing, part.timing);
             cut(all.palm, part.palm);
+            cut(all.pick, part.pick);
             return part;
         }
 
@@ -97,6 +154,7 @@ namespace grmg
             put(part.force, song.feel.force);
             put(part.timing, song.feel.timing);
             put(part.palm, song.feel.palm);
+            put(part.pick, song.feel.pick);
         }
 
         // another preset for the pattern: a preset only says which strokes hit harder, so it draws the Force lane again
@@ -141,6 +199,9 @@ namespace grmg
                 f = notch(f + step(rng, level >= 4 ? 2 : 1));
                 auto &t = song.feel.timing[(size_t)s];
                 t = notch(t + step(rng, 1) * 0.5);
+                auto &pick = song.feel.pick[(size_t)s];
+                if (pick != 0.0)
+                    pick = std::copysign(std::clamp(std::abs(pick) + step(rng, 1), 1.0 / FEEL_NOTCHES, 1.0), pick);
             }
             // the end of the stretch pushed now and then: a crescendo over its last beat
             if (chance(rng, 0.4))
@@ -206,6 +267,7 @@ namespace grmg
                 lanes.timing[s] = notch(lanes.timing[s]);
                 lanes.palm[s] = notch(lanes.palm[s], false);
             }
+            lanes.pick = song.feel.pick;
             return lanes;
         }
 
@@ -214,6 +276,7 @@ namespace grmg
             l.force[(size_t)to] = l.force[(size_t)from];
             l.timing[(size_t)to] = l.timing[(size_t)from];
             l.palm[(size_t)to] = l.palm[(size_t)from];
+            l.pick[(size_t)to] = l.pick[(size_t)from];
         }
 
         // a move of -notches .. notches (never 0), in lane units

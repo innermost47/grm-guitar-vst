@@ -8,7 +8,7 @@ using namespace ui;
 
 RollView::RollView(GRMGuitarProcessor& p) : processor(p)
 {
-	stateVersion = p.getStateVersion();
+	stateVersion = -1;
 	patternVersion = p.getPatternVersion();
 	songVersion = p.getSongVersion();
 	setWantsKeyboardFocus(true);
@@ -17,9 +17,9 @@ RollView::RollView(GRMGuitarProcessor& p) : processor(p)
 	scroll.setAutoHide(false);
 	// the Feel lanes: each edits its lane of the pattern (written out from the preset at the first change), one undo
 	// per gesture
-	const char* names[3] = { "Force", "Timing", "Palm" };
-	const juce::Colour colours[3] = { ui::FEEL_FORCE, ui::FEEL_TIMING, ui::FEEL_PALM };
-	for (int k = 0; k < 3; ++k)
+	const char* names[FEEL_LANES] = { "Force", "Timing", "Palm", "Pick" };
+	const juce::Colour colours[FEEL_LANES] = { ui::FEEL_FORCE, ui::FEEL_TIMING, ui::FEEL_PALM, ui::PICK_DOWN };
+	for (int k = 0; k < FEEL_LANES; ++k)
 	{
 		StepLane::Host host;
 		host.values = [this, k]() -> const std::vector<double> &
@@ -34,19 +34,38 @@ RollView::RollView(GRMGuitarProcessor& p) : processor(p)
 			{ return FeelGenerator::max_steps(song); };
 		host.patternSteps = [this]
 			{ return song.steps(); };
+		if (k == PICK_LANE)
+		{
+			host.pickAngle = [this](double value)
+				{
+					const double angle = processor.current().param(value < 0 ? "attack_angle_up" : "attack_angle_down");
+					return PickStroke::angle(angle, std::abs(value));
+				};
+		}
 		host.edit = [this, k](const std::function<void(std::vector<double>&)>& change, int upto, bool gesture)
 			{
 				if (gesture)
 					pushUndo();
-				FeelGenerator::reach(song, upto);
-				change(feelLane(song.feel, k));
+				if (k == PICK_LANE)
+				{
+					// Drawing Pick alone must not quantise the untouched preset or the other lanes.
+					auto& lane = song.feel.pick;
+					const auto size = std::min(shownFeel.pick.size(), std::max(lane.size(), (size_t)std::max(0, upto)));
+					lane.assign(shownFeel.pick.begin(), shownFeel.pick.begin() + size);
+					change(lane);
+				}
+				else
+				{
+					FeelGenerator::reach(song, upto);
+					change(feelLane(song.feel, k));
+				}
 				commit(false, false);
 			};
 		host.undo = [this]
 			{ undo(); };
 		host.redo = [this]
 			{ redo(); };
-		feelLanes[(size_t)k] = std::make_unique<StepLane>(names[k], colours[k], k < 2, GUTTER, host);
+		feelLanes[(size_t)k] = std::make_unique<StepLane>(names[k], colours[k], k != 2, GUTTER, host);
 		addAndMakeVisible(*feelLanes[(size_t)k]);
 	}
 	reload();
@@ -58,6 +77,12 @@ RollView::~RollView() { scroll.removeListener(this); }
 
 void RollView::reload()
 {
+	if (stateVersion != processor.getStateVersion())
+	{
+		lastChordShape.reset();
+		chordRoot = processor.getPersistentChordRoot();
+		chordQuality = processor.getPersistentChordQuality();
+	}
 	song = processor.getSong();
 	patternVersion = processor.getPatternVersion();
 	songVersion = processor.getSongVersion();
@@ -248,7 +273,7 @@ void RollView::paint(juce::Graphics& g)
 		g.drawRoundedRectangle(r, 4.0f, selected ? 2.0f : 1.0f);
 		g.setColour(BRIGHT);
 		g.setFont(font(13.0f, true));
-		juce::String label = juce::String::fromUTF8(s.up ? "\xe2\x86\x91" : "\xe2\x86\x93");
+		juce::String label = juce::String::fromUTF8(song.up_at(s.start) ? "\xe2\x86\x91" : "\xe2\x86\x93");
 		if (r.getWidth() > 40)
 			label << " " << juce::String(s.chord);
 		if (s.palm && r.getWidth() > 60)
@@ -531,7 +556,7 @@ void RollView::paint(juce::Graphics& g)
 	}
 }
 
-int RollView::feelHeight() const { return 3 * ui::theme::AppTheme::fromScale(1.0f).dimensions.feelLaneHeight; }
+int RollView::feelHeight() const { return FEEL_LANES * ui::theme::AppTheme::fromScale(1.0f).dimensions.feelLaneHeight; }
 
 void RollView::refreshFeel()
 {
@@ -553,8 +578,8 @@ bool RollView::feelSelection(int& from, int& to) const
 void RollView::resized()
 {
 	scroll.setBounds(GUTTER, getHeight() - SCROLL, getWidth() - GUTTER, SCROLL);
-	const int laneH = feelHeight() / 3;
-	for (int k = 0; k < 3; ++k)
+	const int laneH = feelHeight() / FEEL_LANES;
+	for (int k = 0; k < FEEL_LANES; ++k)
 		feelLanes[(size_t)k]->setBounds(0, getHeight() - SCROLL - feelHeight() + k * laneH, getWidth(), laneH);
 	updateScroll();
 }
@@ -587,7 +612,6 @@ void RollView::updateView()
 {
 	if (processor.getStateVersion() != stateVersion)
 	{ // the host loaded a session
-		stateVersion = processor.getStateVersion();
 		patternVersion = processor.getPatternVersion();
 		songVersion = processor.getSongVersion();
 		reload();
@@ -733,7 +757,35 @@ void RollView::toggleStop(double beat)
 // ------------------------------------------------------------------ chords, transposing, harmonizing
 std::array<int, NUM_STRINGS> RollView::openNotes() const { return processor.current().openNotes(); }
 
-models::Chord RollView::currentChord() const { return grmg::chord_for(chordRoot, chordQuality, openNotes()); }
+models::Chord RollView::currentChord() const
+{
+	const auto tuning = openNotes();
+	if (lastChordShape && chordTuning == tuning)
+		return *lastChordShape;
+	return grmg::chord_for(chordRoot, juce::jlimit(0, (int)chord_qualities().size() - 1, chordQuality), tuning);
+}
+
+void RollView::rememberChord(const models::RollStrum& strum)
+{
+	lastChordShape = models::Chord{strum.chord, strum.frets};
+	chordTuning = openNotes();
+	const auto [root, quality] = grmg::parse_chord(strum.chord);
+	if (root >= 0)
+	{
+		chordRoot = root;
+		chordQuality = quality;
+		processor.setPersistentChord(root, quality);
+	}
+}
+
+void RollView::useKeyChord()
+{
+	const auto& steps = grmg::scales()[(size_t)juce::jlimit(0, (int)scales().size() - 1, song.scale)].steps;
+	chordRoot = song.key;
+	chordQuality = std::find(steps.begin(), steps.end(), 3) != steps.end() ? 1 : 0;
+	lastChordShape.reset();
+	processor.setPersistentChord(chordRoot, chordQuality);
+}
 
 bool RollView::selectionRange(double& from, double& to) const
 {
@@ -818,6 +870,7 @@ void RollView::harmonizeSelected(int degrees)
 void RollView::copySelectedToGuitar(int target)
 {
 	Song items;
+	items.feel.pick = song.feel.pick;
 	for (const auto& n : song.notes)
 		if (n.selected)
 			items.notes.push_back(n);
@@ -848,6 +901,7 @@ void RollView::pushUndo()
 void RollView::findProblems()
 {
 	problemsPick = processor.readSettings().pick;
+	feelLanes[PICK_LANE]->setEnabled(problemsPick);
 	problems = grmg::impossible_moments(song, problemsPick, true);
 	overlaps = song.overlaps();
 }
@@ -926,7 +980,11 @@ void RollView::changeSelected(const std::function<void(models::RollNote&)>& note
 	pushUndo();
 	for (auto& t : song.strums)
 		if (t.selected && strum)
+		{
 			strum(t);
+			if (sel.strum && sel.index >= 0 && sel.index < (int)song.strums.size() && &t == &song.strums[(size_t)sel.index])
+				rememberChord(t);
+		}
 	for (auto& n : song.notes)
 		if (n.selected && note)
 		{
@@ -983,12 +1041,7 @@ void RollView::deleteSelected()
 	if (!anySelected())
 		return;
 	pushUndo();
-	song.notes.erase(std::remove_if(song.notes.begin(), song.notes.end(), [](const models::RollNote& n)
-		{ return n.selected; }),
-		song.notes.end());
-	song.strums.erase(std::remove_if(song.strums.begin(), song.strums.end(), [](const models::RollStrum& t)
-		{ return t.selected; }),
-		song.strums.end());
+	FeelGenerator::erase_events(song, [](const auto& event) { return event.selected; });
 	sel = {};
 	commit();
 }
@@ -1078,7 +1131,7 @@ std::string RollView::selectionText() const
 	if (first > 1e299)
 		return {};
 	// the Feel steps under them go with them (from the step the first one starts on)
-	const int fromStep = (int)std::floor(first / grmg::FEEL_STEP_BEATS + 1e-9);
+	const int fromStep = PickStroke::step(first);
 	const int toStep = (int)std::ceil(last / grmg::FEEL_STEP_BEATS - 1e-9);
 	clip.feel = FeelGenerator::span(song, fromStep, std::max(1, toStep - fromStep));
 	first = fromStep * grmg::FEEL_STEP_BEATS;
@@ -1225,8 +1278,8 @@ void RollView::showMenu(const Selection& s)
 	else
 	{
 		const auto& t = song.strums[(size_t)s.index];
-		menu.addItem(3, juce::String::fromUTF8("Down \xe2\x86\x93"), true, !t.up);
-		menu.addItem(4, juce::String::fromUTF8("Up \xe2\x86\x91"), true, t.up);
+		menu.addItem(3, juce::String::fromUTF8("Down \xe2\x86\x93"), true, !song.up_at(t.start));
+		menu.addItem(4, juce::String::fromUTF8("Up \xe2\x86\x91"), true, song.up_at(t.start));
 		menu.addItem(2, "Palm mute (P)", true, t.palm);
 		juce::PopupMenu chords;
 		const auto now = grmg::parse_chord(t.chord);
@@ -1295,8 +1348,8 @@ void RollView::showMenu(const Selection& s)
 					{ n.palm = !n.palm; }, [](models::RollStrum& t)
 					{ t.palm = !t.palm; });
 			else if (id == 3 || id == 4)
-				changeSelected(nullptr, [id](models::RollStrum& t)
-					{ t.up = id == 4; });
+				changeSelected(nullptr, [this, id](models::RollStrum& t)
+					{ song.direct_strum(t.start, id == 4); });
 			else if (id == 10)
 				changeSelected([](models::RollNote& n)
 					{ n.dead = !n.dead; }, nullptr);
@@ -1368,6 +1421,8 @@ void RollView::mouseDown(const juce::MouseEvent& e)
 	}
 	bool edge = false;
 	const auto hit = hitTest(p, edge);
+	if (hit.strum && hit.index >= 0)
+		rememberChord(song.strums[(size_t)hit.index]);
 	pasteBeat = juce::jlimit(0.0, song.max_beats() - snap, snapDown(std::max(0.0, xToBeat(p.x))));
 	repaint(0, 0, getWidth(), RULER); // the paste marker moves
 	stopAt = stopBeat(p.x);
@@ -1449,8 +1504,9 @@ void RollView::mouseDown(const juce::MouseEvent& e)
 		s.chord = c.name;
 		s.selected = true;
 		song.strums.push_back(s);
+		rememberChord(s);
 		if (audition)
-			processor.current().strumFromInterface(s, processor.getTempo());
+			processor.current().strumFromInterface(s, processor.getTempo(), song.pick_at(start));
 		sel = { true, (int)song.strums.size() - 1 };
 	}
 	else
@@ -1462,7 +1518,7 @@ void RollView::mouseDown(const juce::MouseEvent& e)
 		n.start = start;
 		n.length = length;
 		if (audition)
-			processor.pluckFromInterface(n.string, n.fret, (float)n.velocity);
+			processor.current().pluckFromInterface(n.string, n.fret, (float)n.velocity, problemsPick ? start : 0.0, problemsPick ? song.pick_at(start) : 0.0);
 		n.selected = true;
 		song.notes.push_back(n);
 		sel = { false, (int)song.notes.size() - 1 };
@@ -1767,6 +1823,7 @@ void RollView::mouseWheelMove(const juce::MouseEvent& e, const juce::MouseWheelD
 		// the wheel on a note changes its fret (of every selected note if it is one of them); on a strum, its chord
 		if (!isSelected(hit))
 			selectOnly(hit);
+		sel = hit;
 		const int step = w.deltaY > 0 ? 1 : -1;
 		transposeSelected(step);
 		return;
@@ -1798,15 +1855,6 @@ bool RollView::keyPressed(const juce::KeyPress& k)
 	if (ctrl && is('V'))
 	{
 		paste(pasteBeat);
-		return true;
-	}
-	if (code == juce::KeyPress::spaceKey)
-	{
-		const bool isStandalone = processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
-		if (!isStandalone)
-			return false;
-		if (onPlayToggle)
-			onPlayToggle();
 		return true;
 	}
 	if (code == juce::KeyPress::escapeKey)
@@ -1852,8 +1900,8 @@ bool RollView::keyPressed(const juce::KeyPress& k)
 		else
 		{
 			changeSelected([step](models::RollNote& n)
-				{ n.fret += step; }, [step](models::RollStrum& t)
-				{ t.up = step > 0; });
+				{ n.fret += step; }, [this, step](models::RollStrum& t)
+				{ song.direct_strum(t.start, step > 0); });
 		}
 		return true;
 	}

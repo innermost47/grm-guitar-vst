@@ -39,6 +39,7 @@ public:
         std::function<void(const std::function<void(std::vector<double> &)> &, int upto, bool gesture)> edit;
         std::function<int()> maxSteps; // as far as a lane can be written
         std::function<void()> undo, redo;
+        std::function<double(double)> pickAngle;
     };
 
     // signedLane: -1 .. 1 around a middle line (force, timing); else 0 .. 1 from the bottom (palm)
@@ -49,6 +50,7 @@ public:
     const StepSelection &getSelection() const { return selected; }
     const std::vector<double> &shownValues() const { return host.values(); }
 
+    void enablementChanged() override;
     void paint(juce::Graphics &) override;
     void mouseDown(const juce::MouseEvent &) override;
     void mouseDrag(const juce::MouseEvent &) override;
@@ -60,6 +62,7 @@ public:
     bool keyPressed(const juce::KeyPress &) override;
 
 private:
+    void showPickMenu();
     enum class Gesture
     {
         none,

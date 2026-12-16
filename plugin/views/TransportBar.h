@@ -20,6 +20,7 @@ public:
 	void paint(juce::Graphics&) override;
 	void resized() override;
 	int preferredWidth() const;
+	bool togglePlay();
 
 private:
 	GRMGuitarProcessor& processor;
@@ -28,6 +29,8 @@ private:
 	using Icon = ui::IconId;
 	using Behaviour = IconButton::Behaviour;
 
+	IconButton undoButton{ Icon::arrowCounterClockwise, "Undo (Ctrl+Z)" };
+	IconButton redoButton{ Icon::arrowClockwise, "Redo (Ctrl+Y)" };
 	IconButton play{ Icon::play, "Play / stop the roll (Space)", Behaviour::momentary, Icon::stop };
 	IconButton loop{ Icon::loop, "Loop the roll", Behaviour::toggle };
 	IconButton follow{ Icon::crosshair, "Follow playhead: the roll scrolls with the playhead. Off: it stays where you are editing", Behaviour::toggle };

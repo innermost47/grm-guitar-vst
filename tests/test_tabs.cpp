@@ -200,7 +200,7 @@ static void export_and_back()
     RollStrum s;
     s.start = 2.0;
     s.length = 2.0;
-    s.up = true;
+    one.direct_strum(s.start, true);
     s.frets = {{0, 2, 2, -1, -1, -1}};
     one.strums = {s};
     Song two; // two bars, a note across the bar line, bent

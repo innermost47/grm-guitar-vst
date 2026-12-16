@@ -140,8 +140,8 @@ public:
 	bool patternMode = false, keys = false;
 
 	// Neck and roll previews from the interface to the audio thread.
-	void pluckFromInterface(int string, int fret, float velocity);
-	void strumFromInterface(const models::RollStrum &strum, double tempo);
+	void pluckFromInterface(int string, int fret, float velocity, double beat = 0.0, double pick = 0.0);
+	void strumFromInterface(const models::RollStrum &strum, double tempo, double pick);
 	grmg::Song getPattern(int k) const;
 
 private:

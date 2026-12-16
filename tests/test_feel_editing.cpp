@@ -125,12 +125,13 @@ static void roll_copies_feel()
                   s.feel = {};
                   grmg::FeelGenerator::ensure_lanes(s);
                   s.feel.force[16] = 0.875;
-                  s.feel.palm[17] = 0.5; });
+                  s.feel.palm[17] = 0.5;
+                  s.set_pick(4.0, -0.625); });
     std::vector<StepLane *> lanes;
     for (auto *c : roll.getChildren())
         if (auto *l = dynamic_cast<StepLane *>(c))
             lanes.push_back(l);
-    check(lanes.size() == 3, "the roll has its three Feel lanes");
+    check(lanes.size() == 4, "the roll has its four Feel lanes");
     const int end = roll.getSong().steps();
     check(!lanes.empty() && (int)lanes[0]->shownValues().size() == grmg::FeelGenerator::max_steps(roll.getSong()) &&
               near(lanes[0]->shownValues()[(size_t)end + 16], roll.getSong().feel.force[16]),
@@ -142,17 +143,90 @@ static void roll_copies_feel()
     for (const auto &n : song.notes)
         copied |= near(n.start, 8.0) && n.fret == 3;
     check(copied, "Ctrl+D: the note again, past the pattern's end");
-    check((int)song.feel.force.size() == 36 && near(song.feel.force[32], 0.875) && near(song.feel.palm[33], 0.5),
+    check((int)song.feel.force.size() == 36 && near(song.feel.force[32], 0.875) && near(song.feel.palm[33], 0.5) && near(song.pick_at(8.0), -0.625),
           "its Feel goes with it");
     check(!lanes.empty() && near(lanes[0]->shownValues()[32], 0.875) && near(lanes[2]->shownValues()[33], 0.5),
           "and shows there at once, the loop flags untouched");
     roll.undo();
     check(roll.getSong().notes.size() == 1 && (int)roll.getSong().feel.force.size() == end, "one undo takes both back");
+    if (lanes.size() != grmg::FEEL_LANES)
+        return;
+    auto &pick = *lanes.back();
+    test_support::Mouse mouse(pick);
+    mouse.click({78.0f, 5.0f});
+    const double down = roll.getSong().pick_at(0.0);
+    check(down > 0.5 && down < 1.0, "Pick: a continuous downstroke above the centre");
+    mouse.click({78.0f, (float)pick.getHeight() - 5.0f});
+    check(near(roll.getSong().pick_at(0.0), -down), "Pick: an upstroke below the centre");
+    roll.undo();
+    check(near(roll.getSong().pick_at(0.0), down), "Pick: one undo restores the angle");
+    mouse.click({78.0f, pick.getHeight() * 0.5f});
+    check(near(roll.getSong().pick_at(0.0), 0.0), "Pick: the centre restores the automatic arm");
+    processor.params.getParameter("attack")->setValueNotifyingHost(1.0f);
+    roll.edit([](grmg::Song &s)
+              {
+                  grmg::models::RollStrum chord;
+                  chord.frets = {{0, 2, 2, -1, -1, -1}};
+                  chord.start = 1.0;
+                  s.strums = {chord};
+              });
+    const auto original = roll.getSong().feel.pick;
+    mouse.click({78.0f, 4.0f});
+    mouse.click({150.0f, 4.0f});
+    check(!pick.isEnabled() && roll.getSong().feel.pick == original && lanes.front()->isEnabled(),
+          "fingerstyle disables the whole Pick lane including strums");
+    processor.params.getParameter("attack")->setValueNotifyingHost(0.0f);
+    roll.updateView();
+    check(pick.isEnabled() && roll.getSong().feel.pick == original, "returning to pick preserves the strokes");
+}
+
+static void erase_feel()
+{
+    GRMGuitarProcessor processor;
+    RollView roll(processor);
+    roll.setSize(1500, 600);
+    const auto demo = roll.getSong();
+    grmg::Song restored;
+    check(restored.from_text(grmg::Song::blank(1, 3).to_text()) && restored.feel.pick.size() == 12 &&
+              restored.pick_at(0.0) == grmg::PICK_LIGHT && restored.pick_at(0.25) == -grmg::PICK_LIGHT,
+          "new patterns retain gentle alternate sixteenths on reload");
+    const double depth = demo.pick_at(0.0);
+    check(depth > 0 && depth < grmg::PICK_NOMINAL && demo.pick_at(0.5) == -depth,
+          "demo starts with gentle alternate eighths");
+    const juce::KeyPress erase(juce::KeyPress::deleteKey);
+    roll.keyPressed(juce::KeyPress('a', juce::ModifierKeys(juce::ModifierKeys::commandModifier), 0));
+    roll.keyPressed(erase);
+    const auto &song = roll.getSong();
+    check(song.strums.empty() && song.feel.force.at(68) == 0 && song.feel.palm.at(66) == 0 &&
+              song.pick_at(0.25) == -depth, "deleting demo clears automation and restores gentle alternate picking");
+    roll.undo();
+    check(roll.getSong().to_text() == demo.to_text(), "undo restores demo and automation together");
+    roll.edit([](grmg::Song &s)
+              {
+                  s.strums.clear();
+                  grmg::models::RollNote n;
+                  n.start = 0;
+                  n.length = 1;
+                  n.selected = true;
+                  s.notes = {n};
+                  n.string = 1;
+                  n.selected = false;
+                  n.length = 0.25;
+                  s.notes.push_back(n);
+                  s.feel.timing[0] = s.feel.timing[1] = s.feel.timing[5] = 0.75;
+                  s.set_pick(0.25, 0.9);
+              });
+    check(song.notes.size() == 2, "both adjacent strings accepted before deletion");
+    roll.keyPressed(erase);
+    check(song.notes.size() == 1 && song.feel.timing[0] == 0.75 && song.feel.timing[1] == 0 &&
+              song.feel.timing[5] == 0.75 && song.pick_at(0.25) == -depth,
+          "only vacated steps reset, keeping shared and unrelated automation");
 }
 
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
+    erase_feel();
     lane_gestures();
     roll_copies_feel();
     std::printf("%d checks, %d failures\n", checks, failures);

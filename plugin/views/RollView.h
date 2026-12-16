@@ -15,6 +15,7 @@
 #include "../../constants/ui.hpp"
 
 #include "../../core/articulation_tool.hpp"
+#include <optional>
 #include "../../core/chords.hpp"
 #include "../../core/playability.hpp"
 #include "../../core/ringing.hpp"
@@ -34,7 +35,7 @@ public:
 	~RollView() override;
 
 	// the tools of the toolbar
-	int chordRoot = 7, chordQuality = 0;			// the chord of new strums and fills (G major)
+	int chordRoot = 0, chordQuality = 0;			// the chord of new strums and fills
 	models::Chord currentChord() const;				// its shape on this guitar's tuning (chords.hpp: the hand chooses it)
 	std::array<int, NUM_STRINGS> openNotes() const; // this guitar's open strings, low to high
 	// the span of the selection (false: nothing selected)
@@ -52,7 +53,7 @@ public:
 	void setTool(ArticulationTool::Tool tool, bool on);
 	void chooseAmount(ArticulationTool::Tool tool, double amount, int shape);
 	juce::Range<int> stringRows() const; // from the top of string 1 to the bottom of the strum lane
-	std::function<void()> onPlayToggle, onChanged;
+	std::function<void()> onChanged;
 
 	void reload();	   // the processor's song (after a state load)
 	void updateView(); // follows the processor (the pattern, the guitar, a song written by the history): every frame
@@ -95,7 +96,12 @@ public:
 		repaint();
 	}
 
+	void useKeyChord();
+
 private:
+	void rememberChord(const models::RollStrum& strum);
+	std::optional<models::Chord> lastChordShape;
+	std::array<int, NUM_STRINGS> chordTuning{};
 	GRMGuitarProcessor& processor;
 	grmg::Song song;
 	std::string before; // the pattern's text as the edit under way found it: what the history records the edit from
@@ -214,11 +220,11 @@ private:
 	std::array<int, NUM_STRINGS> shownOpenNotes{};
 
 	// the Feel lanes: the pattern's lanes as shown (written, or its preset's), one StepLane each
-	std::array<std::unique_ptr<StepLane>, 3> feelLanes;
+	std::array<std::unique_ptr<StepLane>, FEEL_LANES> feelLanes;
 	models::FeelLanes shownFeel;
 	void refreshFeel();
 	int feelHeight() const;
-	std::vector<double>& feelLane(models::FeelLanes& l, int k) const { return k == 0 ? l.force : (k == 1 ? l.timing : l.palm); }
+	std::vector<double>& feelLane(models::FeelLanes& l, int k) const { return k == PICK_LANE ? l.pick : k == 0 ? l.force : k == 1 ? l.timing : l.palm; }
 
 	JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR(RollView)
 };

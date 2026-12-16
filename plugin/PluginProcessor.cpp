@@ -221,8 +221,7 @@ void GRMGuitarProcessor::addGuitar()
 		{
 			if (auto* p = params.getParameter(GuitarTrack::paramId(count, id)))
 				p->setValueNotifyingHost(p->getDefaultValue()); });
-	grmg::Song empty;
-	empty.bars = 4;
+	auto empty = grmg::Song::blank();
 	empty.key = getPersistentSongKey();
 	empty.scale = getPersistentSongScale();
 	tracks[(size_t)count]->setPatterns({ empty }, 0, {});
@@ -394,6 +393,7 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song& items)
 			continue; // a string plays one note at a time: the notes already there stay
 		n.selected = false;
 		song.notes.push_back(n);
+		song.set_pick(n.start, items.pick_at(n.start));
 	}
 	for (auto st : items.strums)
 	{
@@ -401,6 +401,7 @@ void GRMGuitarProcessor::addToGuitar(int g, const grmg::Song& items)
 			continue;
 		st.selected = false;
 		song.strums.push_back(st);
+		song.set_pick(st.start, items.pick_at(st.start));
 	}
 	song.sort();
 	t.setSong(song);
@@ -1087,9 +1088,7 @@ void GRMGuitarProcessor::setStateInformation(const void* data, int sizeInBytes)
 		}
 		if (loaded.empty())
 		{
-			grmg::Song empty;
-			empty.bars = 4;
-			loaded.push_back(empty);
+			loaded.push_back(grmg::Song::blank());
 		}
 		const auto arrangement = grmg::Arrangement::from_text(tree.getProperty(key("arrangement")).toString().toStdString(), (int)loaded.size());
 		tracks[(size_t)g]->setPatterns(loaded, (int)tree.getProperty(key("editing"), 0), arrangement);

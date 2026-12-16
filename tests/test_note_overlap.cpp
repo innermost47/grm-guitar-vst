@@ -217,6 +217,12 @@ static void strum_audition()
     check(peak > 1e-6f, "placing a strum produces audio with the transport stopped");
     for (int i = 0; i < grmg::NUM_STRINGS; ++i)
         check(processor.getShownFret(i) == chord.frets[(size_t)i], "audition respects the chord shape including muted strings");
+    roll.edit([](Song &s) { s.set_pick(6.0, -0.75); });
+    for (auto &fret : engine.shown_fret)
+        fret.store(-1);
+    mouse.click(strum_point(roll, 6.02));
+    render();
+    check(processor.getShownFret(2) == -1 && processor.getShownFret(5) == 2, "Pick reverses the preview on an upstroke");
     mouse.click({x_of(7.02), y_of(roll, 0)});
     render();
     check(processor.getShownFret(0) == 0, "a single note still sounds immediately on its own string");
@@ -256,6 +262,18 @@ static void strum_gestures()
         roll.newLength = 1.0;
     };
     const auto &hits = roll.getSong().strums;
+    reset(2.0);
+    const auto key = roll.getSong().key;
+    mouse.click(point(0.5));
+    check(roll.currentChord().name == "E", "clicking a strum sets the next chord");
+    roll.transposeSelected(1);
+    mouse.click(point(4.02));
+    check(hits.size() == 3 && hits.back().chord == "F" && hits.back().frets == hits.front().frets,
+          "the next strum follows the edited chord");
+    mouse.click(point(2.5));
+    mouse.click(point(6.02));
+    check(hits.size() == 4 && hits.back().chord == "E" && hits.back().frets == hits[1].frets && roll.getSong().key == key,
+          "the most recently clicked chord wins without changing the pattern key");
     reset(2.0);
     mouse.click(point(1.8));
     check(hits.size() == 3 && near(hits[1].start, 1.75) && near(hits[1].length, 0.25) &&

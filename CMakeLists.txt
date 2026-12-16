@@ -187,6 +187,15 @@ if(GRMG_BUILD_PLUGIN)
             assets/icons/pick.svg
             assets/icons/pinch-harmonic.svg
             assets/icons/play.svg
+            assets/icons/preview-strings.svg
+            assets/icons/preview-attack.svg
+            assets/icons/preview-body.svg
+            assets/icons/preview-sensor.svg
+            assets/icons/preview-amp.svg
+            assets/icons/preview-room.svg
+            assets/icons/preview-player.svg
+            assets/icons/preview-playback.svg
+            assets/icons/preview-speaker.svg
             assets/icons/plus.svg
             assets/icons/slide.svg
             assets/icons/speaker-slash.svg

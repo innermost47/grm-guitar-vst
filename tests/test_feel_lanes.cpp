@@ -276,8 +276,49 @@ static void copied_with_notes()
     check(back.from_text(song.to_text()) && back.feel.force.size() == song.feel.force.size(), "and it is saved");
 }
 
+static void pick_lane()
+{
+    Song old;
+    check(old.from_text("grm-guitar-roll 1\nbars 1 4 120\nstrum 0 1 1 0.8 0 0 2 2 -1 -1 -1 E5\nstrum 1.25 1 0 0.8 0 0 2 2 -1 -1 -1 E5\n"),
+          "old strum pattern loads");
+    check(old.pick_at(0.0) == -PICK_NOMINAL && old.pick_at(1.25) == PICK_NOMINAL, "old strums keep their direction and angle");
+    check(old.up_at(0.25) && !old.up_at(0.5), "unwritten steps follow the arm");
+    old.set_pick(0.0, 0.0);
+    old.set_pick(1.25, -0.72);
+    Song back;
+    check(back.from_text(old.to_text()) && back.pick_at(0.0) == 0.0 && back.pick_at(1.25) == -0.72,
+          "automatic and continuous steps survive saving");
+    check(PickStroke::angle(40.0, 0.0) == 40.0 && PickStroke::angle(40.0, PICK_NOMINAL) == 40.0 &&
+          PickStroke::angle(40.0, 0.25) == 20.0 && PickStroke::angle(40.0, 0.75) == 65.0,
+          "the instrument angle anchors both halves of the range");
+    FeelGenerator::clone(back, 0, 6);
+    check(back.pick_at(2.75) == -0.72 && back.section(1.0, 3.0).pick_at(0.25) == -0.72, "Pick follows clones and sections");
+    Settings settings;
+    settings.human = false;
+    settings.pick = true;
+    auto m = std::make_shared<Model>();
+    m->solve(settings, 48000.0, nullptr, true);
+    Compiler compiler;
+    RollNote note;
+    note.string = 3;
+    note.start = 2.0;
+    note.length = 0.5;
+    back.notes.push_back(note);
+    back.set_pick(2.0, -0.35);
+    const auto perf = compiler.compile(back, m, CompileOptions{});
+    bool single = false, chord = false;
+    for (const auto &event : perf->events)
+        if (event.type == EventType::pluck && event.pluck.kind == Kind::strike && event.pluck.up)
+        {
+            single |= event.string == 3 && event.pluck.pick_depth == 0.35;
+            chord |= event.string == 2 && event.pluck.pick_depth == 0.72;
+        }
+    check(single && chord, "Pick reaches both individual notes and strummed strings");
+}
+
 int main()
 {
+    pick_lane();
     curve();
     lanes_play();
     saved();

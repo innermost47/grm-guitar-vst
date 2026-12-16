@@ -31,9 +31,7 @@ GuitarTrack::GuitarTrack(juce::AudioProcessorValueTreeState &s, int i)
 		knobParams[k] = s.getRawParameterValue(paramId(KNOB_TUNABLES[k].id));
 	if (i > 0)
 	{
-		grmg::Song empty;
-		empty.bars = 4;
-		patterns = {empty};
+		patterns = {grmg::Song::blank()};
 	}
 }
 
@@ -219,9 +217,8 @@ void GuitarTrack::addPattern(bool duplicate)
 		}
 		else
 		{
-			fresh.bars = 1;
+			fresh = grmg::Song::blank(1, current.beats_per_bar);
 			fresh.tempo = current.tempo;
-			fresh.beats_per_bar = current.beats_per_bar;
 		}
 		fresh.key = current.key;
 		fresh.scale = current.scale;
@@ -491,7 +488,7 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 					continue;
 				if (first < 0)
 					first = j;
-				engine.pluck_string(i, fret, preview.velocity, -1.0, (j - first) * preview.secondsPerString, preview.up);
+				engine.pluck_string(i, fret, preview.velocity, -1.0, (j - first) * preview.secondsPerString, preview.up, preview.pickDepth);
 			}
 		}
 	};
@@ -500,19 +497,21 @@ void GuitarTrack::begin(bool patternModeNow, bool internalPlaying)
 	pos = 0;
 }
 
-void GuitarTrack::pluckFromInterface(int string, int fret, float velocity)
+void GuitarTrack::pluckFromInterface(int string, int fret, float velocity, double beat, double pick)
 {
 	ui::Preview preview;
 	preview.frets[(size_t)string] = fret;
 	preview.velocity = velocity;
+	preview.up = PickStroke::up(pick, beat);
+	preview.pickDepth = std::abs(pick);
 	enqueuePreview(preview);
 }
 
-void GuitarTrack::strumFromInterface(const models::RollStrum &strum, double tempo)
+void GuitarTrack::strumFromInterface(const models::RollStrum &strum, double tempo, double pick)
 {
 	const double step = 60.0 / std::max(tempo, 1.0) / 4.0;
 	const double speed = stroke_speed(param("swing_cm") / 100.0, step);
-	enqueuePreview({strum.frets, strum.velocity, STRING_SPACING / speed, strum.up});
+	enqueuePreview({strum.frets, strum.velocity, STRING_SPACING / speed, PickStroke::up(pick, strum.start), std::abs(pick)});
 }
 
 void GuitarTrack::enqueuePreview(const ui::Preview &preview)

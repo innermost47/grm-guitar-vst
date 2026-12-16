@@ -18,6 +18,7 @@ namespace ui
 		std::array<int, grmg::NUM_STRINGS> frets{{-1, -1, -1, -1, -1, -1}};
 		double velocity = 0.0, secondsPerString = 0.0;
 		bool up = false;
+		double pickDepth = 0.0;
 	};
 
 	// Every icon of the interface, named after what it draws (not after the button using it), so that one
@@ -63,6 +64,15 @@ namespace ui
 		harmonic,
 		pinchHarmonic,
 		tablature,
+		tabStrings,
+		tabAttack,
+		tabBody,
+		tabSensor,
+		tabAmp,
+		tabRoom,
+		tabPlayer,
+		tabPlayback,
+		tabSpeaker,
 		count
 	};
 

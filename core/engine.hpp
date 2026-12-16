@@ -310,7 +310,7 @@ namespace grmg
 			sym_set_ = false;
 		}
 		// string i struck at `fret`, the pick at `at` (a share of the vibrating length; < 0: where the player strikes)
-		void pluck_string(int i, int fret, double velocity, double at = -1.0, double delay = 0.0, bool up = false)
+		void pluck_string(int i, int fret, double velocity, double at = -1.0, double delay = 0.0, bool up = false, double pick_depth = 0.0)
 		{
 			if (!model_)
 				return;
@@ -320,6 +320,7 @@ namespace grmg
 												  models::Kind::strike, live_palm_at(i, fret));
 			++string_gen_[(size_t)i]; // what the fretting hand was still to do on it is forgotten
 			p.up = up;
+			p.pick_depth = pick_depth;
 			if (delay > 0.0)
 			{
 				p.palm = nullptr; // resolve the current model's palm only when the pick reaches this string

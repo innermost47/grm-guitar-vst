@@ -18,6 +18,7 @@
 #include "../constants/core.hpp"
 #include "feel_curve.hpp"
 #include "meter.hpp"
+#include "pick_stroke.hpp"
 
 namespace grmg
 {
@@ -49,6 +50,46 @@ namespace grmg
         // the Feel as the player plays it (the lanes, or the preset's)
         FeelCurve feel_curve() const { return FeelCurve(feel, feel_preset, meter(), steps()); }
         double max_beats() const { return (double)MAX_BARS * beats_per_bar; }
+
+        // Seed new patterns explicitly so older sessions with no Pick data still use the automatic arm.
+        void extend_alternate_pick()
+        {
+            for (int i = (int)feel.pick.size(); i < steps(); ++i)
+                feel.pick.push_back(PickStroke::alternate(i));
+        }
+
+        static Song blank(int bars = 4, int beats = 4)
+        {
+            Song song;
+            song.bars = bars;
+            song.beats_per_bar = beats;
+            song.extend_alternate_pick();
+            return song;
+        }
+
+        // Pick belongs to the written step, not the event. Never interpolate opposite directions.
+        double pick_at(double beat) const
+        {
+            const int index = PickStroke::step(beat);
+            return index >= 0 && index < (int)feel.pick.size() ? feel.pick[(size_t)index] : 0.0;
+        }
+
+        bool up_at(double beat) const { return PickStroke::up(pick_at(beat), beat); }
+
+        void set_pick(double beat, double value)
+        {
+            if (!(beat >= 0.0 && beat < MAX_BARS * 12.0))
+                return;
+            const size_t index = (size_t)PickStroke::step(beat);
+            if (index >= feel.pick.size())
+                feel.pick.resize(index + 1);
+            feel.pick[index] = std::clamp(value, -1.0, 1.0);
+        }
+
+        void direct_strum(double beat, bool up)
+        {
+            set_pick(beat, PickStroke::directed(up, pick_at(beat)));
+        }
 
         // where the loop is, inside the song (the whole song if the flags are not set or out of it)
         std::pair<double, double> loop_range() const
@@ -96,6 +137,10 @@ namespace grmg
                     out.feel.palm.push_back(whole.palm(beat));
                 }
             }
+            out.feel.pick.clear();
+            if (!feel.pick.empty())
+                for (int k = 0; k < out.steps(); ++k)
+                    out.feel.pick.push_back(pick_at(a + FEEL_STEP_BEATS * k));
             out.loop_start = 0.0;
             out.loop_end = -1.0;
             return out;
@@ -166,7 +211,7 @@ namespace grmg
                     while (next < n && steps[next] == '.')
                         ++next;
                     s.length = std::min({ring_beats, 0.25 * (double)(next - k), to - s.start});
-                    s.up = c == 'u';
+                    direct_strum(s.start, c == 'u');
                     s.palm = c == 'x';
                     s.velocity = 0.8;
                     set_shape(s);
@@ -441,6 +486,8 @@ namespace grmg
                 lane("feel_timing", feel.timing);
                 lane("feel_palm", feel.palm);
             }
+            if (!feel.pick.empty() || !strums.empty())
+                lane("feel_pick", feel.pick);
             for (const auto &n : notes)
             {
                 o << "note " << n.string << " " << n.fret << " " << n.start << " " << n.length << " " << n.velocity << " "
@@ -458,7 +505,7 @@ namespace grmg
             }
             for (const auto &s : strums)
             {
-                o << "strum " << s.start << " " << s.length << " " << (s.up ? 1 : 0) << " " << s.velocity << " "
+                o << "strum " << s.start << " " << s.length << " " << (up_at(s.start) ? 1 : 0) << " " << s.velocity << " "
                   << (s.palm ? 1 : 0);
                 for (int f : s.frets)
                     o << " " << f;
@@ -475,6 +522,7 @@ namespace grmg
             if (!(in >> word >> version) || word != "grm-guitar-roll")
                 return false;
             Song s;
+            bool has_pick = false;
             while (in >> word)
             {
                 if (word == "bars")
@@ -506,9 +554,11 @@ namespace grmg
                     in >> s.feel_preset;
                     s.feel_preset = std::clamp(s.feel_preset, 0, NUM_FEEL_PRESETS - 1);
                 }
-                else if (word == "feel_force" || word == "feel_timing" || word == "feel_palm")
+                else if (word == "feel_force" || word == "feel_timing" || word == "feel_palm" || word == "feel_pick")
                 {
-                    auto &lane = word == "feel_force" ? s.feel.force : (word == "feel_timing" ? s.feel.timing : s.feel.palm);
+                    has_pick |= word == "feel_pick";
+                    auto &lane = word == "feel_pick" ? s.feel.pick : word == "feel_force" ? s.feel.force
+                                  : word == "feel_timing" ? s.feel.timing : s.feel.palm;
                     size_t count = 0;
                     in >> count;
                     lane.assign(std::min<size_t>(count, (size_t)MAX_BARS * 12 * 4), 0.0);
@@ -557,7 +607,8 @@ namespace grmg
                     in >> t.chord;
                     if (t.chord == "-")
                         t.chord.clear();
-                    t.up = up != 0;
+                    if (!has_pick)
+                        s.direct_strum(t.start, up != 0);
                     t.palm = palm != 0;
                     s.strums.push_back(t);
                 }
@@ -587,11 +638,12 @@ namespace grmg
             Song s;
             s.bars = 8;
             s.tempo = 118.0;
+            s.feel = FeelCurve::preset_lanes(FEEL_NATURAL, s.meter(), s.steps());
             s.key = 4;   // E
             s.scale = 1; // natural minor
             const std::array<int, 6> E5{{0, 2, 2, -1, -1, -1}}, G5{{3, 5, 5, -1, -1, -1}}, A5{{-1, 0, 2, 2, -1, -1}},
                 C5{{-1, 3, 5, 5, -1, -1}}, B5{{-1, 2, 4, 4, -1, -1}};
-            auto hit = [&](double start, double length, const std::array<int, 6> &frets, bool palm, bool up, double velocity,
+            auto hit = [&](double start, double length, const std::array<int, 6> &frets, bool palm, double velocity,
                            const char *chord)
             {
                 models::RollStrum t;
@@ -599,7 +651,7 @@ namespace grmg
                 t.length = length;
                 t.frets = frets;
                 t.palm = palm;
-                t.up = up;
+                s.set_pick(start, PickStroke::alternate((int)s.strums.size()));
                 t.velocity = velocity;
                 t.chord = chord;
                 s.strums.push_back(t);
@@ -610,25 +662,25 @@ namespace grmg
                 const double b = 4.0 * bar;
                 const int chugs = bar % 2 == 0 ? 6 : 4;
                 for (int k = 0; k < chugs; ++k)
-                    hit(b + 0.5 * k, 0.5, E5, true, false, k % 2 == 0 ? 0.85 : 0.7, "E5");
+                    hit(b + 0.5 * k, 0.5, E5, true, k % 2 == 0 ? 0.85 : 0.7, "E5");
                 if (bar % 2 == 0)
                 {
-                    hit(b + 3.0, 0.5, G5, false, false, 0.95, "G5");
-                    hit(b + 3.5, 0.5, A5, false, false, 0.95, "A5");
+                    hit(b + 3.0, 0.5, G5, false, 0.95, "G5");
+                    hit(b + 3.5, 0.5, A5, false, 0.95, "A5");
                 }
                 else if (bar == 1)
                 {
-                    hit(b + 2.0, 1.0, C5, false, false, 0.95, "C5");
-                    hit(b + 3.0, 1.0, B5, false, false, 0.95, "B5");
+                    hit(b + 2.0, 1.0, C5, false, 0.95, "C5");
+                    hit(b + 3.0, 1.0, B5, false, 0.95, "B5");
                 }
                 else
                 {
-                    hit(b + 2.0, 0.5, G5, false, false, 0.95, "G5");
-                    hit(b + 2.5, 0.5, A5, false, false, 0.9, "A5");
-                    hit(b + 3.0, 1.0, B5, false, false, 1.0, "B5");
+                    hit(b + 2.0, 0.5, G5, false, 0.95, "G5");
+                    hit(b + 2.5, 0.5, A5, false, 0.9, "A5");
+                    hit(b + 3.0, 1.0, B5, false, 1.0, "B5");
                 }
             }
-            // the chorus: open chords in eighths, down on the beats, up between
+            // the chorus: open chords in alternating eighths
             const std::pair<int, const char *> chorus[4] = {{1, "Em"}, {6, "C"}, {7, "G"}, {5, "D"}};
             for (int bar = 0; bar < 4; ++bar)
             {
@@ -636,11 +688,10 @@ namespace grmg
                 for (int i = 0; i < 6; ++i)
                     frets[(size_t)i] = CHORD_SHAPES[chorus[bar].first].frets[i];
                 for (int k = 0; k < 8; ++k)
-                    hit(16.0 + 4.0 * bar + 0.5 * k, 0.5, frets, false, k % 2 == 1, 0.85, chorus[bar].second);
+                    hit(16.0 + 4.0 * bar + 0.5 * k, 0.5, frets, false, 0.85, chorus[bar].second);
             }
             s.sort();
             // the Feel: the meter's accents, the chorus hit on 2 and 4, a light palm on its upstrokes
-            s.feel = FeelCurve::preset_lanes(FEEL_NATURAL, s.meter(), s.steps());
             for (int step = 64; step < s.steps(); ++step)
             {
                 const int in_bar = step % 16;
