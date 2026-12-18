@@ -25,6 +25,10 @@ and the listener at 0.3 m. Six twelve-beat cycles at 184 bpm each have their own
 and Palm curves. Double-click a curve to explore the phrasing. **Load duo** restores the piece
 after confirmation and can be undone in one step.
 
+## User Guide
+
+[https://lab.anthony-charretier.fr/en/instruments/grm-guitar/docs/](https://lab.anthony-charretier.fr/en/instruments/grm-guitar/docs/)
+
 ## Tracks composed with GRM Guitar
 
 - [In Love](https://anthony-charretier.fr/post.php?slug=in-love) (mixing GRM Guitar with [GRM Hand Pan](https://github.com/innermost47/grm-hand-pan) and [GRM Monolith](https://github.com/innermost47/grm-monolith))
