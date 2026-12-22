@@ -20,7 +20,7 @@
 class PresetBar : public juce::Component
 {
 public:
-    PresetBar();
+    explicit PresetBar(PresetLibrary *source = nullptr);
 
     std::function<grmg::models::Preset(const std::string &name)> capture; // this guitar's sound, named
     std::function<void(const grmg::models::Preset &)> apply;              // given to this guitar
@@ -31,7 +31,9 @@ public:
     void refresh();
     // the menu on this guitar's preset, as it is now (an undo or a redo changed it, not the menu): cheap, no reading of
     // the presets' folder; the editor calls it at every frame
-    void follow();
+    void follow(int guitar = 0);
+    std::function<std::function<bool()>(const grmg::models::Preset &)> dirtyCheck;
+    std::function<void(const juce::String &, const juce::String &)> changeName;
 
     // what the menu and the dialogs do
     void choose(int index); // the index-th preset of the menu
@@ -46,12 +48,17 @@ public:
     void mouseEnter(const juce::MouseEvent &) override;
 
 private:
-    juce::SharedResourcePointer<PresetLibrary> library;
+    juce::SharedResourcePointer<PresetLibrary> sharedLibrary;
+    PresetLibrary *library;
     juce::ComboBox menu;
-    IconButton saveButton{ui::IconId::floppyDisk, "Save preset: this guitar's sound (every setting but its patterns and its mixer strip), for every project"};
+    IconButton saveButton{ui::IconId::floppyDisk, "Save this sound or rename a custom preset"};
     IconButton deleteButton{ui::IconId::trash, "Delete this preset (only one of your own)"};
     std::vector<grmg::models::Preset> shown; // the menu's items: item id = index + 1
     std::optional<juce::String> followed;    // the name the menu shows now (none: it was built again)
+
+    std::function<bool()> isDirty;
+    int followedGuitar = -1;
+    bool marked = false;
 
     const grmg::models::Preset *selected() const;
     void openSave();

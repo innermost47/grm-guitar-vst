@@ -409,6 +409,42 @@ grmg::models::Preset GRMGuitarProcessor::capturePreset(int g, const std::string&
 	return preset;
 }
 
+namespace
+{
+	template <typename Visit>
+	void visitPreset(juce::AudioProcessorValueTreeState& params, int g, const grmg::models::Preset& preset, Visit visit)
+	{
+		for_each_guitar_param([&](const std::string& id)
+			{
+				if (is_mixer_param(id))
+					return;
+				auto* p = params.getParameter(GuitarTrack::paramId(g, id));
+				if (p == nullptr)
+					return;
+				const auto value = preset.values.find(id);
+				const float target = value == preset.values.end() ? p->getDefaultValue() : p->convertTo0to1(value->second);
+				visit(p, target);
+			});
+	}
+
+	bool differsFromPreset(juce::RangedAudioParameter* parameter, float target)
+	{
+		return std::abs(target - parameter->getValue()) > 1e-6f;
+	}
+}
+
+std::function<bool()> GRMGuitarProcessor::presetDirtyCheck(int g, const grmg::models::Preset& preset)
+{
+	// Resolve ids once per selection. VBlank only reads normalized values.
+	std::vector<std::pair<juce::RangedAudioParameter*, float>> targets;
+	visitPreset(params, g, preset, [&](auto* parameter, float target) { targets.emplace_back(parameter, target); });
+	return [targets = std::move(targets)]
+	{
+		return std::any_of(targets.begin(), targets.end(), [](const auto& entry)
+			{ return differsFromPreset(entry.first, entry.second); });
+	};
+}
+
 void GRMGuitarProcessor::applyPreset(int g, const grmg::models::Preset& preset)
 {
 	if (g < 0 || g >= guitarCount.load())
@@ -416,24 +452,18 @@ void GRMGuitarProcessor::applyPreset(int g, const grmg::models::Preset& preset)
 	// a preset is one step of the history: every parameter it sets, and the name it shows
 	EditHistory::Group step(history);
 	const juce::String previousName = getPresetName(g);
-	for_each_guitar_param([&](const std::string& id)
+	visitPreset(params, g, preset, [](auto* p, float target)
 		{
-			if (is_mixer_param(id))
-				return;
-			auto* p = params.getParameter(GuitarTrack::paramId(g, id));
-			if (p == nullptr)
-				return;
-			const auto value = preset.values.find(id);
-			const float target = value == preset.values.end() ? p->getDefaultValue() : p->convertTo0to1(value->second);
-			if (std::abs(target - p->getValue()) > 1e-7f)
+			if (differsFromPreset(p, target))
 			{
 				p->beginChangeGesture();
 				p->setValueNotifyingHost(target);
 				p->endChangeGesture();
-			} });
-			setPresetName(g, preset.name);
-			history.recordPresetName(g, previousName, preset.name);
-			solver.notify();
+			}
+		});
+	setPresetName(g, preset.name);
+	history.recordPresetName(g, previousName, preset.name);
+	solver.notify();
 }
 
 juce::String GRMGuitarProcessor::getPresetName(int g) const

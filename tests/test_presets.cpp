@@ -120,6 +120,18 @@ int main()
     check(inRange, "the factory presets stay within the settings' ranges");
     check(noMixer, "the factory presets leave the mixer strip");
 
+    bool clean = true;
+    for (const auto &preset : all)
+    {
+        processor.applyPreset(0, preset);
+        if (processor.presetDirtyCheck(0, preset)())
+        {
+            std::printf("Unexpected dirty mark on %s\n", preset.name.c_str());
+            clean = false;
+        }
+    }
+    check(clean, "all factory sounds start clean, including implicit defaults");
+
     // ---- a guitar's sound into a preset and back; its mixer strip stays
     set(processor, "force", 4.0f);
     set(processor, "room_distance", 3.0f);
@@ -159,6 +171,18 @@ int main()
     check(library.remove("Mine") && !library.userHas("Mine") && library.list().size() == all.size(), "a preset of one's own is deleted");
     check(!library.remove("Piezo on stage"), "a factory preset cannot be deleted");
 
+    auto shadow = mine;
+    shadow.name = "PIEZO ON STAGE";
+    check(piezo && !library.save(shadow) && !library.save(*piezo) && !library.rename(piezo->name, "Other"),
+          "factory presets cannot be shadowed, saved over or renamed");
+    check(library.save(mine) && !library.rename("Mine", "Piezo on stage") && library.userHas("Mine"),
+          "a factory name cannot be a rename destination");
+    const bool renamed = library.rename("Mine", "Solo");
+    const auto solo = other.find("Solo", false);
+    check(renamed && !library.userHas("Mine") && solo && found && solo->values == found->values, "rename preserves the stored sound");
+    check(library.save(louder) && !library.rename("Solo", "Mine") && library.userHas("Solo"),
+          "rename cannot overwrite another custom preset");
+
     // ---- the guitar's preset is in the session
     {
         juce::MemoryBlock state;
@@ -170,7 +194,7 @@ int main()
 
     // ---- the menu
     {
-        PresetBar bar;
+        PresetBar bar(&library);
         juce::String applied;
         bar.apply = [&](const grmg::models::Preset &p)
         {
@@ -179,6 +203,8 @@ int main()
         };
         bar.currentName = [&]
         { return processor.getPresetName(0); };
+        bar.dirtyCheck = [&](const auto &preset) { return processor.presetDirtyCheck(0, preset); };
+        bar.changeName = [&](const auto &, const auto &name) { processor.setPresetName(0, name); };
         bar.refresh();
         const auto &shown = bar.getShown();
         int crunch = -1;
@@ -189,6 +215,30 @@ int main()
         bar.choose(crunch);
         check(applied == "British crunch" && bar.getMenu().getText() == "British crunch" && (int)plain(processor, "amp_lead_model") == 1,
               "choosing one in the menu gives it to the guitar");
+
+        const auto initial = plain(processor, "force");
+        set(processor, "mix_gain", 1.0f);
+        bar.follow();
+        check(bar.getMenu().getText() == "British crunch", "a mixer change leaves the preset clean");
+        set(processor, "force", initial > 2 ? 1 : 4);
+        bar.follow();
+        check(bar.getMenu().getText() == "British crunch *", "a sound change marks the factory preset");
+        set(processor, "force", initial);
+        bar.follow();
+        check(bar.getMenu().getText() == "British crunch", "restoring the value clears the mark");
+
+        auto *force = processor.params.getParameter("force");
+        force->beginChangeGesture();
+        set(processor, "force", initial > 2 ? 1 : 4);
+        force->endChangeGesture();
+        processor.getHistory().undo();
+        bar.follow();
+        check(bar.getMenu().getText() == "British crunch", "undo clears the mark");
+        processor.getHistory().redo();
+        bar.follow();
+        check(bar.getMenu().getText() == "British crunch *", "redo restores the mark");
+        processor.getHistory().undo();
+        bar.follow();
 
         // Ctrl+Z / Ctrl+Y give the guitar another preset name without the menu being asked: the menu follows it (the
         // editor does it at every frame), without reading the presets' folder again
@@ -226,7 +276,63 @@ int main()
                 saved = &p;
         check(saved != nullptr && saved->category == "Custom" && bar.getMenu().getText() == juce::String(expected),
               "saved with its ready name, in the menu under Custom, chosen");
-        bar.getLibrary().remove(expected);
+        set(processor, "force", initial > 2 ? 1 : 4);
+        bar.follow();
+        const auto replacement = bar.getLibrary().freeName("GRM rename test");
+        saveButton->onClick();
+        juce::TextButton *rename = nullptr;
+        for (auto *child : dialog->getChildren())
+            if (auto *field = dynamic_cast<juce::TextEditor *>(child))
+            {
+                field->setText(juce::String(replacement), false);
+                field->onTextChange();
+            }
+        for (auto *child : dialog->getChildren())
+        {
+            if (auto *button = dynamic_cast<juce::TextButton *>(child); button && button->getButtonText() == "Rename")
+                rename = button;
+        }
+        if (rename)
+            rename->onClick();
+        check(rename && bar.getMenu().getText() == juce::String(replacement) + " *" &&
+              !bar.getLibrary().userHas(expected), "rename keeps pending changes separate from the stored sound");
+        check(bar.save(juce::String(replacement)) && bar.getMenu().getText() == juce::String(replacement),
+              "saving the edited sound clears the mark");
+        saveButton->onClick();
+        const auto renamedAgain = library.freeName("Keyboard rename");
+        juce::TextEditor *nameField = nullptr;
+        for (auto *child : dialog->getChildren())
+            if (auto *field = dynamic_cast<juce::TextEditor *>(child))
+                nameField = field;
+        if (nameField)
+        {
+            nameField->setText(juce::String(renamedAgain));
+            nameField->onReturnKey();
+        }
+        check(!other.userHas(replacement) && other.userHas(renamedAgain) &&
+              !library.getFolder().getChildFile(juce::String(replacement) + ui::PRESET_EXTENSION).exists() &&
+              std::none_of(bar.getShown().begin(), bar.getShown().end(), [&](const auto &p) { return p.name == replacement; }),
+              "Enter renames a custom preset without leaving the old file or menu item");
+        saveButton->onClick();
+        const auto copyName = library.freeName("Explicit copy");
+        juce::TextButton *copy = nullptr;
+        for (auto *child : dialog->getChildren())
+        {
+            if (auto *field = dynamic_cast<juce::TextEditor *>(child))
+            {
+                field->setText(juce::String(copyName), false);
+                field->onTextChange();
+            }
+            if (auto *button = dynamic_cast<juce::TextButton *>(child); button && button->getButtonText() == "Save copy")
+                copy = button;
+        }
+        if (copy && copy->isEnabled())
+            copy->onClick();
+        check(other.userHas(renamedAgain) && other.userHas(copyName), "Save copy explicitly keeps both names");
+        const auto stored = bar.getLibrary().find(copyName, false);
+        check(stored && bar.remove(*stored) && processor.getPresetName(0).isEmpty(), "delete detaches the sound");
+        if (!rename)
+            bar.getLibrary().remove(expected);
     }
 
     folder.deleteRecursively();
