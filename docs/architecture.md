@@ -151,13 +151,19 @@ Levels for the meters go back to the editor through atomics (`takeStripPeaks`, `
   patterns and their arrangement, its engine and its mailboxes. Another GRM instrument would plug in here.
 - `plugin/services/`: what the interface asks of the outside world: `UpdateChecker`, `PresetLibrary`,
   `GuitarTuning` (a guitar's tuning, from the list or Custom), `TablatureFile` (a tab opened and the summary its
-  dialog shows).
+  dialog shows). `StandaloneWindowState` restores the standalone window on the first attached frame and
+  remembers its normal rectangle separately from the full-screen flag. `AppSettings` locates the separate
+  window and update preferences. Hosted editors keep their size in the project.
 - `plugin/history/`: the one undo history of the plugin (`EditHistory`, a `juce::UndoManager`). A step is a
   `PatternEdit` (a pattern's notes, one guitar), a `ParameterEdit` (one setting, recorded by `ParameterRecorder`,
   which listens to every parameter and keeps only the gestures made on the interface, never the host's automation),
   a `PresetNameEdit`, or a `StructureEdit` (patterns, guitars and tablatures: a `models::Structure` before and
   after, recorded by the `StructureStep` scope that wraps the change). `EditHistory::Group` makes several changes
   one step. Only loading a session clears the history.
+- `GRMGuitarEditor::songMenu` shares demo entries between the welcome shortcut and the Song menu.
+  Each entry opens a confirmation dialog before invoking one processor action. `StructureStep` groups
+  the pattern, arrangement, key, chord and parameter changes into one undo step. A fresh processor has
+  one empty track. The demo is loaded explicitly, including by the documentation capture tool.
 - `plugin/PluginEditor.*`: the layout. On the left the settings of the selected guitar (`SideTabs`, `ParamPanel`)
   with eight icon tabs, and the networks' figures (`NetworksView`); on top the transport (`TransportBar`), the mixer (`MixerView`,
   `MasterStrip`) and the neck (`NeckView`). A shared JUCE grid aligns the two toolbars above

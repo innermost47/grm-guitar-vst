@@ -160,7 +160,7 @@ private:
 
 	// patterns, edited on the message thread, read by the solver
 	mutable std::mutex songLock;
-	std::vector<grmg::Song> patterns{grmg::Song::demo()};
+	std::vector<grmg::Song> patterns{grmg::Song{}};
 	grmg::Arrangement arrangement;
 	std::atomic<int> editing{0}, playing{-1};
 
