@@ -1,33 +1,29 @@
-# GRM Guitar 0.8.1 — Tapping, legato and smoother slides
+# GRM Guitar 0.8.2 — Rename presets without duplicates
 
-The roll now has a dedicated **Tap** tool. Slides carry the sound of the string across the frets,
-and the editor helps distinguish a stretch from a change of hand position.
+Renaming a custom preset now removes the old name from the menu and the preset folder. Click the disk,
+edit the name and press **Enter** or choose **Rename**. The saved sound stays intact, even if a few knobs
+have moved since the last save.
 
-## Tap any fretted note
+## Managing sounds
 
-- Choose **Tap** in the articulation palette to write a tap or turn a selected note into one.
-  A **T** above the note marks the attack. With audition enabled, placing a tap plays it immediately.
-- Tap after a ringing note, a stopped note, a dead note or another tap on the same string.
-  Two taps can even land on the same fret in succession.
-- Tap a chord across non-adjacent strings without triggering the pick warning. The warning still
-  applies to a pick sweep that would have to cross a skipped string.
-- Guitar Pro 3, 4 and 5 imports now recognise tapped beats. Older GRM Guitar patterns still play
-  a legato note starting from silence as a tap.
+- A `*` beside the preset name flags unsaved sound changes. It clears when the settings match again,
+  including after Undo. Mixer and pattern edits leave it alone.
+- Keep the name and choose **Save** to update a custom sound. Choose **Save copy** with a new name
+  to keep both versions.
+- Factory presets and their names are protected. Save a custom copy to keep a variation.
+- Deleting a custom preset asks for confirmation. Guitars using it keep their sound.
 
-## Choose a hammer-on, pull-off or slide
+## Starting a song
 
-Select the destination note in the roll. **Legato** dims when there is no suitable ringing note
-on that string or the stretch is beyond the fretting hand's reach. The check accounts for scale
-length and fret spacing. A move from fret 8 down to fret 2 usually needs a shift. Choose **Slide**
-to keep the string ringing through it.
+- Fresh sessions open with one guitar and four empty bars in 4/4. The standalone app starts at 120 BPM.
+  Existing projects still open with their music.
+- Open **Song** above the roll or **Browse demo songs** in the empty mixer to play **Patio de luz**,
+  the editable flamenco duet for two nylon-string guitars.
+- **Reset All Patterns** clears notes, strums, Feel edits and arrangements across all guitars.
+  It restores four empty bars in 4/4 and 120 BPM in standalone, keeping the instruments and mix.
+  In a DAW, the host controls tempo.
+- **New Song** also resets the instruments and mix. One Undo brings the previous song back after
+  either reset or loading the demo.
 
-## Hear the movement
-
-Slides accelerate and slow down as the finger moves. Each fret changes the vibrating length,
-with a brief rub on wound strings. Hammer-ons, pull-offs and taps respond to finger pressure,
-phrasing and the time between gestures.
-
-Try sliding from fret 2 to 4 on the D string, then from 1 to 3 on the low E. Switch **Finger noises**
-off in **Player** to hear how much of the sound comes from contact with the string.
-
-Thanks to the player who reported the tapping problems and shared examples of both cases.
+The standalone app remembers full screen and the previous window size and position. If the original
+display is disconnected, the window fits on an available screen.
