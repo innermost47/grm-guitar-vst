@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Anthony Charretier
 cmake_minimum_required(VERSION 3.22)
-project(GRMGuitar VERSION 0.8.1 LANGUAGES C CXX)
+project(GRMGuitar VERSION 0.8.2 LANGUAGES C CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the build type" FORCE)
@@ -325,6 +325,8 @@ if(GRMG_BUILD_PLUGIN)
         grmg_add_plugin_test(editor_snapshot)
         target_compile_definitions(editor_snapshot PRIVATE GRMG_TAB_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/tabs")
         grmg_add_plugin_test(app_screenshot)
+        grmg_add_plugin_test(test_standalone_window)
+        add_test(NAME standalone_window COMMAND test_standalone_window)
         grmg_add_plugin_test(test_icons)
         add_test(NAME interface_icons COMMAND test_icons)
         grmg_add_plugin_test(test_modal)

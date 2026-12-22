@@ -26,6 +26,7 @@
 #include "UpdateChecker.h"
 
 class ParamPanel;
+class StandaloneWindowState;
 
 class GRMGuitarEditor : public juce::AudioProcessorEditor
 {
@@ -45,6 +46,7 @@ public:
 	void resizedContent();
 
 	void toggleFullScreen();
+	juce::PopupMenu songMenu(bool demosOnly = false);
 	void applyContentRootTransform();
 	void updateScreenLimits();
 
@@ -92,7 +94,9 @@ private:
 	IconButton fillStrums{ Icon::strum, "Fill strums: the selection (or the bars from the current one) strummed with the chord" };
 	IconButton fillArp{ Icon::arpeggio, "Fill arpeggio: the selection (or the bars from the current one) picked string by string with the chord" };
 	IconButton clearBar{ Icon::eraser, "Clear bar: remove every note of the current bar" };
-	IconButton demoButton{ Icon::musicNotes, "Load Patio de luz, the two-guitar flamenco demo (undo brings the session back)" };
+	IconButton songButton{ Icon::musicNotes, "Song menu: start a new song, reset all patterns or load a demo" };
+	juce::Label startTitle, startHint;
+	juce::TextButton browseDemos{ "Browse demo songs" };
 	juce::Label strumLabel, arpLabel, nextChord, snapLabel, songLabel, help;
 
 	// the pattern's Feel: its preset (it draws the lanes again), its depth, and what writes its lanes for the player
@@ -154,8 +158,8 @@ private:
 	ContentRoot contentRoot{ *this };
 
 	double nominalAspectRatio = 0.0;
-	bool isMaximizedToUsableArea = false;
-	juce::Rectangle<int> preMaximizeBounds;
+	void refreshStandaloneWindow();
+	std::unique_ptr<StandaloneWindowState> standaloneWindow;
 	juce::Rectangle<int> lastKnownUserArea;
 
 	std::vector<ParamPanel*> tabPanels;

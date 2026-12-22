@@ -29,10 +29,6 @@ GuitarTrack::GuitarTrack(juce::AudioProcessorValueTreeState &s, int i)
 		voiceParams[k] = s.getRawParameterValue(paramId(VOICE_TUNABLES[k].id));
 	for (size_t k = 0; k < knobParams.size(); ++k)
 		knobParams[k] = s.getRawParameterValue(paramId(KNOB_TUNABLES[k].id));
-	if (i > 0)
-	{
-		patterns = {grmg::Song::blank()};
-	}
 }
 
 GuitarTrack::MixerValues GuitarTrack::mixerValues() const

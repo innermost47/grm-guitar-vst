@@ -39,6 +39,7 @@ int main()
         auto *p = processor.params.getParameter(id);
         p->setValueNotifyingHost(p->convertTo0to1(value));
     };
+    processor.setSong(grmg::Song::demo());
     set("midi_mode", 1.0f); // the keys play the patterns
     juce::AudioBuffer<float> buffer(2, block);
     auto run = [&](int blocks, juce::MidiBuffer midi = {})

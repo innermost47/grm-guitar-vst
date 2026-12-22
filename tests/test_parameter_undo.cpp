@@ -137,7 +137,7 @@ static void undo_tells_the_host_and_adds_nothing()
 {
     GRMGuitarProcessor p;
     drag(p, "volume", {1.2f, 1.5f});
-    drag(p, "tempo", {120.0f});
+    drag(p, "tempo", {135.0f});
     HostEar ear;
     param(p, "tempo").addListener(&ear);
     p.getHistory().undo();
@@ -145,10 +145,10 @@ static void undo_tells_the_host_and_adds_nothing()
     param(p, "tempo").removeListener(&ear);
     check(p.getHistory().canRedo(), "undo adds no step: it can be redone");
     p.getHistory().undo();
-    check(!p.getHistory().canUndo() && near(value(p, "volume"), 1.0f) && near(value(p, "tempo"), 90.0f), "two undos: both back to the start, nothing more to undo");
+    check(!p.getHistory().canUndo() && near(value(p, "volume"), 1.0f) && near(value(p, "tempo"), 120.0f), "two undos: both back to the start, nothing more to undo");
     p.getHistory().redo();
     p.getHistory().redo();
-    check(near(value(p, "volume"), 1.5f) && near(value(p, "tempo"), 120.0f) && !p.getHistory().canRedo(), "two redos: both as they were left");
+    check(near(value(p, "volume"), 1.5f) && near(value(p, "tempo"), 135.0f) && !p.getHistory().canRedo(), "two redos: both as they were left");
 }
 
 static void roll_and_settings_in_one_line()
@@ -193,7 +193,7 @@ static void a_group_is_one_step()
     check(near(value(p, "volume"), 1.7f) && near(value(p, "tempo"), 150.0f), "the group moved two parameters");
     check(steps(p) == 1, "what a group changes is one step");
     p.getHistory().undo();
-    check(near(value(p, "volume"), 1.0f) && near(value(p, "tempo"), 90.0f), "undo: both back, the volume to where it was before the group");
+    check(near(value(p, "volume"), 1.0f) && near(value(p, "tempo"), 120.0f), "undo: both back, the volume to where it was before the group");
 }
 
 static void a_preset_is_one_step()

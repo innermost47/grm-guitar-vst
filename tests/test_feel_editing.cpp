@@ -244,6 +244,7 @@ static void roll_copies_feel()
 static void erase_feel()
 {
     GRMGuitarProcessor processor;
+    processor.setSong(grmg::Song::demo());
     RollView roll(processor);
     roll.setSize(1500, 600);
     const auto demo = roll.getSong();

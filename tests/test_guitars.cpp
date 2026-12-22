@@ -91,8 +91,19 @@ static bool intro(const juce::String &output)
 {
     std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
     auto &p = dynamic_cast<GRMGuitarProcessor &>(*plugin);
+    const auto empty = p.getSong();
+    check(p.getGuitarCount() == 1 && p.getPatternCount() == 1 && empty.bars == 4 && empty.beats_per_bar == 4 &&
+          empty.notes.empty() && empty.strums.empty() && empty.feel.pick.empty() && empty.feel.force.empty() &&
+          empty.zones.all().empty() && !p.getHistory().canUndo(), "factory starts with a clean four-bar song");
+    check(plain(p, 0, "tempo") == 120 && p.getTempo() == 120, "standalone tempo starts at 120");
+    set(p, 0, "tempo", 145);
+    p.resetAllPatterns();
+    check(plain(p, 0, "tempo") == grmg::NEW_SONG_TEMPO && p.getHistory().undo() &&
+          plain(p, 0, "tempo") == 145 && p.getHistory().redo() && plain(p, 0, "tempo") == grmg::NEW_SONG_TEMPO,
+          "reset and undo work even when only the tempo changed");
+    p.loadIntro();
     check(p.getGuitarCount() == 2 && plain(p, 0, "mix_pan") < 0 && plain(p, 1, "mix_pan") > 0,
-          "opening duo has separate stereo positions");
+          "demo duo has separate stereo positions");
     for (int i = 0; i < 2; ++i)
     {
         const auto song = p.guitar(i).getSong();
@@ -109,7 +120,43 @@ static bool intro(const juce::String &output)
         check(song.zones.all().size() == 3 * grmg::INTRO_BARS && copy.from_text(song.to_text()) &&
               copy.to_text() == song.to_text(), "intro gesture regions survive save and recall");
     }
+    p.selectGuitar(1);
+    p.setPresetName(1, "Lead");
+    p.setPersistentChord(6, 2);
+    p.guitar(1).setPatterns({p.getSong(), pattern(3, 5)}, 1, grmg::Arrangement{{0, 1, 0}});
+    const auto duet = p.captureStructure();
+    const auto pan = plain(p, 1, "mix_pan");
+    p.setInternalPlaying(true);
+    p.resetAllPatterns();
+    check(!p.isInternalPlaying() && p.getGuitarCount() == 2 && p.getSelectedGuitar() == 1 &&
+          p.getPresetName(1) == "Lead" && plain(p, 1, "mix_pan") == pan && plain(p, 0, "tempo") == grmg::NEW_SONG_TEMPO,
+          "reset restores tempo and keeps the instruments, mix and selection");
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto cleared = p.guitar(i).getSong();
+        check(p.guitar(i).getPatterns().size() == 1 && p.guitar(i).getEditingPattern() == 0 &&
+              p.guitar(i).getArrangement().order.empty() && cleared.beats_per_bar == 4 && cleared.bars == 4 &&
+              cleared.tempo == grmg::NEW_SONG_TEMPO && cleared.notes.empty() && cleared.strums.empty() && cleared.feel.pick.empty() && cleared.zones.all().empty(),
+              "reset clears patterns, arrangement and generated gestures");
+    }
+    const auto reset = p.captureStructure();
+    check(p.getHistory().undo() && p.captureStructure() == duet && plain(p, 0, "tempo") == grmg::INTRO_TEMPO,
+          "one undo restores both parts, arrangement and tempo");
+    check(p.getHistory().redo() && p.captureStructure() == reset && plain(p, 0, "tempo") == grmg::NEW_SONG_TEMPO,
+          "redo clears both guitars and resets tempo again");
+    p.getHistory().undo();
+    juce::MemoryBlock saved;
+    p.getStateInformation(saved);
+    p.newSong();
+    check(p.getGuitarCount() == 1 && p.getSong().to_text() == empty.to_text() &&
+          plain(p, 0, "mix_pan") == 0 && plain(p, 0, "tempo") == 120, "new song restores the startup sound and tempo");
+    check(p.getHistory().undo() && p.captureStructure() == duet && plain(p, 1, "mix_pan") == pan &&
+          plain(p, 0, "tempo") == grmg::INTRO_TEMPO, "one undo restores the song and its sound");
+    p.newSong();
+    p.setStateInformation(saved.getData(), (int)saved.getSize());
+    check(p.captureStructure() == duet, "loading a saved project replaces the empty session");
     if (output.isEmpty()) return true;
+    p.loadIntro();
     const auto file = juce::File::getCurrentWorkingDirectory().getChildFile(output);
     if (file.exists()) return false;
     p.setPlayConfigDetails(0, 2, 48000, 512);

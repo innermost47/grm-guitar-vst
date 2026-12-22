@@ -4,7 +4,7 @@
 
 using grmg::models::Preset;
 
-PresetBar::PresetBar()
+PresetBar::PresetBar(PresetLibrary *source) : library(source ? source : &*sharedLibrary)
 {
     menu.setTextWhenNothingSelected("Presets");
     menu.setTooltip("Presets: a whole guitar's sound at once (its patterns and its mixer strip stay)");
@@ -35,26 +35,41 @@ void PresetBar::refresh()
         }
         menu.addItem(juce::String(preset.name), (int)k + 1);
     }
+    marked = false;
     followed.reset(); // the menu was built again: it shows nothing yet
     follow();
 }
 
-void PresetBar::follow()
+void PresetBar::follow(int guitar)
 {
     const auto name = currentName ? currentName() : juce::String();
-    if (followed && *followed == name)
-        return;
-    followed = name;
-    // the guitar's preset; one of the user's of that name wins over the factory's (it was saved over it)
-    int current = 0;
-    for (size_t k = 0; k < shown.size(); ++k)
-        if (juce::String(shown[k].name) == name && (current == 0 || !shown[k].factory))
-            current = (int)k + 1;
-    if (current > 0)
-        menu.setSelectedId(current, juce::dontSendNotification);
-    else
-        menu.setText(name, juce::dontSendNotification); // empty: "Presets"; a deleted one: its name
-    deleteButton.setEnabled(selected() != nullptr && !selected()->factory);
+    if (!followed || *followed != name || guitar != followedGuitar)
+    {
+        if (marked && menu.getSelectedId() > 0)
+            menu.changeItemText(menu.getSelectedId(), *followed);
+        marked = false;
+        followed = name;
+        followedGuitar = guitar;
+        int current = 0;
+        for (size_t k = 0; k < shown.size(); ++k)
+            if (juce::String(shown[k].name) == name && (current == 0 || shown[k].factory))
+                current = (int)k + 1;
+        if (current > 0)
+            menu.setSelectedId(current, juce::dontSendNotification);
+        else
+            menu.setText(name, juce::dontSendNotification);
+        const auto *preset = selected();
+        deleteButton.setEnabled(preset && !preset->factory);
+        isDirty = preset && dirtyCheck ? dirtyCheck(*preset) : std::function<bool()>{};
+    }
+    const bool dirty = isDirty && isDirty();
+    if (dirty != marked && menu.getSelectedId() > 0)
+    {
+        const int id = menu.getSelectedId();
+        marked = dirty;
+        menu.changeItemText(id, dirty ? name + " *" : name);
+        menu.setSelectedId(id, juce::dontSendNotification);
+    }
 }
 
 const Preset *PresetBar::selected() const
@@ -91,6 +106,8 @@ bool PresetBar::remove(const Preset &preset)
 {
     if (preset.factory || !library->remove(preset.name))
         return false;
+    if (changeName)
+        changeName(preset.name, {});
     refresh();
     return true;
 }
@@ -100,8 +117,9 @@ void PresetBar::openSave()
     if (!showDialog)
         return;
     auto dialog = std::make_unique<Modal>("Save the preset");
-    dialog->setMessage("This guitar's sound: every setting but its patterns and its mixer strip. It is kept on this "
-                       "computer and found again in every project. A preset of your own with the same name is replaced.");
+    const bool custom = selected() && !selected()->factory;
+    dialog->setMessage(custom ? "Keep the name to update the sound. Change it to rename the stored preset without saving edits. Save copy keeps both presets."
+                              : "Save this guitar's sound as a custom preset. Factory names are protected. Patterns and mixer settings stay separate.");
     // a name ready to save, selected so that typing replaces it: one of the user's own presets keeps its name (it is
     // replaced), else a free one. Saving never waits for the keyboard (a host may keep it: Bitwig, 02/12/2026)
     const auto *mine = selected();
@@ -112,14 +130,50 @@ void PresetBar::openSave()
     field.setSelectAllWhenFocused(true);
     field.selectAll();
     dialog->addButton("Cancel");
-    auto &ok = dialog->addButton("Save", [this, &field, ready]
-                                 {
+    const auto writeSound = [this, &field, ready, custom]
+    {
         const auto typed = field.getText().trim();
         const auto name = typed.isNotEmpty() ? typed : ready;
+        if ((!custom || name != ready) && library->userHas(name.toStdString()))
+            return openFailure("This name already exists. Select that preset first to update it.");
         if (!save(name))
-            openFailure("The preset \"" + name + "\" could not be written in " + library->getFolder().getFullPathName() + "."); });
-    field.onReturnKey = [&ok]
-    { ok.onClick(); };
+            openFailure("The preset \"" + name + "\" could not be saved. Check the name and folder permissions.");
+    };
+    auto *copy = custom ? &dialog->addButton("Save copy", [this, &field, ready, writeSound]
+    {
+        const auto name = field.getText().trim();
+        if (name.isEmpty() || name == ready)
+            return openFailure("Choose a new name to save a copy.");
+        writeSound();
+    }) : nullptr;
+    auto &primary = dialog->addButton("Save", [this, &field, ready, custom, writeSound]
+    {
+        const auto name = field.getText().trim();
+        if (!custom || name == ready)
+            return writeSound();
+        if (!library->rename(ready.toStdString(), name.toStdString()))
+            return openFailure("Cannot rename this preset. Choose a new, unused name and check folder permissions.");
+        if (changeName)
+            changeName(ready, name);
+        refresh();
+    });
+    if (copy)
+    {
+        field.onTextChange = [&field, ready, copy, &primary]
+        {
+            const auto name = field.getText().trim();
+            const bool changing = name.isNotEmpty() && name != ready;
+            copy->setEnabled(changing);
+            primary.setEnabled(name.isNotEmpty());
+            primary.setButtonText(changing ? "Rename" : "Save");
+        };
+        field.onTextChange();
+    }
+    field.onReturnKey = [&primary]
+    {
+        if (primary.isEnabled())
+            primary.onClick();
+    };
     showDialog(std::move(dialog));
 }
 

@@ -19,11 +19,26 @@ Thank you to all three for taking the time to try it and write about it.
 
 ![GRM Guitar playing Patio de luz](docs/screenshot.png)
 
-**Patio de luz** opens a new session with a flamenco duet for two nylon-string guitars.
+## Start a song
+
+A fresh instance opens with one guitar and four empty bars in 4/4. The standalone tempo starts at
+120 bpm. In a DAW the host supplies the tempo. Click a string in the grid to write a note and use the
+mouse wheel over it to change the fret. Opening a saved project restores its music.
+
+Click **Browse demo songs** in the empty mixer or open the **Song** menu with the music notes button
+above the roll. Each command asks for confirmation. Cancel leaves the song untouched and one Undo
+restores the previous patterns, sounds, mix and standalone tempo.
+
+- **New Song** starts over with one default guitar, a fresh mix and an empty pattern.
+- **Reset All Patterns** clears notes, strums, Feel edits and arrangements from every guitar. Each
+  guitar gets one empty four-bar pattern in 4/4. Sounds and mixer settings stay in place. Standalone
+  tempo returns to 120 BPM. In a DAW, the host still controls playback tempo.
+- Choose a piece under **Demo songs** to load its instruments, patterns and standalone tempo.
+
+**Patio de luz** is a flamenco duet for two nylon-string guitars.
 Both guitars are picked close to the bridge. The rhythm guitar sits 32% left and the melody 32% right. Both use Church with Painted brick
 and the listener at 0.3 m. Six twelve-beat cycles at 184 bpm each have their own Force, Timing
-and Palm curves. Double-click a curve to explore the phrasing. **Load duo** restores the piece
-after confirmation and can be undone in one step.
+and Palm curves. Double-click a curve to explore the phrasing. Choose **Patio de luz** again from the Song menu to restore the original.
 
 ## User Guide
 
@@ -134,15 +149,25 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
 
 ## Presets
 
-A preset is a guitar's whole sound: every setting but its patterns and its mixer strip. The menu above the
-settings has the factory's (acoustic: dreadnought, fingerstyle cedar, hard strum, DADGAD in a church, old strings,
-piezo; electric: clean single coil, overdrive blues, British crunch, neck lead, punk, drop-D metal, djent, djent in G#
-on a baritone scale) and yours:
-the disk button saves the selected guitar's sound under a name (a free name such as "Custom 2" is ready, or the
-selected preset's own to replace it), the bin deletes one of your own. Yours are listed under **Custom** and are files in
+A preset stores the selected guitar's sound, including tuning, strings, player, effects and room.
+Loading one leaves the patterns and mixer strip alone. The menu above the settings groups factory
+sounds under **Acoustic** and **Electric** and personal presets under **Custom**. Factory presets
+can be used as starting points. Their names are reserved and they cannot be overwritten, renamed or deleted.
+
+A `*` beside the name means the guitar's sound differs from the saved preset. Restoring the original
+values clears it, including through Undo. Mixer changes and pattern edits leave the mark alone.
+
+- Click the disk and choose **Save** to create a custom preset from a factory sound. Factory names are protected.
+- To update a custom preset, leave its name unchanged and choose **Save**.
+- Click the disk, change the name and press **Enter** or click **Rename**. The old name disappears
+  from the menu and the preset folder. The stored sound
+  stays the same and any unsaved edits keep their `*`.
+- Choose **Save copy** instead to save the edited sound under the new name and keep the original.
+- Click the bin to delete a custom preset after confirmation. Guitars keep their sound.
+
+Custom presets are shared across projects and hosts. Their files live in
 the plugin's folder (`%APPDATA%\GRM Guitar\Presets`, `~/Library/Application Support/GRM Guitar/Presets`,
-`~/.config/GRM Guitar/Presets`): every project, in every host, sees them, and they can be shared. A setting a
-preset does not name goes to its default.
+`~/.config/GRM Guitar/Presets`). Settings omitted from a preset return to their defaults.
 
 ## The player
 
@@ -322,7 +347,9 @@ mixer strip to **duplicate** it (the copy comes right after it) or delete it.
   their colour ("Other guitars"). A shorter pattern is drawn as many times as it repeats under a longer one.
 - The **transport bar** shows where the pattern is and where the whole song is (in bars and in minutes), the
   tempo and play / stop (standalone), the pattern's signature and grouping, the loop and the roll following the
-  playhead; the standalone app can go full screen.
+  playhead. The standalone app remembers full screen and the last window size and position across launches.
+  Leave full screen to return to the previous window. If that display is disconnected, the window fits on
+  the primary display. Plug-in windows keep their project settings.
 - Sessions of 0.2.0 open as one guitar, as they were: guitar 1 keeps every parameter of the one-guitar versions.
 
 ## Architecture
@@ -387,7 +414,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   mixed grids, gesture profiles and inverse links, palm against the accents, notes copied with the Feel under them, saved and loaded).
 - `test_feel_editing`: 54 checks of editing the lanes with a simulated mouse and keyboard (lasso, Ctrl+click,
   moving a selection, undo and redo, copy and paste, preview, curve recall, region editing, curve name focus, menu position and scope, baking and triplet snap).
-- `test_guitars`: 24 checks of the opening duet, its mix and undo, duplicating and deleting a guitar (settings, patterns, arrangement and mixer strip
+- `test_guitars`: 35 checks of the empty session, song commands, the demo duet, its mix and undo, duplicating and deleting a guitar (settings, patterns, arrangement and mixer strip
   copied, the guitars after it moved up, the selection) and of a guitar's arrangement (following its patterns, saved
   with the session).
 - `test_tabs`: 41 checks of tablatures as guitars and back (sections, repeats unfolded with their endings, the same
@@ -400,11 +427,12 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   from the list or Custom, patterns and arrangement, the sound of the guitars already there kept).
 - `test_host_resume`: 4 checks of a host that plays patterns from the keys, stops, lets a setting change, then
   plays again (the engine never keeps a pattern the solver has freed).
+- `test_standalone_window` runs 8 checks for reopening in full screen, returning to the previous window and recovering
+  after a monitor is disconnected.
 - `test_modal`: 21 checks of the dialogs and the update check (versions compared as numbers, GitHub's answer, the
   equations and the grm-core link on the left of a dialog, closing it).
-- `test_presets`: 30 checks of the presets (every setting of a guitar carried, its Custom tuning, strings, scale and player included; the factory's name real settings within their ranges, one's own written,
-  found again, replaced, deleted, a sound into a preset and back with the mixer strip kept, the session, the menu,
-  the save dialog going through without a key typed).
+- `test_presets` runs 45 checks covering factory sounds and name protection, custom preset creation,
+  updates, renaming and deletion, unsaved edits, Undo and Redo, mixer isolation and saving without typing.
 - `test_performance_stability`: 20 checks that playing a note never changes how the others are played (a slide,
   a note added, moved or deleted, a pinch or a strum: the same dice for the same written beat, whatever the seed).
 - `test_note_overlap`: 47 checks of notes and strums, including drawing, dragging, filling, copying,
@@ -427,7 +455,7 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
 - `render_offline [out.wav] [song.txt] [acoustic | clean | crunch | lead | metal]`: the whole path without a host,
   acoustic or through the amplifier.
 - `editor_snapshot out.png`: the editor drawn to a picture.
-- `app_screenshot out.png [seconds]`: the screenshot above, the standalone's interface playing its demo song.
+- `app_screenshot out.png [seconds]`: the screenshot above, the standalone playing the demo. Pass `empty` after the seconds to show a fresh session.
 
 Measured on the build machine (Linux, 48 kHz, 256-sample blocks): one guitar about 5 % of a block on average,
 four guitars about 14 %.

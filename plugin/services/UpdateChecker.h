@@ -36,7 +36,6 @@ public:
 
 private:
     void run() override;
-    static juce::PropertiesFile::Options settings();
 
     std::mutex lock;
     std::optional<grmg::models::Release> found;

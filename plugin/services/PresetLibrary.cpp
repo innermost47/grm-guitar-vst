@@ -121,7 +121,7 @@ std::string PresetLibrary::freeName(const std::string &base) const
     const auto mine = user();
     auto taken = [&](const std::string &name)
     {
-        return std::any_of(mine.begin(), mine.end(), [&](const Preset &p)
+        return reserved(name) || std::any_of(mine.begin(), mine.end(), [&](const Preset &p)
                            { return p.name == name; });
     };
     if (!taken(base))
@@ -131,22 +131,58 @@ std::string PresetLibrary::freeName(const std::string &base) const
             return name;
 }
 
+bool PresetLibrary::reserved(const std::string &name) const
+{
+    const juce::String text(name);
+    return text.trim().isEmpty() || text != text.trim() ||
+           std::any_of(factory.begin(), factory.end(), [&](const Preset &preset)
+                       { return text.equalsIgnoreCase(juce::String(preset.name)); });
+}
+
 bool PresetLibrary::save(Preset preset)
 {
-    preset.category = ui::PRESET_CUSTOM_CATEGORY;
-    preset.factory = false;
-    if (preset.name.empty() || !folder.createDirectory().wasOk())
+    if (preset.factory || reserved(preset.name) || !folder.createDirectory().wasOk())
         return false;
-    // another file of the same preset name (written by hand) goes: one name, one preset
-    const auto target = fileFor(preset.name);
+    preset.category = ui::PRESET_CUSTOM_CATEGORY;
+    auto target = fileFor(preset.name);
+    bool replacing = false;
     for (const auto &[file, other] : userFiles())
-        if (other.name == preset.name && file != target)
-            file.deleteFile();
-    return toXml(preset)->writeTo(target);
+    {
+        if (other.name == preset.name)
+        {
+            target = file;
+            replacing = true;
+        }
+        else if (juce::String(other.name).equalsIgnoreCase(juce::String(preset.name)))
+            return false;
+    }
+    // A legal filename can collide with another name or an unreadable preset.
+    if (!replacing && target.exists())
+        return false;
+    juce::TemporaryFile pending(target);
+    return toXml(preset)->writeTo(pending.getFile()) && pending.overwriteTargetFileWithTemporary();
+}
+
+bool PresetLibrary::rename(const std::string &name, const std::string &replacement)
+{
+    if (reserved(name) || reserved(replacement) || userHas(replacement))
+        return false;
+    auto stored = find(name, false);
+    if (!stored)
+        return false;
+    stored->name = replacement;
+    if (!save(*stored))
+        return false;
+    if (remove(name))
+        return true;
+    remove(replacement);
+    return false;
 }
 
 bool PresetLibrary::remove(const std::string &name)
 {
+    if (reserved(name))
+        return false;
     bool removed = false;
     for (const auto &[file, preset] : userFiles())
         if (preset.name == name)

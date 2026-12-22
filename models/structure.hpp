@@ -31,9 +31,11 @@ namespace grmg::models
     {
         int guitars = 1;
         int selected = 0;
+        int key = 0, scale = 0, chordRoot = 0, chordQuality = 0;
         std::vector<GuitarShape> shapes; // one for each guitar
 
-        bool operator==(const Structure &o) const { return guitars == o.guitars && selected == o.selected && shapes == o.shapes; }
+        auto tied() const { return std::tie(guitars, selected, key, scale, chordRoot, chordQuality, shapes); }
+        bool operator==(const Structure &o) const { return tied() == o.tied(); }
         bool operator!=(const Structure &o) const { return !(*this == o); }
 
         // the text it holds, in bytes: the history is bounded by what it holds

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "PluginEditor.h"
+#include "StandaloneWindowState.h"
 #include "GesturePanel.h"
 #include "ParamPanel.h"
 #include "NetworksView.h"
@@ -28,7 +29,7 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 
 	updateScreenLimits();
 
-	if (processor.sessionViewState.windowWidth > 0 && processor.sessionViewState.windowHeight > 0)
+	if (processor.wrapperType != juce::AudioProcessor::wrapperType_Standalone && processor.sessionViewState.windowWidth > 0 && processor.sessionViewState.windowHeight > 0)
 		setSize(processor.sessionViewState.windowWidth, processor.sessionViewState.windowHeight);
 	else
 		setSize(baseWidth, baseHeight);
@@ -62,6 +63,14 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		{ processor.applyPreset(processor.getSelectedGuitar(), preset); };
 	presets.currentName = [this]
 		{ return processor.getPresetName(processor.getSelectedGuitar()); };
+	presets.dirtyCheck = [this](const grmg::models::Preset& preset)
+		{ return processor.presetDirtyCheck(processor.getSelectedGuitar(), preset); };
+	presets.changeName = [this](const juce::String& oldName, const juce::String& newName)
+	{
+		for (int g = 0; g < processor.getGuitarCount(); ++g)
+			if (processor.getPresetName(g) == oldName)
+				processor.setPresetName(g, newName);
+	};
 	presets.showDialog = [this](std::unique_ptr<Modal> dialog)
 		{ openDialog(std::move(dialog)); };
 	contentRoot.addAndMakeVisible(presets);
@@ -238,21 +247,33 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 						{ return event.start >= from - 1e-9 && event.start < from + s.beats_per_bar - 1e-9; });
 				});
 		};
-	demoButton.onClick = [this]
+	songButton.onClick = [this]
 	{
-		auto dialog = std::make_unique<Modal>("Patio de luz");
-		dialog->setMessage("Load the two nylon guitars and their church acoustics? This replaces the current guitars, patterns and tempo in one undoable step.");
-		dialog->addButton("Cancel");
-		dialog->addButton("Load duo", [this] { processor.loadIntro(); });
-		openDialog(std::move(dialog));
+		songMenu().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(songButton));
 	};
+	browseDemos.onClick = [this]
+	{
+		songMenu(true).showMenuAsync(juce::PopupMenu::Options().withTargetComponent(browseDemos));
+	};
+	startTitle.setText("START A SONG", juce::dontSendNotification);
+	startTitle.setFont(brandFont(appTheme.typography.small));
+	startTitle.setColour(juce::Label::textColourId, BRIGHT);
+	startHint.setText("Click a string in the grid to add a note.\nUse the mouse wheel to change its fret.", juce::dontSendNotification);
+	startHint.setFont(font(appTheme.typography.small));
+	startHint.setColour(juce::Label::textColourId, TEXT);
+	for (auto* label : { &startTitle, &startHint })
+	{
+		label->setJustificationType(juce::Justification::centred);
+		contentRoot.addChildComponent(label);
+	}
+	contentRoot.addChildComponent(browseDemos);
 	strumLabel.setText("Strum", juce::dontSendNotification);
 	arpLabel.setText("Arpeggio", juce::dontSendNotification);
 	snapLabel.setText("Snap", juce::dontSendNotification);
 	songLabel.setText("Length", juce::dontSendNotification);
 	for (auto* c : std::initializer_list<juce::Component*>{ &keyBox, &scaleBox, &keyLabel, &strumBox, &arpBox, &snapBox, &barsBox, &fillCount,
 															&fillStrums, &fillArp, &clearBar, &fillLabel,
-															&demoButton, &strumLabel, &arpLabel, &snapLabel, &songLabel, &help })
+															&songButton, &strumLabel, &arpLabel, &snapLabel, &songLabel, &help })
 		contentRoot.addAndMakeVisible(c);
 	for (auto* l : { &strumLabel, &arpLabel, &snapLabel, &songLabel, &help })
 	{
@@ -398,13 +419,13 @@ GRMGuitarEditor::~GRMGuitarEditor()
 
 void GRMGuitarEditor::moved()
 {
-	if (!isMaximizedToUsableArea)
+	if (processor.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
 		updateScreenLimits();
 }
 
 void GRMGuitarEditor::mouseEnter(const juce::MouseEvent&)
 {
-	if (!isMaximizedToUsableArea)
+	if (processor.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
 		updateScreenLimits();
 }
 
@@ -496,11 +517,13 @@ void GRMGuitarEditor::updateEditor()
 	}
 
 	refreshPatterns();
-	presets.follow();
+	presets.follow(processor.getSelectedGuitar());
 	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
 	exportButton.setEnabled(!processor.isExporting());
 
-	if (!isMaximizedToUsableArea)
+	if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+		refreshStandaloneWindow();
+	else
 	{
 		const auto& displays = juce::Desktop::getInstance().getDisplays();
 		const auto* display = displays.getDisplayForPoint(getScreenBounds().getCentre());
@@ -514,55 +537,75 @@ void GRMGuitarEditor::updateEditor()
 	}
 }
 
+juce::PopupMenu GRMGuitarEditor::songMenu(bool demosOnly)
+{
+	juce::PopupMenu menu;
+	using Action = void (GRMGuitarProcessor::*)();
+	auto add = [&menu, safe = juce::Component::SafePointer<GRMGuitarEditor>(this)](
+		juce::String title, juce::String message, juce::String confirm, Action action)
+	{
+		menu.addItem(title, [safe, title, message, confirm, action]
+		{
+			if (!safe)
+				return;
+			auto dialog = std::make_unique<Modal>(title);
+			dialog->setMessage(message + " Undo restores the previous song.");
+			dialog->addButton("Cancel");
+			dialog->addButton(confirm, [safe, action]
+			{
+				if (!safe)
+					return;
+				auto& editor = *safe;
+				editor.roll.flushFeelClicks();
+				(editor.processor.*action)();
+				for (auto& guitar : editor.processor.sessionViewState.guitarViews)
+					guitar.second.patternViews.clear();
+				editor.activeGuitarIndex = editor.processor.getSelectedGuitar();
+				editor.activePatternIndex = editor.processor.getEditingPattern();
+				editor.restorePatternViewState(editor.activeGuitarIndex, editor.activePatternIndex);
+				editor.refreshPatterns();
+				editor.refreshTools();
+			});
+			safe->openDialog(std::move(dialog));
+		});
+	};
+	if (!demosOnly)
+	{
+		menu.addSectionHeader("Song");
+		add("New Song", "Replace all guitars, sounds and patterns with one default guitar and four empty bars in 4/4?",
+			"New Song", &GRMGuitarProcessor::newSong);
+		juce::String resetMessage = "Clear all patterns, Feel and arrangements? Each guitar gets four empty bars in 4/4";
+		if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+			resetMessage += " at " + juce::String(NEW_SONG_TEMPO) + " BPM";
+		add("Reset All Patterns", resetMessage + ". Sounds and mix stay.",
+			"Reset", &GRMGuitarProcessor::resetAllPatterns);
+		menu.addSeparator();
+	}
+	menu.addSectionHeader("Demo songs");
+	add("Patio de luz  /  Flamenco", "Replace the current guitars, patterns and tempo with a nylon-string duet in a church?",
+		"Load demo", &GRMGuitarProcessor::loadIntro);
+	return menu;
+}
+
+void GRMGuitarEditor::refreshStandaloneWindow()
+{
+	// JUCE positions the outer window after creating the editor. Restore on
+	// the first frame with an attached window, after that initial placement.
+	if (standaloneWindow)
+		standaloneWindow->refresh();
+	else if (auto* window = findParentComponentOfClass<juce::DocumentWindow>())
+		if (auto* limits = getConstrainer())
+			standaloneWindow = std::make_unique<StandaloneWindowState>(*window, *limits,
+				nominalAspectRatio, appTheme.dimensions.editorMinWidth);
+}
+
 void GRMGuitarEditor::toggleFullScreen()
 {
-	auto* window = findParentComponentOfClass<juce::DocumentWindow>();
-	if (window == nullptr)
-		window = dynamic_cast<juce::DocumentWindow*>(getTopLevelComponent());
-	if (window == nullptr)
+	if (processor.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
 		return;
-
-	const auto& displays = juce::Desktop::getInstance().getDisplays();
-	const auto* display = displays.getDisplayForRect(window->getScreenBounds());
-	if (display == nullptr)
-		display = displays.getPrimaryDisplay();
-	if (display == nullptr)
-		return;
-
-	const auto usable = display->userArea;
-	auto* constrainer = getConstrainer();
-
-	if (!isMaximizedToUsableArea)
-	{
-		preMaximizeBounds = window->getScreenBounds();
-		isMaximizedToUsableArea = true;
-
-		if (constrainer != nullptr)
-		{
-			constrainer->setFixedAspectRatio(0.0);
-			constrainer->setSizeLimits(appTheme.dimensions.editorMinWidth,
-				appTheme.dimensions.editorMinHeight,
-				usable.getWidth(),
-				usable.getHeight());
-		}
-
-		window->setBounds(usable);
-	}
-	else
-	{
-		isMaximizedToUsableArea = false;
-
-		if (constrainer != nullptr)
-		{
-			constrainer->setFixedAspectRatio(nominalAspectRatio);
-			updateScreenLimits();
-		}
-
-		if (!preMaximizeBounds.isEmpty())
-			window->setBounds(preMaximizeBounds);
-	}
-
-	applyContentRootTransform();
+	refreshStandaloneWindow();
+	if (standaloneWindow)
+		standaloneWindow->toggle();
 }
 
 void GRMGuitarEditor::applyContentRootTransform()
@@ -599,6 +642,11 @@ void GRMGuitarEditor::feelRange(int& from, int& to) const
 
 void GRMGuitarEditor::refreshTools()
 {
+	const bool welcome = processor.getGuitarCount() == 1 && processor.getPatternCount() == 1 &&
+		roll.getSong().notes.empty() && roll.getSong().strums.empty();
+	startTitle.setVisible(welcome);
+	startHint.setVisible(welcome);
+	browseDemos.setVisible(welcome);
 	feelBox.setSelectedId(roll.getSong().feel_preset + 1, juce::dontSendNotification);
 	keyBox.setSelectedId(roll.getSong().key + 1, juce::dontSendNotification);
 	scaleBox.setSelectedId(roll.getSong().scale + 1, juce::dontSendNotification);
@@ -735,8 +783,11 @@ void GRMGuitarEditor::rebuildGuitars()
 
 void GRMGuitarEditor::syncCurrentViewState()
 {
-	processor.sessionViewState.windowWidth = getWidth();
-	processor.sessionViewState.windowHeight = getHeight();
+	if (processor.wrapperType != juce::AudioProcessor::wrapperType_Standalone)
+	{
+		processor.sessionViewState.windowWidth = getWidth();
+		processor.sessionViewState.windowHeight = getHeight();
+	}
 	processor.sessionViewState.selectedGuitar = processor.getSelectedGuitar();
 	saveGuitarViewState(processor.getSelectedGuitar());
 	savePatternViewState(processor.getSelectedGuitar(), processor.getEditingPattern());
@@ -1015,6 +1066,11 @@ void GRMGuitarEditor::resizedContent()
 	placeIcon(addGuitarButton, stripHeader.removeFromLeft(iconSize));
 	master.setBounds(top.removeFromRight(appTheme.dimensions.mixerStripWidth));
 	mixerScroll.setBounds(top);
+	auto welcome = top.withTrimmedLeft(appTheme.dimensions.mixerStripWidth + appTheme.spacing.lg);
+	welcome = welcome.withSizeKeepingCentre(welcome.getWidth(), 4 * iconSize + appTheme.spacing.lg);
+	startTitle.setBounds(welcome.removeFromTop(iconSize));
+	startHint.setBounds(welcome.removeFromTop(2 * iconSize));
+	browseDemos.setBounds(welcome.removeFromBottom(iconSize).withSizeKeepingCentre(2 * appTheme.dimensions.mixerStripWidth, iconSize));
 	mixer.setSize(mixer.preferredWidth(), top.getHeight() - (mixer.preferredWidth() > top.getWidth() ? mixerScroll.getScrollBarThickness() : 0));
 
 	layoutRollControls(area.removeFromTop(2 * (iconSize + appTheme.spacing.lg)).reduced(appTheme.spacing.lg, appTheme.spacing.base));
@@ -1045,7 +1101,7 @@ void GRMGuitarEditor::layoutRollControls(juce::Rectangle<int> area)
 				grid.items.add(juce::GridItem(*action));
 		};
 	addRow(cloneSteps, varySteps, grooveSteps);
-	addRow(clearBar, demoButton, ghostsButton);
+	addRow(clearBar, songButton, ghostsButton);
 	grid.performLayout(area);
 	auto group = [&](int slot, juce::Array<juce::Grid::TrackInfo> widths, std::initializer_list<juce::Component*> controls)
 		{

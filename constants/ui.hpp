@@ -98,6 +98,7 @@ namespace ui
     inline constexpr int UPDATE_TIMEOUT_MS = 5000;
     // the plugin's own settings, shared by every project (a file in the user's application data)
     inline constexpr const char *SETTINGS_NAME = "GRM Guitar";
+    inline constexpr const char *WINDOW_SUFFIX = ".window";
     inline constexpr const char *SKIPPED_VERSION_KEY = "skipped_version";
 
     // ---- presets: a guitar's sound, kept for every project (the user's in the plugin's folder, the factory's embedded)

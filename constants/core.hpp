@@ -295,6 +295,7 @@ namespace grmg
         {7,4,10,9,76,45}, {3,8,11,9,58,35}, {10,7,10,0,70,25}, {5,0,6,4,86,20},
         {4,1,4,0,76,25}, {9,3,4,9,70,27}, {11,0,11,11,0,0}};
     static_assert(std::size(GESTURE_PARTS) == std::size(GESTURE_PROFILES));
+    constexpr int NEW_SONG_TEMPO = 120;
     constexpr int INTRO_BARS = 6, INTRO_BEATS = 12, INTRO_TEMPO = 184;
     constexpr int INTRO_CHURCH = 3, INTRO_BRICK = 0, INTRO_NYLON = 7, INTRO_CEDAR = 2;
     constexpr float INTRO_PAN = 0.32f, INTRO_DISTANCE = 0.3f;
