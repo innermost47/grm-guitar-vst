@@ -30,7 +30,7 @@ namespace grmg
         std::string name; // the section it plays ("Verse", "Solo"...), empty: none
         int bars = 4;
         int beats_per_bar = 4;
-        double tempo = 90.0; // used when the host gives none (standalone)
+        double tempo = NEW_SONG_TEMPO; // used when the host gives none (standalone)
         std::vector<models::RollNote> notes;
         std::vector<models::RollStrum> strums;
         // hand stops: at these beats a hand is laid flat on every string, whatever rings stops there

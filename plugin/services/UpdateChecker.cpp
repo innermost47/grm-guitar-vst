@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 #include "UpdateChecker.h"
+#include "AppSettings.h"
 
 #include <vector>
 
@@ -27,7 +28,7 @@ std::optional<grmg::models::Release> UpdateChecker::take()
 
 void UpdateChecker::skip(const std::string &version)
 {
-    juce::PropertiesFile file(settings());
+    juce::PropertiesFile file(ui::appSettings());
     file.setValue(ui::SKIPPED_VERSION_KEY, juce::String(version));
     file.saveIfNeeded();
 }
@@ -71,16 +72,6 @@ std::optional<grmg::models::Release> UpdateChecker::parse(const juce::String &js
     return grmg::models::Release{tag.toStdString(), ui::RELEASES_PAGE};
 }
 
-juce::PropertiesFile::Options UpdateChecker::settings()
-{
-    juce::PropertiesFile::Options options;
-    options.applicationName = ui::SETTINGS_NAME;
-    options.folderName = ui::SETTINGS_NAME;
-    options.filenameSuffix = ".settings";
-    options.osxLibrarySubFolder = "Application Support";
-    return options;
-}
-
 void UpdateChecker::run()
 {
     const auto stream = juce::URL(ui::RELEASES_API)
@@ -93,7 +84,7 @@ void UpdateChecker::run()
     const auto release = parse(stream->readEntireStreamAsString());
     if (!release || !isNewer(release->version, currentVersion()))
         return;
-    const juce::PropertiesFile file(settings());
+    const juce::PropertiesFile file(ui::appSettings());
     if (file.getValue(ui::SKIPPED_VERSION_KEY) == juce::String(release->version))
         return;
     std::lock_guard<std::mutex> guard(lock);

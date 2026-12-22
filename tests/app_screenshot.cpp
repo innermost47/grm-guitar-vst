@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Anthony Charretier
 //
-// The screenshot of the documentation: the app as it opens (standalone, its demo song), playing. The editor is in a
+// The screenshot of the documentation: the standalone editor with an optional demo. The editor is in a
 // window of its own so that its views refresh as they do in the app (VBlankAttachment), the audio runs in real time
 // on a thread of its own, and the editor draws itself into the picture (nothing is read from the screen).
-// Usage: app_screenshot out.png [seconds of playing] [palm|gestures]
+// Usage: app_screenshot out.png [seconds of playing] [empty|palm|gestures]
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -27,6 +27,10 @@ int main(int argc, char **argv)
     plugin->setPlayConfigDetails(0, 2, rate, block);
     plugin->prepareToPlay(rate, block);
     auto &processor = dynamic_cast<GRMGuitarProcessor &>(*plugin);
+
+    const bool empty = argc > 3 && juce::String(argv[3]) == "empty";
+    if (!empty)
+        processor.loadIntro();
 
     // the audio thread, in real time
     std::atomic<bool> running{true};
@@ -91,7 +95,7 @@ int main(int argc, char **argv)
                             add(3, 5, 7.5, 0.5, Note::legato);
                         });
         }
-        else
+        else if (!empty)
             processor.setInternalPlaying(true); });
     juce::Timer::callAfterDelay(4000 + 1000 * seconds, [&]
                                 {

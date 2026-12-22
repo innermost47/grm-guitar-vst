@@ -105,7 +105,8 @@ static void interfaceIconButtonsAreDescribedAndSquare()
     plugin->setPlayConfigDetails(0, 2, 48000.0, 512);
     plugin->prepareToPlay(48000.0, 512);
     auto &processor = dynamic_cast<GRMGuitarProcessor &>(*plugin);
-    check(processor.getGuitarCount() == 2, "the opening duo has two mixer strips");
+    check(processor.getGuitarCount() == 1, "an empty session opens with one guitar");
+    processor.loadIntro();
     {
         // Include hidden transport actions, the eight settings tabs and the audition toggle.
         std::unique_ptr<juce::AudioProcessorEditor> editor(plugin->createEditorIfNeeded());
@@ -175,6 +176,38 @@ static void interfaceIconButtonsAreDescribedAndSquare()
     const juce::KeyPress space(juce::KeyPress::spaceKey);
     check(window->keyPressed(space) && standalone.isInternalPlaying(), "Space starts standalone outside the roll");
     check(window->keyPressed(space) && !standalone.isInternalPlaying(), "Space stops standalone");
+    auto &view = dynamic_cast<GRMGuitarEditor &>(*window);
+    auto chooseSong = [&](const juce::String &title, const juce::String &answer, bool demosOnly = false)
+    {
+        const auto menu = view.songMenu(demosOnly);
+        for (juce::PopupMenu::MenuItemIterator it(menu); it.next();)
+        {
+            auto &item = it.getItem();
+            if (!item.text.startsWith(title) || !item.action)
+                continue;
+            const auto before = standalone.captureStructure();
+            item.action();
+            check(standalone.captureStructure() == before, "the song waits for confirmation");
+            for (auto *root : view.getChildren())
+                for (auto *child : root->getChildren())
+                    if (auto *modal = dynamic_cast<Modal *>(child); modal && modal->isVisible())
+                        for (auto *control : modal->getChildren())
+                            if (auto *button = dynamic_cast<juce::TextButton *>(control); button && button->getButtonText() == answer)
+                            {
+                                button->onClick();
+                                return true;
+                            }
+        }
+        return false;
+    };
+    check(chooseSong("Patio de luz", "Load demo", true) && standalone.getGuitarCount() == 2, "welcome demo menu loads the duo");
+    const auto demo = standalone.captureStructure();
+    check(chooseSong("Reset All Patterns", "Cancel") && standalone.captureStructure() == demo &&
+          standalone.params.getRawParameterValue("tempo")->load() == grmg::INTRO_TEMPO, "cancel leaves the demo intact");
+    check(chooseSong("Reset All Patterns", "Reset") && standalone.getGuitarCount() == 2 &&
+          standalone.getSong().notes.empty() && standalone.getSong().beats_per_bar == 4 &&
+          standalone.params.getRawParameterValue("tempo")->load() == grmg::NEW_SONG_TEMPO, "reset keeps both guitars and restores tempo");
+    check(chooseSong("New Song", "New Song") && standalone.getGuitarCount() == 1, "new song restores one guitar");
 }
 
 // a Feel lane shows the roll's grid (Anthony, 25/11/2026: no step, beat or bar lines under the roll) and a line
