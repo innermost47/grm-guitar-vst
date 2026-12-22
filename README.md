@@ -149,15 +149,25 @@ the literature on guitars (string losses, wood, pickups, hands): see [Sources](#
 
 ## Presets
 
-A preset is a guitar's whole sound: every setting but its patterns and its mixer strip. The menu above the
-settings has the factory's (acoustic: dreadnought, fingerstyle cedar, hard strum, DADGAD in a church, old strings,
-piezo; electric: clean single coil, overdrive blues, British crunch, neck lead, punk, drop-D metal, djent, djent in G#
-on a baritone scale) and yours:
-the disk button saves the selected guitar's sound under a name (a free name such as "Custom 2" is ready, or the
-selected preset's own to replace it), the bin deletes one of your own. Yours are listed under **Custom** and are files in
+A preset stores the selected guitar's sound, including tuning, strings, player, effects and room.
+Loading one leaves the patterns and mixer strip alone. The menu above the settings groups factory
+sounds under **Acoustic** and **Electric** and personal presets under **Custom**. Factory presets
+can be used as starting points. Their names are reserved and they cannot be overwritten, renamed or deleted.
+
+A `*` beside the name means the guitar's sound differs from the saved preset. Restoring the original
+values clears it, including through Undo. Mixer changes and pattern edits leave the mark alone.
+
+- Click the disk and choose **Save** to create a custom preset from a factory sound. Factory names are protected.
+- To update a custom preset, leave its name unchanged and choose **Save**.
+- Click the disk, change the name and press **Enter** or click **Rename**. The old name disappears
+  from the menu and the preset folder. The stored sound
+  stays the same and any unsaved edits keep their `*`.
+- Choose **Save copy** instead to save the edited sound under the new name and keep the original.
+- Click the bin to delete a custom preset after confirmation. Guitars keep their sound.
+
+Custom presets are shared across projects and hosts. Their files live in
 the plugin's folder (`%APPDATA%\GRM Guitar\Presets`, `~/Library/Application Support/GRM Guitar/Presets`,
-`~/.config/GRM Guitar/Presets`): every project, in every host, sees them, and they can be shared. A setting a
-preset does not name goes to its default.
+`~/.config/GRM Guitar/Presets`). Settings omitted from a preset return to their defaults.
 
 ## The player
 
@@ -421,9 +431,8 @@ Configure with `-DGRMG_BUILD_TESTS=ON`. `ctest` runs the first thirty-two:
   after a monitor is disconnected.
 - `test_modal`: 21 checks of the dialogs and the update check (versions compared as numbers, GitHub's answer, the
   equations and the grm-core link on the left of a dialog, closing it).
-- `test_presets`: 30 checks of the presets (every setting of a guitar carried, its Custom tuning, strings, scale and player included; the factory's name real settings within their ranges, one's own written,
-  found again, replaced, deleted, a sound into a preset and back with the mixer strip kept, the session, the menu,
-  the save dialog going through without a key typed).
+- `test_presets` runs 45 checks covering factory sounds and name protection, custom preset creation,
+  updates, renaming and deletion, unsaved edits, Undo and Redo, mixer isolation and saving without typing.
 - `test_performance_stability`: 20 checks that playing a note never changes how the others are played (a slide,
   a note added, moved or deleted, a pinch or a strum: the same dice for the same written beat, whatever the seed).
 - `test_note_overlap`: 47 checks of notes and strums, including drawing, dragging, filling, copying,

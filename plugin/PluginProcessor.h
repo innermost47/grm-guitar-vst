@@ -75,6 +75,7 @@ public:
 	// presets: the sound of guitar g, every parameter but its mixer strip (applied: one the preset does not name goes
 	// to its default), and the name of the preset it was last given (empty: none)
 	grmg::models::Preset capturePreset(int g, const std::string &name) const;
+	std::function<bool()> presetDirtyCheck(int g, const grmg::models::Preset &preset);
 	void applyPreset(int g, const grmg::models::Preset &preset);
 	juce::String getPresetName(int g) const;
 	void setPresetName(int g, const juce::String &name);

@@ -63,6 +63,14 @@ GRMGuitarEditor::GRMGuitarEditor(GRMGuitarProcessor& p)
 		{ processor.applyPreset(processor.getSelectedGuitar(), preset); };
 	presets.currentName = [this]
 		{ return processor.getPresetName(processor.getSelectedGuitar()); };
+	presets.dirtyCheck = [this](const grmg::models::Preset& preset)
+		{ return processor.presetDirtyCheck(processor.getSelectedGuitar(), preset); };
+	presets.changeName = [this](const juce::String& oldName, const juce::String& newName)
+	{
+		for (int g = 0; g < processor.getGuitarCount(); ++g)
+			if (processor.getPresetName(g) == oldName)
+				processor.setPresetName(g, newName);
+	};
 	presets.showDialog = [this](std::unique_ptr<Modal> dialog)
 		{ openDialog(std::move(dialog)); };
 	contentRoot.addAndMakeVisible(presets);
@@ -509,7 +517,7 @@ void GRMGuitarEditor::updateEditor()
 	}
 
 	refreshPatterns();
-	presets.follow();
+	presets.follow(processor.getSelectedGuitar());
 	pastePatternButton.setEnabled(processor.hasCopiedPattern() || juce::SystemClipboard::getTextFromClipboard().startsWith("grm-guitar-roll"));
 	exportButton.setEnabled(!processor.isExporting());
 

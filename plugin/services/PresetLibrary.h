@@ -30,6 +30,7 @@ public:
 
     // a user preset (it replaces the one of the same name); false when it could not be written
     bool save(grmg::models::Preset preset);
+    bool rename(const std::string &name, const std::string &replacement);
     bool remove(const std::string &name);
 
     const juce::File &getFolder() const { return folder; }
@@ -43,6 +44,7 @@ private:
     juce::File folder;
     std::vector<grmg::models::Preset> factory;
 
+    bool reserved(const std::string &name) const;
     juce::File fileFor(const std::string &name) const;
     std::vector<std::pair<juce::File, grmg::models::Preset>> userFiles() const; // with the file each is in
     std::vector<grmg::models::Preset> user() const;
