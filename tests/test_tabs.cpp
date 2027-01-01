@@ -260,6 +260,60 @@ static void export_and_back()
     }
 }
 
+// ---- a tie continues both the note and its time-dependent bend
+static void tied_bends()
+{
+    TabScore score;
+    score.bars = {bar(4, 4, 120), bar(4, 4, 120)};
+    auto track = guitar_track("G", 2);
+    auto first = tab(0, 7), continuation = first;
+    first.bend = {{0.0, 0.0}, {1.0, 2.0}};
+    continuation.tie = true;
+    continuation.bend = {{0.0, 2.0}, {1.0, 0.0}};
+    track.bars[0] = {beat(3, 1, {first})};
+    track.bars[1] = {beat(0, 1, {continuation})};
+    score.tracks = {track};
+    TabReport report;
+    auto guitar = TabImport::guitars(score, report);
+    const auto &bent = guitar[0].patterns[0].notes;
+    check(bent.size() == 1 && near(bent[0].length, 2.0), "a bend and release across a tie is one note");
+    check(bent.size() == 1 && bent[0].bend == std::vector<BendPoint>({{0.0, 0.0}, {0.5, 2.0}, {1.0, 0.0}}),
+          "the bend reaches its peak at the tie and releases in the second beat");
+
+    // No bend on the first beat: the later tied segment is where the bend begins.
+    first.bend.clear();
+    continuation.bend = {{0.0, 0.0}, {1.0, 2.0}};
+    score.tracks[0].bars[0] = {beat(3, 1, {first})};
+    score.tracks[0].bars[1] = {beat(0, 1, {continuation})};
+    guitar = TabImport::guitars(score, report);
+    check(guitar[0].patterns[0].notes[0].bend == std::vector<BendPoint>({{0.0, 0.0}, {0.5, 0.0}, {1.0, 2.0}}),
+          "a bend on the second beat is not discarded");
+
+    // A plain tie preserves the earlier bend's timing (it holds its final pitch).
+    first.bend = {{0.0, 0.0}, {1.0, 2.0}};
+    continuation.bend.clear();
+    score.tracks[0].bars[0] = {beat(3, 1, {first})};
+    score.tracks[0].bars[1] = {beat(0, 1, {continuation})};
+    guitar = TabImport::guitars(score, report);
+    check(guitar[0].patterns[0].notes[0].bend == std::vector<BendPoint>({{0.0, 0.0}, {0.5, 2.0}}),
+          "a plain tie does not slow down the preceding bend");
+
+    // Export splits the bend at the bar line; reimport must keep its original timing.
+    TabGuitar source;
+    source.name = "G";
+    Song pattern;
+    pattern.bars = 2;
+    pattern.notes = {note(0, 7, 3.0, 3.0)};
+    pattern.notes[0].bend = {{0.0, 0.0}, {1.0 / 3.0, 2.0}, {1.0, 0.0}};
+    source.patterns = {pattern};
+    const auto roundtrip = TabImport::guitars(TabExport::score({source}, report), report);
+    const auto &notes = roundtrip[0].patterns[0].notes;
+    check(notes.size() == 1 && near(notes[0].length, 3.0) && notes[0].bend.size() == 3 &&
+              near(notes[0].bend[1].at, 1.0 / 3.0) && near(notes[0].bend[1].semitones, 2.0) &&
+              near(notes[0].bend.back().at, 1.0) && near(notes[0].bend.back().semitones, 0.0),
+          "a bend with unequal tied segments keeps its timing and release after export and import");
+}
+
 // ---- repeats played through, each pass taking its ending; a section played or written again is the same pattern
 static void arrangement()
 {
@@ -353,6 +407,7 @@ int main()
     import();
     naturals();
     export_and_back();
+    tied_bends();
     arrangement();
     names();
     std::printf("%d / %d checks passed\n", checks - failures, checks);

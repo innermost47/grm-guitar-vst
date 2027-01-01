@@ -292,6 +292,28 @@ namespace grmg
 			return s;
 		}
 
+		// Bend points are fractions of a note's length. A tie extends the note, but the bend
+		// written on each beat must still happen at that beat's original time.
+		static void extend_bend(models::RollNote &held, const models::TabNote &next, double offset, double length)
+		{
+			for (auto &p : held.bend)
+				p.at *= held.length / length;
+			if (next.bend.empty())
+				return; // the previous bend holds its final value
+			auto append = [&](double at, double semitones)
+			{
+				if (held.bend.empty() || std::abs(held.bend.back().at - at) > 1e-9 ||
+					std::abs(held.bend.back().semitones - semitones) > 1e-9)
+					held.bend.push_back({at, semitones});
+			};
+			if (held.bend.empty())
+				append(0.0, 0.0);
+			// Keep the previous pitch until the tie, even if its last point was earlier.
+			append(offset / length, held.bend.back().semitones);
+			for (const auto &p : next.bend)
+				append((offset + p.at * (length - offset)) / length, p.semitones);
+		}
+
 		// a note of the track on the pattern (a tie lengthens the note before on its string)
 		static void place(Song &s, const models::TabTrack &track, double start, double length, const models::TabNote &n,
 						  std::array<int, NUM_STRINGS> &last, int &folded)
@@ -308,7 +330,12 @@ namespace grmg
 			if (n.tie && last[i] >= 0 && s.notes[(size_t)last[i]].fret == fret)
 			{
 				auto &held = s.notes[(size_t)last[i]];
-				held.length = std::max(held.length, start + length - held.start);
+				const double end = start + length - held.start;
+				if (end > held.length)
+				{
+					extend_bend(held, n, std::max(held.length, start - held.start), end);
+					held.length = end;
+				}
 				return;
 			}
 			models::RollNote r;
